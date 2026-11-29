@@ -163,7 +163,7 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
       },
       helperRemove: (object) => this.object.remove(object),
     });
-    this.beamSound = new PlayerGrappleSound(undefined, PLAYER_GRAPPLE_VOLUME.others);
+    this.beamSound = new PlayerGrappleSound(undefined, PLAYER_GRAPPLE_VOLUME.others, true);
     this.object.add(this.body, this.tag.sprite);
     presenceCollaborationTag(this.object);
     this.bodyLoad(model);

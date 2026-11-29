@@ -305,6 +305,7 @@ export class PlayerKeyboardSynth {
       mode: camera ? 'spatial3d' : 'mono',
       camera,
       sourcePosition: this.position,
+      smooth: true,
     });
   }
 

@@ -175,10 +175,12 @@ export const PLAYER_GRAPPLE_HAND_SIDE_METERS = 0.28;
 
 /**
  * Loudness of the grapple sounds: the own at 60% of the first version's 0.45,
- * others' at 60% of that. Both go mono into the panner, which costs 3 dB at the
- * center, hence the √2.
+ * others' at 60% of that. Others go mono into the panner, which costs 3 dB at
+ * the center, hence the √2. The own beam is not panned (it stays with the
+ * listener, so looking around cannot zipper the panner), and so uses 0.27
+ * directly.
  */
-export const PLAYER_GRAPPLE_VOLUME = { own: 0.27 * Math.SQRT2, others: 0.162 * Math.SQRT2 } as const;
+export const PLAYER_GRAPPLE_VOLUME = { own: 0.27, others: 0.162 * Math.SQRT2 } as const;
 
 /** Distance from the player within which the grapple sounds play at full level. */
 export const PLAYER_GRAPPLE_FALLOFF_FULL_METERS = 4;

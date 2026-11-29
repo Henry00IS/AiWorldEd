@@ -97,6 +97,7 @@ function writeAudioParamListener(
  * @param value Target value.
  */
 function glideParam(context: AudioContext, param: AudioParam, value: number): void {
+  if (!Number.isFinite(value)) return;
   if (typeof param.setTargetAtTime !== 'function') {
     param.value = value;
     return;

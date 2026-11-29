@@ -1,7 +1,7 @@
 import type { Camera } from 'three';
 import * as THREE from 'three';
 import type { AudioSpatialMode } from './audio_viewport_focus.js';
-import { syncAudioListenerFromCamera } from './audio_listener_camera_sync.js';
+import { AUDIO_LISTENER_SMOOTHING, syncAudioListenerFromCamera } from './audio_listener_camera_sync.js';
 
 /** World-space placement for the next sound emission. */
 export interface AudioSpatialPlaybackPose {
@@ -11,6 +11,12 @@ export interface AudioSpatialPlaybackPose {
   camera: Camera | null;
   /** World position of the sound source (selection pivot). */
   sourcePosition: THREE.Vector3;
+  /**
+   * When true, the panner glides with a short time constant. Lasting sources (a
+   * grapple hum, a held keyboard) should set this so per-frame moves do not
+   * zipper. One-shot SFX leave it off so they start at the right place.
+   */
+  smooth?: boolean;
 }
 
 /** Minimum listener–source distance so equal-power panning stays stable. */
@@ -111,10 +117,10 @@ export class AudioSpatialBus {
    */
   placeSourcePanner(context: AudioContext, panner: PannerNode, pose: AudioSpatialPlaybackPose): void {
     if (pose.mode === 'spatial3d' && pose.camera) {
-      this.prepareSpatial3dPanner(context, panner, pose.camera, pose.sourcePosition);
+      this.prepareSpatial3dPanner(context, panner, pose.camera, pose.sourcePosition, pose.smooth === true);
       return;
     }
-    this.writePannerPosition(context, panner, this.readListenerPosition(context.listener));
+    this.writePannerPosition(context, panner, this.readListenerPosition(context.listener), pose.smooth === true);
   }
 
   /**
@@ -166,7 +172,7 @@ export class AudioSpatialBus {
    */
   private prepareSpatial3d(context: AudioContext, camera: Camera, sourcePosition: THREE.Vector3): void {
     if (this.panner) {
-      this.prepareSpatial3dPanner(context, this.panner, camera, sourcePosition);
+      this.prepareSpatial3dPanner(context, this.panner, camera, sourcePosition, false);
     }
   }
 
@@ -177,18 +183,20 @@ export class AudioSpatialBus {
    * @param panner Panner to place.
    * @param camera Perspective camera for the listener.
    * @param sourcePosition World position of the sound.
+   * @param smooth When true, glide the panner with a short time constant.
    */
   private prepareSpatial3dPanner(
     context: AudioContext,
     panner: PannerNode,
     camera: Camera,
     sourcePosition: THREE.Vector3,
+    smooth = false,
   ): void {
     panner.panningModel = 'equalpower';
     syncAudioListenerFromCamera(context, camera);
     const listenerPosition = this.readListenerPosition(context.listener);
     const safeSource = this.clampSourceAwayFromListener(sourcePosition, listenerPosition);
-    this.writePannerPosition(context, panner, safeSource);
+    this.writePannerPosition(context, panner, safeSource, smooth);
   }
 
   /**
@@ -203,7 +211,7 @@ export class AudioSpatialBus {
     }
     panner.panningModel = 'equalpower';
     const listenerPosition = this.readListenerPosition(context.listener);
-    this.writePannerPosition(context, panner, listenerPosition);
+    this.writePannerPosition(context, panner, listenerPosition, false);
   }
 
   /**
@@ -227,19 +235,28 @@ export class AudioSpatialBus {
   }
 
   /**
-   * Writes a world position onto the panner. Uses an immediate setValueAtTime
-   * so one-shot SFX (footsteps) are not still easing from a previous source
-   * pose when their buffer starts.
+   * Writes a world position onto the panner. One-shot SFX (footsteps) use an
+   * immediate setValueAtTime so they are not still easing from a previous
+   * source pose when their buffer starts. Lasting sources glide so per-frame
+   * moves do not zipper.
    *
    * @param context Live audio context.
    * @param panner Panner node.
    * @param position World position.
+   * @param smooth When true, glide with a short time constant.
    */
-  private writePannerPosition(context: AudioContext, panner: PannerNode, position: THREE.Vector3): void {
+  private writePannerPosition(
+    context: AudioContext,
+    panner: PannerNode,
+    position: THREE.Vector3,
+    smooth = false,
+  ): void {
+    if (![position.x, position.y, position.z].every(Number.isFinite)) return;
     if (typeof panner.positionX !== 'undefined') {
-      this.setParamImmediate(context, panner.positionX, position.x);
-      this.setParamImmediate(context, panner.positionY, position.y);
-      this.setParamImmediate(context, panner.positionZ, position.z);
+      const write = smooth ? this.setParamSmooth : this.setParamImmediate;
+      write.call(this, context, panner.positionX, position.x);
+      write.call(this, context, panner.positionY, position.y);
+      write.call(this, context, panner.positionZ, position.z);
       return;
     }
     const legacy = panner as PannerNode & {
@@ -256,9 +273,34 @@ export class AudioSpatialBus {
    * @param value Target value.
    */
   private setParamImmediate(context: AudioContext, param: AudioParam, value: number): void {
+    if (!Number.isFinite(value)) return;
     if (typeof param.cancelScheduledValues === 'function' && typeof param.setValueAtTime === 'function') {
       param.cancelScheduledValues(context.currentTime);
       param.setValueAtTime(value, context.currentTime);
+      return;
+    }
+    param.value = value;
+  }
+
+  /**
+   * Glides an AudioParam to a value from the current audio time, after
+   * anchoring the current value so prior ramps do not stack.
+   *
+   * @param context Live audio context.
+   * @param param Parameter to update.
+   * @param value Target value.
+   */
+  private setParamSmooth(context: AudioContext, param: AudioParam, value: number): void {
+    if (!Number.isFinite(value)) return;
+    const now = context.currentTime;
+    if (typeof param.cancelScheduledValues === 'function') {
+      param.cancelScheduledValues(now);
+    }
+    if (typeof param.setValueAtTime === 'function' && Number.isFinite(param.value)) {
+      param.setValueAtTime(param.value, now);
+    }
+    if (typeof param.setTargetAtTime === 'function') {
+      param.setTargetAtTime(value, now, AUDIO_LISTENER_SMOOTHING);
       return;
     }
     param.value = value;
