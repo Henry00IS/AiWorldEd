@@ -39,10 +39,11 @@ interface PlayerGrappleHum {
 /**
  * A player's grapple sounds, synthesized: a zap sweeping down when the beam
  * hooks, a hum while it pulls that rises with speed, a short snap when letting
- * go and a dull fizz on a miss. They come from the player (placed every frame)
- * through the spatial bus with a linear falloff that is silent by 20 m, and
- * send into the shared reverb set to the room around the player. A handful of
- * nodes, only while heard.
+ * go and a dull fizz on a miss. Others' beams come from that player (placed
+ * every frame) through the spatial bus with a linear falloff that is silent by
+ * 20 m. The own beam is not panned, so looking around cannot zipper it, and
+ * still sends into the shared reverb set to the room around the player. A
+ * handful of nodes, only while heard.
  */
 export class PlayerGrappleSound {
   private output: GainNode | null = null;
@@ -55,26 +56,32 @@ export class PlayerGrappleSound {
    *
    * @param context Audio context source.
    * @param volume Loudness (others' beams are quieter than the own).
+   * @param positional When true, the sound is heard from the player's world
+   *   position (others' beams). The own beam stays with the listener.
    */
   constructor(
     private readonly context: PlayerGrappleAudioContext = playerGrappleEditorContext,
     private readonly volume: number = PLAYER_GRAPPLE_VOLUME.own,
+    private readonly positional: boolean = false,
   ) {}
 
   /**
-   * Moves the sounds to the player (listener from the play camera).
+   * Moves the sounds to the player (listener from the play camera). The own
+   * beam is not panned, so this only keeps the position for the room reverb.
    *
    * @param position Player position.
    */
   place(position: THREE.Vector3): void {
+    if (![position.x, position.y, position.z].every(Number.isFinite)) return;
     this.position.copy(position);
     const panner = this.panner;
-    if (!panner) return;
+    if (!panner || !this.positional) return;
     const camera = audioViewportFocus.getPerspectiveCamera();
     audioSpatialBus.placeSourcePanner(panner.context as AudioContext, panner, {
       mode: camera ? 'spatial3d' : 'mono',
       camera,
       sourcePosition: this.position,
+      smooth: true,
     });
   }
 
@@ -109,13 +116,17 @@ export class PlayerGrappleSound {
   pulling(speed: number): void {
     const hum = this.hum;
     if (!hum) return;
+    const rate = Number.isFinite(speed) ? speed : 0;
     const time = hum.gain.context.currentTime;
-    const hertz = PLAYER_GRAPPLE_HUM_HERTZ + PLAYER_GRAPPLE_HUM_HERTZ_PER_SPEED * speed;
-    hum.oscillators.forEach((oscillator, index) =>
-      oscillator.frequency.setTargetAtTime(hertz * (index === 0 ? 1 : 1.505), time, 0.05),
-    );
-    hum.filter.frequency.setTargetAtTime(260 + 70 * speed, time, 0.05);
-    hum.gain.gain.setTargetAtTime(0.1 + 0.006 * speed, time, 0.05);
+    const hertz = PLAYER_GRAPPLE_HUM_HERTZ + PLAYER_GRAPPLE_HUM_HERTZ_PER_SPEED * rate;
+    hum.oscillators.forEach((oscillator, index) => {
+      const value = hertz * (index === 0 ? 1 : 1.505);
+      if (Number.isFinite(value)) oscillator.frequency.setTargetAtTime(value, time, 0.05);
+    });
+    const cutoff = 260 + 70 * rate;
+    const level = 0.1 + 0.006 * rate;
+    if (Number.isFinite(cutoff)) hum.filter.frequency.setTargetAtTime(cutoff, time, 0.05);
+    if (Number.isFinite(level)) hum.gain.gain.setTargetAtTime(level, time, 0.05);
   }
 
   /** Silences everything at once. */
@@ -208,9 +219,10 @@ export class PlayerGrappleSound {
   }
 
   /**
-   * Lazily creates the output: the volume, panned at the player through the
-   * spatial bus with the grapple falloff, and sent from the panner into the
-   * shared reverb (so the reverb fades with distance too).
+   * Lazily creates the output: the volume, and either a world-space panner
+   * (others' beams, with the grapple falloff, so the reverb fades with distance
+   * too) or a direct, non-positional path into the speakers and the shared
+   * reverb (the own beam, so looking around cannot zipper the panner).
    *
    * @param context Audio context.
    * @returns Output gain.
@@ -218,6 +230,11 @@ export class PlayerGrappleSound {
   private outputFor(context: AudioContext): GainNode {
     if (this.output?.context === context) return this.output;
     this.output = new GainNode(context, { gain: this.volume, ...PLAYER_GRAPPLE_MONO });
+    if (!this.positional) {
+      this.output.connect(context.destination);
+      this.output.connect(audioEffectSoftReverb.getWetSendInput(context));
+      return this.output;
+    }
     this.panner = Object.assign(audioSpatialBus.createSourcePanner(context), {
       distanceModel: 'linear',
       refDistance: PLAYER_GRAPPLE_FALLOFF_FULL_METERS,

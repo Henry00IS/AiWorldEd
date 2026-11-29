@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { AudioSpatialBus } from '@/audio/spatial/audio_spatial_bus.js';
+import { AUDIO_LISTENER_SMOOTHING } from '@/audio/spatial/audio_listener_camera_sync.js';
 
 describe('AudioSpatialBus', () => {
   it('builds dry and wet mix paths and reuses them for the same context', () => {
@@ -30,13 +31,58 @@ describe('AudioSpatialBus', () => {
       camera,
       sourcePosition: new THREE.Vector3(3, 0, 0),
     });
-    expect(context.lastPanner.panningModel).toBe('equalpower');
+    expect(context.lastPanner?.panningModel).toBe('equalpower');
     bus.prepareForPlayback(context as unknown as AudioContext, {
       mode: 'mono',
       camera: null,
       sourcePosition: new THREE.Vector3(0, 0, 0),
     });
-    expect(context.lastPanner.panningModel).toBe('equalpower');
+    expect(context.lastPanner?.panningModel).toBe('equalpower');
+  });
+
+  it('snaps a one-shot source with setValueAtTime and glides a lasting source', () => {
+    const context = createMockAudioContext();
+    const bus = new AudioSpatialBus();
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    const panner = bus.createSourcePanner(context as unknown as AudioContext);
+    bus.placeSourcePanner(context as unknown as AudioContext, panner, {
+      mode: 'spatial3d',
+      camera,
+      sourcePosition: new THREE.Vector3(4, 1, 0),
+    });
+    expect(panner.positionX.setValueAtTime).toHaveBeenCalled();
+    expect(panner.positionX.setTargetAtTime).not.toHaveBeenCalled();
+    vi.mocked(panner.positionX.setValueAtTime).mockClear();
+    vi.mocked(panner.positionX.cancelScheduledValues).mockClear();
+    bus.placeSourcePanner(context as unknown as AudioContext, panner, {
+      mode: 'spatial3d',
+      camera,
+      sourcePosition: new THREE.Vector3(5, 1, 0),
+      smooth: true,
+    });
+    expect(panner.positionX.setTargetAtTime).toHaveBeenCalled();
+    const glide = vi.mocked(panner.positionX.setTargetAtTime).mock.calls[0];
+    expect(glide?.[0]).toBeCloseTo(5, 5);
+    expect(glide?.[2]).toBe(AUDIO_LISTENER_SMOOTHING);
+  });
+
+  it('does not write a non-finite panner position', () => {
+    const context = createMockAudioContext();
+    const bus = new AudioSpatialBus();
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    const panner = bus.createSourcePanner(context as unknown as AudioContext);
+    bus.placeSourcePanner(context as unknown as AudioContext, panner, {
+      mode: 'spatial3d',
+      camera,
+      sourcePosition: new THREE.Vector3(Number.NaN, 1, 0),
+    });
+    expect(panner.positionX.setValueAtTime).not.toHaveBeenCalled();
+    expect(panner.positionX.setTargetAtTime).not.toHaveBeenCalled();
+    expect(panner.positionX.cancelScheduledValues).not.toHaveBeenCalled();
   });
 });
 
@@ -49,12 +95,14 @@ function createMockAudioContext() {
   const makeParam = (value = 0) => ({
     value,
     setTargetAtTime: vi.fn(),
+    setValueAtTime: vi.fn(),
+    cancelScheduledValues: vi.fn(),
   });
   const makeGain = () => ({
     gain: makeParam(1),
     connect: vi.fn(),
   });
-  const panner = {
+  const makePanner = () => ({
     panningModel: 'equalpower',
     distanceModel: 'inverse',
     refDistance: 1,
@@ -67,7 +115,7 @@ function createMockAudioContext() {
     positionY: makeParam(0),
     positionZ: makeParam(0),
     connect: vi.fn(),
-  };
+  });
   const listener = {
     positionX: { value: 0 },
     positionY: { value: 0 },
@@ -83,9 +131,13 @@ function createMockAudioContext() {
     currentTime: 0,
     destination: {},
     listener,
-    lastPanner: panner,
+    lastPanner: null as ReturnType<typeof makePanner> | null,
     createGain: vi.fn(makeGain),
-    createPanner: vi.fn(() => panner),
+    createPanner: vi.fn(() => {
+      const panner = makePanner();
+      context.lastPanner = panner;
+      return panner;
+    }),
   };
   return context;
 }
