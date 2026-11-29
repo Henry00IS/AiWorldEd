@@ -83,6 +83,15 @@ export interface ProjectFileSystem {
    */
   filePath(handle: SceneFileHandle): Promise<string | null>;
   /**
+   * Renames a file inside its folder, replacing a file of the new name. The
+   * contents and the file itself stay as they are (a native move where the
+   * platform has one, otherwise a copy before the original is removed).
+   *
+   * @param path File path.
+   * @param name New file name in the same folder.
+   */
+  fileRename(path: string, name: string): Promise<void>;
+  /**
    * Deletes a file or an empty folder; a missing one is not an error.
    *
    * @param path File path.

@@ -168,20 +168,20 @@ describe('project history store', () => {
     expect((await folder.list('')).map((item) => item.name)).toEqual(['2026-12-01', '2026-12-02']);
   });
 
-  it('keeps an unstarred snapshot and its day for 10 minutes after the unstar', async () => {
+  it('keeps an unstarred snapshot and its day until the time in its details, 10 minutes after the unstar', async () => {
     const clock = { now: START };
-    const folder = new ProjectHistoryFolderMemory(() => clock.now);
-    const store = new ProjectHistoryStore(folder);
+    const folder = new ProjectHistoryFolderMemory();
+    const store = new ProjectHistoryStore(folder, () => clock.now);
     const old = await store.add(record(START));
     await store.star(old, true);
     clock.now = START + 30 * DAY;
     await store.star(old, false);
-    const renamed = (await folder.list('2026-11-01')).find((item) => item.name === `${old.id}.json`);
-    expect(renamed?.lastModified).toBe(clock.now);
-    await store.add(record(clock.now, { path: 'maps/other.aiworld' }));
-    expect((await store.entries()).map((entry) => entry.id)).toContain(old.id);
+    const info = JSON.parse((await (await folder.read(`2026-11-01/${old.id}.info.json`))?.text()) ?? '{}');
+    expect(info.keepUntil).toBe(clock.now + PROJECT_HISTORY_RECENT_MS);
+    expect(await names(folder, '2026-11-01')).toEqual([`${old.id}.info.json`, `${old.id}.json`, `${old.id}.webp`]);
     clock.now += PROJECT_HISTORY_RECENT_MS - 1000;
     await store.add(record(clock.now, { path: 'maps/other.aiworld' }));
+    expect((await store.entries()).map((entry) => entry.id)).toContain(old.id);
     expect((await folder.list('')).map((item) => item.name)).toContain('2026-11-01');
     clock.now += 2000;
     await store.add(record(clock.now, { path: 'maps/other.aiworld' }));
@@ -189,15 +189,64 @@ describe('project history store', () => {
     expect((await folder.list('')).map((item) => item.name)).not.toContain('2026-11-01');
   });
 
-  it('does not remove an expired day folder while a file in it changed in the last 10 minutes', async () => {
+  it('keeps a snapshot another editor just unstarred, even when this editor listed it before', async () => {
     const clock = { now: START };
-    const folder = new ProjectHistoryFolderMemory(() => clock.now);
-    const store = new ProjectHistoryStore(folder);
-    await store.add(record(START));
+    const folder = new ProjectHistoryFolderMemory();
+    const store = new ProjectHistoryStore(folder, () => clock.now);
+    const old = await store.add(record(START));
+    await store.star(old, true);
     clock.now = START + 30 * DAY;
-    await folder.write('2026-11-01/20261101-100000-000.webp', 'picture of a save on its way');
-    await store.add(record(clock.now, { path: 'maps/other.aiworld' }));
-    expect(await names(folder, '2026-11-01')).toEqual(['20261101-100000-000.webp']);
+    expect((await store.entries()).map((entry) => entry.id)).toEqual([old.id]);
+    await new ProjectHistoryStore(folder, () => clock.now).star(old, false);
+    await store.add(record(clock.now + 60_000, { path: 'maps/other.aiworld' }));
+    expect((await store.entries()).map((entry) => entry.id)).toContain(old.id);
+  });
+
+  it('writes the state file first, then the details and the picture, and deletes them in that order', async () => {
+    const folder = new ProjectHistoryFolderMemory();
+    const order: string[] = [];
+    const write = folder.write.bind(folder);
+    const remove = folder.remove.bind(folder);
+    folder.write = async (name, data) => (order.push(`write ${name}`), write(name, data));
+    folder.remove = async (name) => (order.push(`remove ${name}`), remove(name));
+    const store = new ProjectHistoryStore(folder);
+    const entry = await store.add(record(START, { kind: 'autosave' }));
+    expect(order).toEqual([
+      `write 2026-11-01/${entry.id}-a.json`,
+      `write 2026-11-01/${entry.id}.info.json`,
+      `write 2026-11-01/${entry.id}.webp`,
+    ]);
+    order.length = 0;
+    await store.remove(entry);
+    expect(order.slice(0, 3)).toEqual([
+      `remove 2026-11-01/${entry.id}-a.json`,
+      `remove 2026-11-01/${entry.id}.info.json`,
+      `remove 2026-11-01/${entry.id}.webp`,
+    ]);
+  });
+
+  it('deletes details files and pictures that have no state file, but not while their save may be on its way', async () => {
+    const folder = new ProjectHistoryFolderMemory();
+    const store = new ProjectHistoryStore(folder);
+    const kept = await store.add(record(START, { kind: 'autosave' }));
+    await store.star(kept, true);
+    await folder.write('2026-11-01/20261101-080000-000.info.json', '{}');
+    await folder.write('2026-11-01/20261101-080000-000.webp', 'webp');
+    const now = new Date(2026, 10, 1, 9, 30).getTime();
+    await folder.write('2026-11-01/20261101-092500-000.info.json', '{}');
+    await folder.write('2026-11-01/20261101-092500-000.webp', 'webp');
+    await store.add(record(now));
+    const left = await names(folder, '2026-11-01');
+    expect(left).not.toContain('20261101-080000-000.info.json');
+    expect(left).not.toContain('20261101-080000-000.webp');
+    expect(left).toContain('20261101-092500-000.info.json');
+    expect(left).toContain('20261101-092500-000.webp');
+    expect(left).toContain(`${kept.id}-p.json`);
+    expect(left).toContain(`${kept.id}.info.json`);
+    expect(left).toContain(`${kept.id}.webp`);
+    await store.add(record(now + PROJECT_HISTORY_RECENT_MS));
+    expect(await names(folder, '2026-11-01')).not.toContain('20261101-092500-000.webp');
+    expect(await names(folder, '2026-11-01')).not.toContain('20261101-092500-000.info.json');
   });
 
   it('converts the index of an older version once, keeping kinds and stars', async () => {

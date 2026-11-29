@@ -16,7 +16,9 @@ import {
  *     <id>.webp        picture
  *
  * The state file's name tells the kind, so starring is one rename and every
- * editor only ever writes, renames and deletes the files of its own saves.
+ * editor only ever writes, renames and deletes the files of its own saves. A
+ * save writes its state file first and is deleted state file first, so details
+ * or a picture without a state file are left over and get cleaned up.
  */
 
 /** Name ending of a save's state file: autosave, snapshot or starred. */
@@ -51,6 +53,11 @@ export interface ProjectHistoryInfo {
   title: string | null;
   room: string | null;
   objectCount: number;
+  /**
+   * Time in milliseconds before which the retention never deletes the save (set
+   * when it is unstarred), or null.
+   */
+  keepUntil: number | null;
 }
 
 /**
@@ -153,8 +160,11 @@ export function projectHistoryThumbnailNameIs(name: string): boolean {
  * @param info Details.
  * @returns File text.
  */
-export function projectHistoryInfoText(info: ProjectHistoryInfo): string {
+export function projectHistoryInfoText(
+  info: Omit<ProjectHistoryInfo, 'keepUntil'> & { keepUntil?: number | null },
+): string {
   const { time, source, path, title, room, objectCount } = info;
+  const keepUntil = info.keepUntil ?? null;
   return JSON.stringify({
     format: PROJECT_HISTORY_INFO_FORMAT,
     version: 1,
@@ -164,6 +174,7 @@ export function projectHistoryInfoText(info: ProjectHistoryInfo): string {
     title,
     room,
     objectCount,
+    ...(keepUntil === null ? {} : { keepUntil }),
   });
 }
 
@@ -182,6 +193,7 @@ export function projectHistoryInfoParse(contents: string): ProjectHistoryInfo | 
     const source = value['source'] === 'room' ? 'room' : 'level';
     const text = (field: unknown) => (typeof field === 'string' && field !== '' ? field : null);
     const count = value['objectCount'];
+    const keepUntil = value['keepUntil'];
     return {
       time,
       source,
@@ -189,6 +201,7 @@ export function projectHistoryInfoParse(contents: string): ProjectHistoryInfo | 
       title: text(value['title']),
       room: source === 'room' ? (text(value['room']) ?? '') : null,
       objectCount: typeof count === 'number' && count >= 0 ? Math.floor(count) : 0,
+      keepUntil: typeof keepUntil === 'number' && Number.isFinite(keepUntil) ? keepUntil : null,
     };
   } catch {
     return null;
@@ -211,10 +224,18 @@ export function projectHistoryInfoFromState(text: string): ProjectHistoryInfo | 
     const objectCount = typeof count === 'number' && count >= 0 ? Math.floor(count) : 0;
     if (value['format'] === PROJECT_AUTOSAVE_FORMAT) {
       const path = typeof value['sourcePath'] === 'string' && value['sourcePath'] !== '' ? value['sourcePath'] : null;
-      return { time, source: 'level', path, title: projectHistoryTitle(path), room: null, objectCount };
+      return {
+        time,
+        source: 'level',
+        path,
+        title: projectHistoryTitle(path),
+        room: null,
+        objectCount,
+        keepUntil: null,
+      };
     }
     if (typeof value['room'] !== 'string' || !Array.isArray(value['states'])) return null;
-    return { time, source: 'room', path: null, title: null, room: value['room'], objectCount };
+    return { time, source: 'room', path: null, title: null, room: value['room'], objectCount, keepUntil: null };
   } catch {
     return null;
   }

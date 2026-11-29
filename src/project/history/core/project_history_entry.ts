@@ -49,9 +49,8 @@ export const PROJECT_HISTORY_AUTOSAVE_KEEP = 4;
 export const PROJECT_HISTORY_SNAPSHOT_KEEP_MS = 14 * 86_400_000;
 
 /**
- * A save whose state file changed this recently (for example a snapshot that
- * was just unstarred) is not deleted by age, and a day folder holding such a
- * file is not removed.
+ * How long a snapshot that was just unstarred is kept at least, so a misclick
+ * can be undone. Written into its details file as the time to keep it until.
  */
 export const PROJECT_HISTORY_RECENT_MS = 10 * 60_000;
 
@@ -181,24 +180,24 @@ export function projectHistoryStar(entry: ProjectHistoryEntry, starred: boolean)
  * day folder goes), snapshots older than that which are not starred, and
  * autosaves beyond the newest {@link PROJECT_HISTORY_AUTOSAVE_KEEP} of each
  * level and room. Starred saves always stay, and so does the rest of their day
- * apart from expired snapshots. Nothing goes by age while its state file was
- * changed in the last {@link PROJECT_HISTORY_RECENT_MS} (a snapshot that was
- * just unstarred), and neither does the rest of its day.
+ * apart from expired snapshots. Nothing goes by age before the time its details
+ * say to keep it until (a snapshot that was unstarred in the last
+ * {@link PROJECT_HISTORY_RECENT_MS}), and neither does the rest of its day.
  *
  * @param entries Saves.
  * @param now Current time.
- * @param modified Tells when a save's state file was last changed, if known.
+ * @param keepUntil Tells until when a save must be kept, or null.
  * @returns Saves to remove.
  */
 export function projectHistoryPrune(
   entries: readonly ProjectHistoryEntry[],
   now: number,
-  modified: (entry: ProjectHistoryEntry) => number | undefined = () => undefined,
+  keepUntil: (entry: ProjectHistoryEntry) => number | null = () => null,
 ): ProjectHistoryEntry[] {
   const removed: ProjectHistoryEntry[] = [];
   const recent = (entry: ProjectHistoryEntry) => {
-    const time = modified(entry);
-    return time !== undefined && now - time < PROJECT_HISTORY_RECENT_MS;
+    const until = keepUntil(entry);
+    return until !== null && now < until;
   };
   const keptDays = new Set(entries.filter((entry) => entry.starred || recent(entry)).map((entry) => entry.day));
   const autosaves = new Map<string, ProjectHistoryEntry[]>();
@@ -286,6 +285,19 @@ export function projectHistoryIdCreate(used: ReadonlySet<string>, time: number):
   let id = stamp;
   for (let counter = 2; used.has(id); counter += 1) id = `${stamp}-${counter}`;
   return id;
+}
+
+/**
+ * Reads the local save time back from a save id.
+ *
+ * @param id Save id.
+ * @returns Time in milliseconds, or null for an invalid id.
+ */
+export function projectHistoryIdTime(id: string): number | null {
+  const match = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-(\d{3})/.exec(id);
+  if (match === null) return null;
+  const [year, month, date, hours, minutes, seconds, milliseconds] = match.slice(1).map(Number);
+  return new Date(year!, month! - 1, date!, hours!, minutes!, seconds!, milliseconds!).getTime();
 }
 
 /**

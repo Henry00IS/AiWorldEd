@@ -99,6 +99,11 @@ export class ProjectFileSystemFileList implements ProjectFileSystem {
   }
 
   /** Rejects: a picked listing is read-only. */
+  async fileRename(): Promise<void> {
+    throw new Error('This folder was opened read-only');
+  }
+
+  /** Rejects: a picked listing is read-only. */
   async fileRemove(): Promise<void> {
     throw new Error('This folder was opened read-only');
   }

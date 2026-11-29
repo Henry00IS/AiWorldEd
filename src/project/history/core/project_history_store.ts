@@ -3,9 +3,11 @@ import type { ProjectFileSystem } from '@/project/fs/project_file_system.js';
 import {
   PROJECT_HISTORY_DAY_PATTERN,
   PROJECT_HISTORY_RECENT_MS,
+  PROJECT_HISTORY_SNAPSHOT_KEEP_MS,
   projectHistoryDay,
   projectHistoryDayExpired,
   projectHistoryIdCreate,
+  projectHistoryIdTime,
   projectHistoryPrune,
   type ProjectHistoryEntry,
   type ProjectHistoryEntryKind,
@@ -98,8 +100,6 @@ interface ProjectHistoryDayFiles {
   states: Map<string, ProjectHistoryStateSuffix[]>;
   thumbnails: Set<string>;
   names: string[];
-  /** Modification time by file name, when known. */
-  modified: Map<string, number>;
 }
 
 /**
@@ -112,10 +112,12 @@ interface ProjectHistoryDayFiles {
  */
 export class ProjectHistoryStore {
   readonly folder: ProjectHistoryFolder;
-  /** Details by "<day>/<id>"; a save's details never change. */
+  /**
+   * Details by "<day>/<id>". Only the time to keep a save until changes (on
+   * unstar), so it is read again before the retention deletes a save by age.
+   */
   private readonly infos = new Map<string, ProjectHistoryInfo>();
-  /** Modification time of each listed save's state file, by "<day>/<id>". */
-  private readonly modified = new Map<string, number>();
+  private readonly clock: () => number;
   private queue: Promise<unknown> = Promise.resolve();
   private migration: Promise<void> | null = null;
   private readonly listeners = new Set<() => void>();
@@ -124,9 +126,11 @@ export class ProjectHistoryStore {
    * Creates the store.
    *
    * @param folder History folder.
+   * @param clock Clock for the time an unstarred save is kept until.
    */
-  constructor(folder: ProjectHistoryFolder) {
+  constructor(folder: ProjectHistoryFolder, clock: () => number = () => Date.now()) {
     this.folder = folder;
+    this.clock = clock;
   }
 
   /**
@@ -148,7 +152,22 @@ export class ProjectHistoryStore {
    * @param progress Receives the saves read so far after each day folder.
    * @returns Saves.
    */
-  async entries(progress?: ProjectHistoryProgress): Promise<ProjectHistoryEntry[]> {
+  entries(progress?: ProjectHistoryProgress): Promise<ProjectHistoryEntry[]> {
+    return this.scan(progress, null);
+  }
+
+  /**
+   * Reads every save from the day folders.
+   *
+   * @param progress Receives the saves read so far after each day folder.
+   * @param strays Receives the details files and pictures that have no state
+   *   file, or null.
+   * @returns Saves.
+   */
+  private async scan(
+    progress: ProjectHistoryProgress | undefined,
+    strays: { day: string; name: string }[] | null,
+  ): Promise<ProjectHistoryEntry[]> {
     const top = await this.folder.list('');
     if (top.some((item) => item.kind === 'file' && item.name === PROJECT_HISTORY_INDEX_FILE)) await this.migrate();
     const days = top
@@ -157,7 +176,13 @@ export class ProjectHistoryStore {
       .sort((left, right) => right.localeCompare(left));
     const entries: ProjectHistoryEntry[] = [];
     for (const day of days) {
-      entries.push(...(await this.dayEntries(day, await this.dayFiles(day))));
+      const files = await this.dayFiles(day);
+      for (const name of files.names) {
+        const id = projectHistoryFileId(name);
+        if (id !== null && projectHistoryStateNameParse(name) === null && !files.states.has(id))
+          strays?.push({ day, name });
+      }
+      entries.push(...(await this.dayEntries(day, files)));
       progress?.(entries.map((entry) => ({ ...entry })));
     }
     return entries.map((entry) => ({ ...entry }));
@@ -187,24 +212,30 @@ export class ProjectHistoryStore {
         objectCount: record.objectCount,
         thumbnail: record.shot !== null,
       };
+      await this.folder.write(projectHistoryStateFile(entry), record.state);
       await this.folder.write(projectHistoryInfoFile(entry), projectHistoryInfoText(entry));
       if (record.shot !== null) await this.folder.write(projectHistoryThumbnailFile(entry), record.shot.blob);
-      await this.folder.write(projectHistoryStateFile(entry), record.state);
-      this.infos.set(`${day}/${entry.id}`, { ...entry });
-      const entries = await this.entries();
-      const modified = (item: ProjectHistoryEntry) => this.modified.get(`${item.day}/${item.id}`);
-      await this.filesRemove(projectHistoryPrune(entries, now, modified), now);
+      this.infos.set(`${day}/${entry.id}`, { ...entry, keepUntil: null });
+      const strays: { day: string; name: string }[] = [];
+      const entries = await this.scan(undefined, strays);
+      await this.straysRemove(strays, now);
+      const aged = entries.filter(
+        (item) =>
+          !item.starred &&
+          (now - item.time > PROJECT_HISTORY_SNAPSHOT_KEEP_MS || projectHistoryDayExpired(item.day, now)),
+      );
+      await Promise.all(aged.map((item) => this.infoReread(item)));
+      const keepUntil = (item: ProjectHistoryEntry) => this.infos.get(`${item.day}/${item.id}`)?.keepUntil ?? null;
+      await this.filesRemove(projectHistoryPrune(entries, now, keepUntil), now);
       return { ...entry };
     });
   }
 
   /**
    * Stars or unstars a save by renaming its state file: a starred save ends in
-   * "-p", an unstarred one becomes a plain snapshot. The rename writes a new
-   * file and then deletes the old one, never a native move, so the renamed
-   * file's modification time is the moment of the change on every file system;
-   * that keeps an unstarred snapshot for {@link PROJECT_HISTORY_RECENT_MS}
-   * before the retention may delete it.
+   * "-p", an unstarred one becomes a plain snapshot. Unstarring first writes
+   * into the save's details to keep it for {@link PROJECT_HISTORY_RECENT_MS}, so
+   * the retention does not delete an old snapshot right away.
    *
    * @param entry Save.
    * @param starred Whether to star it.
@@ -216,12 +247,22 @@ export class ProjectHistoryStore {
       const suffix = projectHistorySuffixPreferred(files.states.get(entry.id));
       if (suffix === null) return null;
       const target: ProjectHistoryStateSuffix = starred ? '-p' : suffix === '-p' ? '' : suffix;
-      if (target !== suffix) {
-        const state = await this.folder.read(`${entry.day}/${projectHistoryStateName(entry.id, suffix)}`);
-        if (state === null) return null;
-        await this.folder.write(`${entry.day}/${projectHistoryStateName(entry.id, target)}`, state);
-        await this.folder.remove(`${entry.day}/${projectHistoryStateName(entry.id, suffix)}`);
+      if (target === suffix)
+        return (await this.dayEntries(entry.day, files)).find((item) => item.id === entry.id) ?? null;
+      if (suffix === '-p') {
+        const info = await this.info(entry.day, entry.id, suffix);
+        if (info !== null) {
+          const kept = { ...info, keepUntil: this.clock() + PROJECT_HISTORY_RECENT_MS };
+          await this.folder.write(projectHistoryInfoFile(entry), projectHistoryInfoText(kept));
+          this.infos.set(`${entry.day}/${entry.id}`, kept);
+        }
       }
+      const from = `${entry.day}/${projectHistoryStateName(entry.id, suffix)}`;
+      const renamed = await this.folder.rename(from, projectHistoryStateName(entry.id, target)).then(
+        () => true,
+        () => false,
+      );
+      if (!renamed) return null;
       files.states.set(entry.id, [target]);
       return (await this.dayEntries(entry.day, files)).find((item) => item.id === entry.id) ?? null;
     });
@@ -239,8 +280,8 @@ export class ProjectHistoryStore {
       const suffixes = files.states.get(entry.id) ?? [];
       for (const suffix of suffixes)
         await this.folder.remove(`${entry.day}/${projectHistoryStateName(entry.id, suffix)}`);
-      await this.folder.remove(projectHistoryThumbnailFile(entry));
       await this.folder.remove(projectHistoryInfoFile(entry));
+      await this.folder.remove(projectHistoryThumbnailFile(entry));
       if (files.states.size === (suffixes.length > 0 ? 1 : 0)) await this.folder.remove(entry.day);
       return suffixes.length > 0;
     });
@@ -289,11 +330,10 @@ export class ProjectHistoryStore {
    */
   private async dayFiles(day: string): Promise<ProjectHistoryDayFiles> {
     const items: ProjectHistoryFolderItem[] = await this.folder.list(day);
-    const files: ProjectHistoryDayFiles = { states: new Map(), thumbnails: new Set(), names: [], modified: new Map() };
+    const files: ProjectHistoryDayFiles = { states: new Map(), thumbnails: new Set(), names: [] };
     for (const item of items) {
       if (item.kind !== 'file') continue;
       files.names.push(item.name);
-      if (item.lastModified !== undefined) files.modified.set(item.name, item.lastModified);
       const state = projectHistoryStateNameParse(item.name);
       if (state !== null) files.states.set(state.id, [...(files.states.get(state.id) ?? []), state.suffix]);
       else if (projectHistoryThumbnailNameIs(item.name)) files.thumbnails.add(projectHistoryFileId(item.name)!);
@@ -312,9 +352,6 @@ export class ProjectHistoryStore {
     const found = await Promise.all(
       [...files.states].map(async ([id, suffixes]): Promise<ProjectHistoryEntry | null> => {
         const suffix = projectHistorySuffixPreferred(suffixes)!;
-        const modified = files.modified.get(projectHistoryStateName(id, suffix));
-        if (modified === undefined) this.modified.delete(`${day}/${id}`);
-        else this.modified.set(`${day}/${id}`, modified);
         const info = await this.info(day, id, suffix);
         if (info === null) return null;
         const { time, source, path, title, room, objectCount } = info;
@@ -350,6 +387,37 @@ export class ProjectHistoryStore {
   }
 
   /**
+   * Deletes details files and pictures whose save has no state file. A save
+   * writes its state file first and its details and picture after it, and a
+   * pruned save loses its state file first, so such a file is left over from a
+   * save that was cut short or half deleted. One whose save time (from its id)
+   * is less than {@link PROJECT_HISTORY_RECENT_MS} ago stays, in case its state
+   * file is still on its way (a folder synced between computers).
+   *
+   * @param strays Files without a state file.
+   * @param now Current time.
+   */
+  private async straysRemove(strays: readonly { day: string; name: string }[], now: number): Promise<void> {
+    for (const { day, name } of strays) {
+      const time = projectHistoryIdTime(projectHistoryFileId(name) ?? '');
+      if (time === null || now - time < PROJECT_HISTORY_RECENT_MS) continue;
+      await this.folder.remove(`${day}/${name}`);
+    }
+  }
+
+  /**
+   * Reads a save's details file again (another editor may have unstarred it),
+   * keeping the known details when it cannot be read.
+   *
+   * @param entry Save.
+   */
+  private async infoReread(entry: Pick<ProjectHistoryEntry, 'day' | 'id'>): Promise<void> {
+    const file = await this.folder.read(projectHistoryInfoFile(entry));
+    const info = file === null ? null : projectHistoryInfoParse(await file.text());
+    if (info !== null) this.infos.set(`${entry.day}/${entry.id}`, info);
+  }
+
+  /**
    * Runs a change after the ones before it, then tells the listeners.
    *
    * @param change Change.
@@ -369,8 +437,7 @@ export class ProjectHistoryStore {
    * Deletes the files of dropped saves (only the state file that was listed, so
    * a save another editor starred meanwhile stays), then empties and removes a
    * day folder that has no save left: fully when the day is past the retention,
-   * otherwise only when nothing else is in it. A file changed in the last
-   * {@link PROJECT_HISTORY_RECENT_MS} stays, and so does its folder.
+   * otherwise only when nothing else is in it.
    *
    * @param removed Saves to drop.
    * @param now Current time for the retention.
@@ -383,16 +450,13 @@ export class ProjectHistoryStore {
     for (const day of new Set(removed.map((entry) => entry.day))) {
       const files = await this.dayFiles(day);
       for (const entry of removed.filter((item) => item.day === day && !files.states.has(item.id))) {
-        await this.folder.remove(projectHistoryThumbnailFile(entry));
         await this.folder.remove(projectHistoryInfoFile(entry));
+        await this.folder.remove(projectHistoryThumbnailFile(entry));
       }
       if (files.states.size > 0) continue;
       if (projectHistoryDayExpired(day, now))
-        for (const name of files.names) {
-          const changed = files.modified.get(name);
-          const recent = changed !== undefined && now - changed < PROJECT_HISTORY_RECENT_MS;
-          if (projectHistoryFileId(name) !== null && !recent) await this.folder.remove(`${day}/${name}`);
-        }
+        for (const name of files.names)
+          if (projectHistoryFileId(name) !== null) await this.folder.remove(`${day}/${name}`);
       await this.folder.remove(day);
     }
   }
@@ -435,5 +499,5 @@ export function projectHistoryStoreFor(fileSystem: ProjectFileSystem): ProjectHi
  * @returns Store.
  */
 export function projectHistoryStoreMemory(): ProjectHistoryStore {
-  return new ProjectHistoryStore(new ProjectHistoryFolderMemory(() => Date.now()));
+  return new ProjectHistoryStore(new ProjectHistoryFolderMemory());
 }

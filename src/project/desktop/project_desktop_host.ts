@@ -1,12 +1,13 @@
 import { mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { ProjectFileSystemEntry } from '@/project/fs/project_file_system.js';
-import { projectPathExtension, projectPathSegments } from '@/project/fs/project_path.js';
+import { projectPathExtension, projectPathParent, projectPathSegments } from '@/project/fs/project_path.js';
 import {
   PROJECT_DESKTOP_FILE_BYTES_MAXIMUM,
   type ProjectDesktopFile,
   type ProjectDesktopListParams,
   type ProjectDesktopPathParams,
+  type ProjectDesktopRenameParams,
   type ProjectDesktopRoot,
   type ProjectDesktopWriteParams,
 } from './project_desktop_protocol.js';
@@ -132,6 +133,24 @@ export class ProjectDesktopHost {
     const stats = await stat(target).catch(() => null);
     if (stats?.isDirectory()) await rmdir(target);
     else await rm(target, { force: true });
+  }
+
+  /**
+   * Renames a file inside its folder with one atomic rename, replacing a file
+   * of the new name.
+   *
+   * @param params File address and new name.
+   */
+  async rename(params: ProjectDesktopRenameParams): Promise<void> {
+    if (params.name.includes('/') || params.name.includes('\\') || params.name === '')
+      throw new Error('Invalid file name');
+    const from = await this.pathResolve(params, false);
+    const parent = projectPathParent(params.path);
+    const to = await this.pathResolve(
+      { root: params.root, path: parent === '' ? params.name : `${parent}/${params.name}` },
+      false,
+    );
+    await rename(from, to);
   }
 
   /**

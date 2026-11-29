@@ -32,6 +32,17 @@ describe('ProjectFileSystemHandle', () => {
     expect(root.handleAt('AiWorldEd/.Local/Autosave/a.json')).toBeUndefined();
   });
 
+  it('renames a file in its folder, also where the browser has no native move', async () => {
+    const root = new ProjectMockDirectoryHandle('game');
+    root.put('History/2026-11-01/a-p.json', 'state');
+    const fileSystem = new ProjectFileSystemHandle(root.asHandle());
+    await fileSystem.fileRename('History/2026-11-01/a-p.json', 'a.json');
+    expect(await root.textAt('History/2026-11-01/a.json')).toBe('state');
+    expect((await fileSystem.directoryList('History/2026-11-01', () => false)).map((item) => item.name)).toEqual([
+      'a.json',
+    ]);
+  });
+
   it('keeps the old contents when a write fails', async () => {
     const root = new ProjectMockDirectoryHandle('game');
     const file = root.put('scene.json', 'old');

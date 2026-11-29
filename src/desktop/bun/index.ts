@@ -37,6 +37,7 @@ const desktopRpcBinding = BrowserView.defineRPC<ElectrobunDesktopRpcSchema>({
       projectRead: (params) => projectHost.read(params),
       projectWrite: (params) => projectHost.write(params),
       projectRemove: (params) => projectHost.remove(params),
+      projectRename: (params) => projectHost.rename(params),
       getAppVersion: () => appVersion,
       setWindowTitle: (params: { title: string }) => {
         desktopWindow?.setTitle(params.title);

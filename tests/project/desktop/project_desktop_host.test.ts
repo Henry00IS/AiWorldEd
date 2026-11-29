@@ -49,6 +49,20 @@ describe('ProjectDesktopHost', () => {
     expect(await host.list({ root, path: 'AiWorldEd/.Local/Autosave', extensions: [] })).toEqual([]);
   });
 
+  it('renames a file inside its folder, replacing one of the new name, and refuses other folders', async () => {
+    const { host } = await hostCreate();
+    const root = (await host.pick())?.root as string;
+    const encode = (text: string) => Buffer.from(text).toString('base64');
+    await host.write({ root, path: 'History/2026-11-01/a-p.json', base64: encode('state') });
+    await host.write({ root, path: 'History/2026-11-01/a.json', base64: encode('old') });
+    await host.rename({ root, path: 'History/2026-11-01/a-p.json', name: 'a.json' });
+    expect(await readFile(join(root, 'History/2026-11-01/a.json'), 'utf8')).toBe('state');
+    expect((await host.list({ root, path: 'History/2026-11-01', extensions: [] })).map((item) => item.name)).toEqual([
+      'a.json',
+    ]);
+    await expect(host.rename({ root, path: 'History/2026-11-01/a.json', name: '../b.json' })).rejects.toThrow();
+  });
+
   it('remembers the last folder across restarts', async () => {
     const { host } = await hostCreate();
     const picked = await host.pick();
@@ -81,6 +95,7 @@ describe('ProjectDesktopHost', () => {
         projectRead: (params) => host.read(params),
         projectWrite: (params) => host.write(params),
         projectRemove: (params) => host.remove(params),
+        projectRename: (params) => host.rename(params),
       },
     });
     const picked = await bridge.pick();
