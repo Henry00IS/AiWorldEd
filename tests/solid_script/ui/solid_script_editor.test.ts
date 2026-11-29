@@ -1,0 +1,908 @@
+import { ManagerInput } from '@/input/manager_input.js';
+import { HandlerKeyboardShortcut } from '@/input/handler_keyboard_shortcut.js';
+import { solidScriptProgramRun } from '@/solid_script/language/solid_script_program.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SOLID_SCRIPT_EDITOR_CHECK_DELAY_MS } from '@/solid_script/ui/solid_script_editor_output.js';
+import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
+import { modifierStackParametersCommit } from '@/modifier/stack/modifier_stack_parameters_commit.js';
+import { projectFolderCurrentSet } from '@/project/fs/project_folder_current.js';
+import { ProjectFileSystemHandle } from '@/project/fs/project_file_system_handle.js';
+import { PANEL_PROJECT_PATH_DRAG_TYPE } from '@/project/ui/panel_project_drag.js';
+import { solidScriptDocumentCreate } from '@/solid_script/document/solid_script_document.js';
+import { solidScriptFileEncode } from '@/solid_script/file/solid_script_file.js';
+import {
+  chip,
+  doubleClick,
+  editorFixture,
+  find,
+  press,
+  tool,
+  scriptKey,
+  type,
+  drop,
+  settle,
+  editorCleanup,
+  CUBE_SPHERE,
+} from './solid_script_editor_fixture.js';
+import { SOLID_SCRIPT_EDITOR_DRAG_COMMAND } from '@/solid_script/ui/solid_script_editor_palette.js';
+import { SOLID_SCRIPT_EDITOR_DRAG_LINE } from '@/solid_script/ui/solid_script_editor_row.js';
+import { ProjectMockDirectoryHandle } from '../../project/fs/project_mock_directory_handle.js';
+
+afterEach(editorCleanup);
+
+describe('SolidScript editor', () => {
+  it('lists the commands by category, with End in Logic and without Blank Line', () => {
+    const { root } = editorFixture(CUBE_SPHERE);
+    const captions = [...root.querySelectorAll('.solid-script-editor-palette-caption')].map(
+      (caption) => caption.textContent,
+    );
+    expect(captions).toEqual([
+      'Favorites',
+      'Solids',
+      'Generators',
+      '2D Shapes',
+      'Transforms',
+      'Combine',
+      'Objects',
+      'Meshes',
+      'Faces',
+      'Edges',
+      'Vertices',
+      'Points',
+      'Paths',
+      'Curves',
+      'UVs',
+      'Data',
+      'Inputs',
+      'Widgets',
+      'Logic',
+      'Lists',
+      'Dictionaries',
+      'Parts',
+    ]);
+    expect(root.querySelector('.solid-script-editor-palette-item[data-command="cylinder"]')).not.toBeNull();
+    expect(root.querySelector('.solid-script-editor-palette-item[data-command="end"]')).not.toBeNull();
+    expect(root.querySelector('.solid-script-editor-palette-item[data-command="blank"]')).toBeNull();
+  });
+
+  it('has no place to type code: every line is a command line', () => {
+    const { root } = editorFixture([...CUBE_SPHERE, { command: 'blank' }, { command: 'note' }]);
+    expect(root.querySelectorAll('.solid-script-editor-lines input, .solid-script-editor-lines textarea')).toHaveLength(
+      0,
+    );
+    expect(root.querySelectorAll('.solid-script-editor-lines [contenteditable]')).toHaveLength(0);
+    expect(root.querySelectorAll('.solid-script-editor-chip')).toHaveLength(4);
+  });
+
+  it('lists a line as its command name and values, with variables marked', () => {
+    editorFixture([
+      { command: 'cube', values: { size: '2, 2, 2', anchor: 'Left, Bottom, Back' } },
+      { command: 'sphere', values: { r: '[radius]' } },
+      { command: 'note', values: { text: 'Walls' } },
+    ]);
+    expect(chip(0).textContent).toBe("Cube '2, 2, 2' (Anchor 'Left, Bottom, Back')");
+    expect(chip(0).querySelector('.solid-script-editor-list-name')?.textContent?.trim()).toBe('Cube');
+    expect(chip(0).querySelector('.solid-script-editor-list-value')?.textContent).toBe("'2, 2, 2'");
+    expect(chip(1).querySelector('.solid-script-editor-list-variable')?.textContent).toBe('[radius]');
+    expect(chip(2).textContent).toBe('*** Walls');
+  });
+
+  it('inserts a double-clicked command below the current line after configuring it, as one undo step', () => {
+    const { root, script } = editorFixture(CUBE_SPHERE);
+    chip(0).focus();
+    doubleClick(find('.solid-script-editor-palette-item[data-command="cylinder"]'));
+    type(find<HTMLInputElement>('[data-solid-script-configurator="cylinder"] input[aria-label="Height"]'), '5');
+    expect(find('.solid-script-editor-preview').textContent).toContain("Height '5'");
+    tool('OK').click();
+    expect(script().blocks[1]?.values?.['h']).toBe('5');
+    expect(chip(1).textContent).toContain('Cylinder');
+    scriptKey('z');
+    expect(root.querySelectorAll('.solid-script-editor-row')).toHaveLength(2);
+  });
+
+  it('fills a blank current line and closes a block command with an End line', () => {
+    const { commands } = editorFixture([{ command: 'cube' }, { command: 'blank' }, { command: 'sphere' }]);
+    chip(1).focus();
+    doubleClick(find('.solid-script-editor-palette-item[data-command="hull"]'));
+    tool('OK').click();
+    expect(commands()).toEqual(['cube', 'hull', 'end', 'sphere']);
+    expect(chip(2).textContent).toContain('End Hull');
+  });
+
+  it('keeps Ctrl+Z and Ctrl+Y in an options window away from the script, focused field or not', () => {
+    const { commands } = editorFixture(CUBE_SPHERE);
+    chip(0).focus();
+    doubleClick(find('.solid-script-editor-palette-item[data-command="hull"]'));
+    tool('OK').click();
+    expect(commands()).toEqual(['cube', 'hull', 'end', 'sphere']);
+    chip(0).focus();
+    doubleClick(find('.solid-script-editor-palette-item[data-command="cylinder"]'));
+    const options = find('[data-solid-script-configurator]');
+    for (const [key, shiftKey] of [
+      ['z', false],
+      ['y', false],
+      ['z', true],
+    ] as const) {
+      options.focus();
+      press(options, key, { ctrlKey: true, shiftKey });
+      expect(commands()).toEqual(['cube', 'hull', 'end', 'sphere']);
+    }
+    press(options, 'Escape');
+    scriptKey('z');
+    expect(commands()).toEqual(['cube', 'sphere']);
+  });
+
+  it('keeps script edits in its own undo history, apart from the scene history', () => {
+    const { commands, commandStack } = editorFixture(CUBE_SPHERE);
+    chip(0).focus();
+    doubleClick(find('.solid-script-editor-palette-item[data-command="hull"]'));
+    tool('OK').click();
+    expect(commands()).toEqual(['cube', 'hull', 'end', 'sphere']);
+    expect(commandStack.getUndoCount()).toBe(0);
+    expect(commandStack.isAtSavedPoint()).toBe(false);
+    commandStack.undo();
+    expect(commands()).toEqual(['cube', 'hull', 'end', 'sphere']);
+    scriptKey('z');
+    expect(commands()).toEqual(['cube', 'sphere']);
+    scriptKey('y');
+    expect(commands()).toEqual(['cube', 'hull', 'end', 'sphere']);
+    scriptKey('z');
+    scriptKey('z', { shiftKey: true });
+    expect(commands()).toEqual(['cube', 'hull', 'end', 'sphere']);
+  });
+
+  it('leaves the script alone on scene undo and the scene alone on script undo', () => {
+    const { commands, commandStack, node, stepId } = editorFixture(CUBE_SPHERE);
+    const inputs = () => ModifierVolume.read(node).modifiers[0]?.parameters['inputs'];
+    const start = inputs();
+    modifierStackParametersCommit(node, stepId, { inputs: { width: '2' } }, commandStack);
+    chip(0).focus();
+    doubleClick(find('.solid-script-editor-palette-item[data-command="hull"]'));
+    tool('OK').click();
+    commandStack.undo();
+    expect(inputs()).toEqual(start);
+    expect(commands()).toEqual(['cube', 'hull', 'end', 'sphere']);
+    commandStack.redo();
+    expect(inputs()).toEqual({ width: '2' });
+    expect(commands()).toEqual(['cube', 'hull', 'end', 'sphere']);
+    scriptKey('z');
+    expect(commands()).toEqual(['cube', 'sphere']);
+    expect(inputs()).toEqual({ width: '2' });
+    scriptKey('z');
+    expect(inputs()).toEqual({ width: '2' });
+  });
+
+  it('undoes only its own lines when someone else changed other lines since', () => {
+    const { commands, script, node, stepId } = editorFixture(CUBE_SPHERE);
+    chip(1).focus();
+    doubleClick(find('.solid-script-editor-palette-item[data-command="hull"]'));
+    tool('OK').click();
+    const theirs = script();
+    const added = solidScriptDocumentCreate([{ command: 'cylinder' }]).blocks;
+    modifierStackParametersCommit(node, stepId, { script: { ...theirs, blocks: [...theirs.blocks, ...added] } }, null);
+    expect(commands()).toEqual(['cube', 'sphere', 'hull', 'end', 'cylinder']);
+    scriptKey('z');
+    expect(commands()).toEqual(['cube', 'sphere', 'cylinder']);
+    scriptKey('y');
+    expect(commands()).toEqual(['cube', 'sphere', 'hull', 'end', 'cylinder']);
+  });
+
+  it('wraps a selection whose blocks are whole in a double-clicked block command, as one undo step', () => {
+    const { commands } = editorFixture([
+      { command: 'cube' },
+      { command: 'if' },
+      { command: 'sphere' },
+      { command: 'end' },
+      { command: 'cylinder' },
+    ]);
+    chip(0).focus();
+    press(chip(0), 'ArrowDown', { shiftKey: true });
+    press(chip(1), 'ArrowDown', { shiftKey: true });
+    press(chip(2), 'ArrowDown', { shiftKey: true });
+    doubleClick(find('.solid-script-editor-palette-item[data-command="transform"]'));
+    tool('OK').click();
+    expect(commands()).toEqual(['transform', 'cube', 'if', 'sphere', 'end', 'end', 'cylinder']);
+    expect(parseFloat(chip(1).style.paddingLeft)).toBeGreaterThan(parseFloat(chip(0).style.paddingLeft));
+    scriptKey('z');
+    expect(commands()).toEqual(['cube', 'if', 'sphere', 'end', 'cylinder']);
+  });
+
+  it('inserts below the current line when the selection cuts a block', () => {
+    const { commands } = editorFixture([
+      { command: 'cube' },
+      { command: 'if' },
+      { command: 'sphere' },
+      { command: 'end' },
+    ]);
+    chip(0).focus();
+    press(chip(0), 'ArrowDown', { shiftKey: true });
+    doubleClick(find('.solid-script-editor-palette-item[data-command="transform"]'));
+    tool('OK').click();
+    expect(commands()).toEqual(['cube', 'if', 'transform', 'end', 'sphere', 'end']);
+  });
+
+  it('drops a dragged command where it lands, and cancelling the configurator inserts nothing', () => {
+    const { commands, script } = editorFixture([{ command: 'cube' }]);
+    drop(chip(0), { [SOLID_SCRIPT_EDITOR_DRAG_COMMAND]: 'sphere' });
+    tool('Cancel').click();
+    expect(commands()).toEqual(['cube']);
+    drop(chip(0), { [SOLID_SCRIPT_EDITOR_DRAG_COMMAND]: 'sphere' });
+    type(find<HTMLInputElement>('[data-solid-script-configurator="sphere"] input'), '2');
+    tool('OK').click();
+    expect(commands()).toEqual(['sphere', 'cube']);
+    expect(script().blocks[0]?.values?.['r']).toBe('2');
+  });
+
+  it('stores a confirmed field as empty when it equals the declared default, and keeps a different value', () => {
+    const { script } = editorFixture([{ command: 'cube' }]);
+    drop(chip(0), { [SOLID_SCRIPT_EDITOR_DRAG_COMMAND]: 'sphere' });
+    const sides = find<HTMLInputElement>('input[aria-label="Sides"]');
+    expect(sides.value).toBe('');
+    expect(sides.placeholder).toBe('16');
+    type(sides, '16.0');
+    tool('OK').click();
+    expect(script().blocks[0]?.values?.['sides']).toBe('');
+    doubleClick(chip(0));
+    const again = find<HTMLInputElement>('input[aria-label="Sides"]');
+    expect(again.value).toBe('');
+    expect(again.placeholder).toBe('16');
+    type(again, '15');
+    tool('OK').click();
+    expect(script().blocks[0]?.values?.['sides']).toBe('15');
+  });
+
+  it('stores the field as empty when the formula editor confirms a value equal to the default', () => {
+    const { script } = editorFixture([{ command: 'cube' }]);
+    drop(chip(0), { [SOLID_SCRIPT_EDITOR_DRAG_COMMAND]: 'sphere' });
+    const sides = find<HTMLInputElement>('input[aria-label="Sides"]');
+    type(sides, '16.0');
+    find<HTMLButtonElement>('button[aria-label="Build Sides from blocks"]').click();
+    const formula = find('[data-solid-script-formula="Sides"]');
+    const confirm = [...formula.querySelectorAll<HTMLButtonElement>('button')].find(
+      (candidate) => candidate.textContent === 'OK',
+    );
+    if (!confirm) throw new Error('Expected the formula OK button');
+    confirm.click();
+    expect(document.querySelector('[data-solid-script-formula]')).toBeNull();
+    expect(sides.value).toBe('');
+    expect(sides.placeholder).toBe('16');
+    tool('OK').click();
+    expect(script().blocks[0]?.values?.['sides']).toBe('');
+  });
+
+  it('reopens the configurator of a line on double-click or Enter and applies the change', () => {
+    const { script } = editorFixture([{ command: 'transform' }, { command: 'cube' }, { command: 'end' }]);
+    doubleClick(chip(0));
+    const fields = document.querySelectorAll<HTMLInputElement>(
+      '[data-solid-script-configurator="transform"] input:not([hidden])',
+    );
+    expect([...fields].map((input) => input.value)).toEqual(['', '', '', '']);
+    type(fields[0] as HTMLInputElement, '0, 0, 3');
+    tool('OK').click();
+    expect(script().blocks[0]?.values?.['move']).toBe('0, 0, 3');
+    press(chip(1), 'Enter');
+    expect(document.querySelector('[data-solid-script-configurator="cube"]')).not.toBeNull();
+  });
+
+  it('selects the line that opens a block when its End line is double-clicked, without a configurator', () => {
+    editorFixture([
+      { command: 'transform' },
+      { command: 'transform' },
+      { command: 'cube' },
+      { command: 'end' },
+      { command: 'end' },
+    ]);
+    doubleClick(chip(4));
+    expect(document.querySelector('[data-solid-script-configurator]')).toBeNull();
+    expect(document.activeElement).toBe(chip(0));
+    doubleClick(chip(3));
+    expect(document.activeElement).toBe(chip(1));
+  });
+
+  it('shows the configurator as a window titled with the command, Cancel then OK on the right', () => {
+    const { commands } = editorFixture([{ command: 'cube' }]);
+    doubleClick(chip(0));
+    const dialog = find('[data-solid-script-configurator="cube"]');
+    expect(dialog.querySelector('[id^="solid-script-dialog-"]')?.textContent).toBe('Cube');
+    const buttons = [...dialog.querySelectorAll('button')].map((button) => button.textContent);
+    expect(buttons.slice(-2)).toEqual(['Cancel', 'OK']);
+    // The title bar holds only the title and the X.
+    const bar = find('[data-solid-script-configurator="cube"] [id^="solid-script-dialog-"]').parentElement!;
+    expect([...bar.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))).toEqual(['Close']);
+    expect(document.querySelector('.editor-message-box-backdrop')).not.toBeNull();
+    find<HTMLButtonElement>('[data-solid-script-configurator="cube"] button[aria-label="Close"]').click();
+    expect(document.querySelector('[data-solid-script-configurator]')).toBeNull();
+    doubleClick(chip(0));
+    press(find<HTMLInputElement>('[data-solid-script-configurator="cube"] input'), 'Escape');
+    expect(document.querySelector('[data-solid-script-configurator]')).toBeNull();
+    expect(commands()).toEqual(['cube']);
+  });
+
+  it('lets the output be selected and copied like a read-only text box, keeping the editor shortcuts', () => {
+    const { root, commands } = editorFixture([{ command: 'echo', values: { value: 'hello' } }, ...CUBE_SPHERE]);
+    const output = find('.solid-script-editor-output-text');
+    expect(output.textContent).toContain('hello');
+    expect(output.getAttribute('aria-readonly')).toBe('true');
+    const styles = [...document.querySelectorAll('style')].map((style) => style.textContent ?? '').join('\n');
+    expect(styles).toMatch(/\.solid-script-editor-output-text \{[^}]*user-select: text;[^}]*cursor: text;/);
+    output.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    expect(root.contains(document.activeElement)).toBe(true);
+    const copy = new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true });
+    output.dispatchEvent(copy);
+    expect(copy.defaultPrevented).toBe(false);
+    press(chip(0), 'Delete');
+    expect(commands()).toEqual(['cube', 'sphere']);
+    (document.activeElement as HTMLElement).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+    );
+    expect(commands()).toEqual(['echo', 'cube', 'sphere']);
+  });
+
+  it('shows what was echoed before an error, with the error after it', () => {
+    editorFixture([
+      { command: 'echo', values: { value: '5+5' } },
+      { command: 'cube', values: { size: '1,[=Number("a")],3' } },
+    ]);
+    const output = find('.solid-script-editor-output-text');
+    expect(output.textContent).toMatch(/^5\+5\n?Line 2: /);
+    expect(find('.solid-script-editor-output-failure').textContent).toMatch(/^Line 2: /);
+  });
+
+  it('hands focus back to the script when a line is clicked, dropping the output selection', () => {
+    editorFixture([{ command: 'echo', values: { value: 'hello' } }, ...CUBE_SPHERE]);
+    const output = find('.solid-script-editor-output-text');
+    const styles = [...document.querySelectorAll('style')].map((style) => style.textContent ?? '').join('\n');
+    expect(styles).toMatch(/\.solid-script-editor-output-text \{[^}]*outline: none;/);
+    output.focus();
+    output.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(document.getSelection()!.rangeCount).toBe(1);
+    expect(document.activeElement).toBe(output);
+    chip(1).dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(chip(1));
+    const selection = document.getSelection()!;
+    const kept = () => selection.rangeCount > 0 && output.contains(selection.getRangeAt(0).commonAncestorContainer);
+    expect(kept()).toBe(false);
+    output.focus();
+    output.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(kept()).toBe(true);
+    output.blur();
+    expect(kept()).toBe(false);
+  });
+
+  it('gives the output its own caret, Ctrl+A selecting only its text, and keeps it read-only', () => {
+    editorFixture([{ command: 'echo', values: { value: 'hello' } }, ...CUBE_SPHERE]);
+    const output = find('.solid-script-editor-output-text');
+    expect(output.tabIndex).toBe(0);
+    expect(output.getAttribute('contenteditable')).toBe('true');
+    const styles = [...document.querySelectorAll('style')].map((style) => style.textContent ?? '').join('\n');
+    expect(styles).toMatch(/\.solid-script-editor-output-text \{[^}]*caret-color: currentColor;/);
+    output.focus();
+    const all = new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true });
+    output.dispatchEvent(all);
+    expect(all.defaultPrevented).toBe(true);
+    const range = document.getSelection()!.getRangeAt(0);
+    expect(range.commonAncestorContainer).toBe(output);
+    expect(range.toString()).toBe(output.textContent);
+    const typed = new InputEvent('beforeinput', {
+      inputType: 'insertText',
+      data: 'x',
+      bubbles: true,
+      cancelable: true,
+    });
+    output.dispatchEvent(typed);
+    expect(typed.defaultPrevented).toBe(true);
+  });
+
+  it('keeps Delete and Backspace in the window after a click anywhere in it, so the generator stays', () => {
+    const { root, node, commands } = editorFixture(CUBE_SPHERE);
+    const input = new ManagerInput();
+    const handler = new HandlerKeyboardShortcut(input);
+    const scene = vi.fn();
+    handler.setOnDeleteSelected(scene);
+    handler.register();
+    try {
+      for (const selector of [
+        '.solid-script-editor-help',
+        '.solid-script-editor-toolbar',
+        '.solid-script-editor-output',
+      ]) {
+        find(selector).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+        expect(root.contains(document.activeElement)).toBe(true);
+        press(document.activeElement as HTMLElement, 'Delete');
+        press(document.activeElement as HTMLElement, 'Backspace');
+      }
+    } finally {
+      handler.unregister();
+      input.dispose();
+    }
+    expect(scene).not.toHaveBeenCalled();
+    expect(node.parent).not.toBeNull();
+    expect(commands()).toEqual(['cube', 'sphere']);
+  });
+
+  it('keeps the focus on a neighbour line after deleting the line that opens a block, when the check underlines it', async () => {
+    const { root, commands } = editorFixture([
+      { command: 'for_each', values: { variable: 'Item', list: '1, 2, 3', key: 'K' } },
+      { command: 'echo', values: { value: '[K] = [Item]' } },
+      { command: 'transform', values: { move: '[=[K]*2], 0, 0' } },
+      { command: 'cube', values: { size: '[$Box.Width], [$Box.Height], [$Box.Depth]' } },
+      { command: 'end' },
+      { command: 'end' },
+    ]);
+    chip(0).focus();
+    press(chip(0), 'Delete');
+    expect(commands()).toEqual(['echo', 'transform', 'cube', 'end', 'end']);
+    // The idle check then underlines [K] and [Item] on the focused line, which builds its row again.
+    await new Promise((resolve) => setTimeout(resolve, SOLID_SCRIPT_EDITOR_CHECK_DELAY_MS + 50));
+    expect(root.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(chip(0));
+  });
+
+  it('adds blank lines, and removes and moves single lines with the keyboard, End lines too', () => {
+    const { commands, root } = editorFixture([
+      { command: 'cube' },
+      { command: 'hull' },
+      { command: 'sphere' },
+      { command: 'end' },
+    ]);
+    press(chip(0), 'Enter', { shiftKey: true });
+    expect(commands()).toEqual(['cube', 'blank', 'hull', 'sphere', 'end']);
+    press(chip(1), 'Delete');
+    press(chip(3), 'Delete');
+    expect(commands()).toEqual(['cube', 'hull', 'sphere']);
+    expect(root.textContent).toContain('Line 2: Hull has no End');
+    press(chip(1), 'ArrowUp', { ctrlKey: true, shiftKey: true });
+    expect(commands()).toEqual(['hull', 'cube', 'sphere']);
+  });
+
+  it('picks single lines with Ctrl+click, copies them squashed together and drags them all as one undo step', () => {
+    const { commands, root } = editorFixture([
+      { command: 'cube' },
+      { command: 'sphere' },
+      { command: 'cylinder' },
+      { command: 'variable', values: { name: 'a', value: '1' } },
+    ]);
+    const down = (line: number, init: MouseEventInit = {}) =>
+      chip(line).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, ...init }));
+    const marked = (line: number) =>
+      ['solid-script-editor-selected', 'solid-script-editor-current'].some((name) =>
+        find(`[data-line="${line}"]`).classList.contains(name),
+      );
+    down(0);
+    down(2, { ctrlKey: true });
+    expect([0, 1, 2, 3].map(marked)).toEqual([true, false, true, false]);
+    chip(2).dispatchEvent(new Event('copy', { bubbles: true, cancelable: true }));
+    expect(root.textContent).toContain('Copied 2 lines.');
+    chip(3).focus();
+    chip(3).dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }));
+    expect(commands()).toEqual(['cube', 'sphere', 'cylinder', 'cube', 'cylinder', 'variable']);
+    scriptKey('z');
+    down(0);
+    down(2, { ctrlKey: true });
+    // Pressing a picked line to drag it keeps the others picked.
+    down(2);
+    expect([0, 1, 2, 3].map(marked)).toEqual([true, false, true, false]);
+    drop(chip(3), { [SOLID_SCRIPT_EDITOR_DRAG_LINE]: '2' });
+    expect(commands()).toEqual(['sphere', 'cube', 'cylinder', 'variable']);
+    scriptKey('z');
+    expect(commands()).toEqual(['cube', 'sphere', 'cylinder', 'variable']);
+    // A plain click without a drag picks the line alone.
+    down(0);
+    down(2, { ctrlKey: true });
+    down(2);
+    chip(2).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect([0, 1, 2, 3].map(marked)).toEqual([false, false, true, false]);
+  });
+
+  it('selects lines with Shift, copies, cuts and pastes exactly those lines, and Space adds a blank line above', () => {
+    const { commands, root } = editorFixture([
+      { command: 'cube' },
+      { command: 'hull' },
+      { command: 'sphere' },
+      { command: 'end' },
+      { command: 'cylinder' },
+    ]);
+    chip(0).focus();
+    press(chip(0), 'ArrowDown', { shiftKey: true });
+    expect(document.activeElement).toBe(chip(1));
+    expect(find('[data-line="0"]').classList.contains('solid-script-editor-selected')).toBe(true);
+    expect(find('[data-line="1"]').classList.contains('solid-script-editor-current')).toBe(true);
+    expect(find('[data-line="1"]').classList.contains('solid-script-editor-selected')).toBe(false);
+    chip(1).dispatchEvent(new Event('copy', { bubbles: true, cancelable: true }));
+    expect(root.textContent).toContain('Copied 2 lines.');
+    find('[data-line="4"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    chip(4).dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }));
+    // Pasted lines go above the selection.
+    expect(commands()).toEqual(['cube', 'hull', 'sphere', 'end', 'cube', 'hull', 'cylinder']);
+    expect(find('[data-line="4"]').classList.contains('solid-script-editor-selected')).toBe(true);
+    find('[data-line="4"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    find('[data-line="5"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, shiftKey: true }));
+    chip(5).dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
+    expect(commands()).toEqual(['cube', 'hull', 'sphere', 'end', 'cylinder']);
+    // Space adds a blank line above and moves down with its own line, as
+    // Shift+Enter moves down onto the line it adds below.
+    press(chip(4), ' ');
+    expect(commands()).toEqual(['cube', 'hull', 'sphere', 'end', 'blank', 'cylinder']);
+    expect(document.activeElement?.closest('[data-line]')?.getAttribute('data-line')).toBe('5');
+    chip(0).focus();
+    press(chip(0), 'a', { ctrlKey: true });
+    press(document.activeElement as HTMLElement, 'Delete');
+    expect(commands()).toEqual([]);
+    scriptKey('z');
+    expect(commands()).toEqual(['cube', 'hull', 'sphere', 'end', 'blank', 'cylinder']);
+  });
+
+  it('pastes lines copied in another window from the clipboard text, keeping their values, and duplicates with Ctrl+D', () => {
+    const { commands, root } = editorFixture([{ command: 'cube' }]);
+    const store = new Map<string, string>();
+    const clipboard = (type: string): Event => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: {
+          setData: (kind: string, text: string) => store.set(kind, text),
+          getData: (kind: string) => store.get(kind) ?? '',
+        },
+      });
+      return event;
+    };
+    chip(0).dispatchEvent(clipboard('copy'));
+    const copied = JSON.parse(store.get('text/plain') ?? '{}') as { lines: { command: string }[] };
+    expect(copied.lines.map((line) => line.command)).toEqual(['cube']);
+    store.set(
+      'text/plain',
+      JSON.stringify([
+        { command: 'sphere', values: { r: '3' } },
+        { command: 'cylinder', values: { h: '5' } },
+      ]),
+    );
+    chip(0).dispatchEvent(clipboard('paste'));
+    expect(commands()).toEqual(['sphere', 'cylinder', 'cube']);
+    expect(root.textContent).toContain('Pasted 2 lines.');
+    expect(root.textContent).toContain('Sphere');
+    press(document.activeElement as HTMLElement, 'd', { ctrlKey: true });
+    expect(commands()).toEqual(['sphere', 'cylinder', 'sphere', 'cylinder', 'cube']);
+    expect(find('[data-line="2"]').textContent).toContain('3');
+  });
+
+  it('turns lines off and on with F4, keeps them off through copy and paste, and runs without them', () => {
+    const { script, root } = editorFixture([
+      { command: 'cube' },
+      { command: 'hull' },
+      { command: 'sphere' },
+      { command: 'end' },
+    ]);
+    chip(1).focus();
+    press(chip(1), 'F4');
+    expect(script().blocks.map((block) => block.off === true)).toEqual([false, true, false, true]);
+    expect(root.textContent).toContain('Turned 1 line off');
+    for (const line of [1, 3])
+      expect(find(`[data-line="${line}"]`).classList.contains('solid-script-editor-off'), String(line)).toBe(true);
+    for (const line of [0, 2])
+      expect(find(`[data-line="${line}"]`).classList.contains('solid-script-editor-off'), String(line)).toBe(false);
+    const run = solidScriptProgramRun(script());
+    expect(run.error).toBeNull();
+    expect(run.steps).toHaveLength(2);
+    chip(1).dispatchEvent(new Event('copy', { bubbles: true, cancelable: true }));
+    chip(3).focus();
+    chip(3).dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }));
+    expect(script().blocks[3]).toMatchObject({ command: 'hull', off: true });
+    press(chip(1), '/', { ctrlKey: true });
+    expect(script().blocks[1]?.off).toBeUndefined();
+    expect(script().blocks[4]?.off).toBeUndefined();
+    scriptKey('z');
+    expect(script().blocks[1]?.off).toBe(true);
+  });
+
+  it('turns selected lines off and on from the line menu and the toolbar, undoably', () => {
+    const { script, root } = editorFixture([{ command: 'cube' }, { command: 'sphere' }, { command: 'cylinder' }]);
+    chip(1).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    const item = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"], button')].find(
+        (entry) => entry.textContent?.trim() === label,
+      );
+    expect(item('Turn Off')).toBeDefined();
+    item('Turn Off')!.click();
+    expect(script().blocks[1]?.off).toBe(true);
+    press(chip(1), 'ArrowDown', { shiftKey: true });
+    const toolbar = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === 'Off / On',
+    );
+    toolbar!.click();
+    expect(script().blocks.map((block) => block.off === true)).toEqual([false, true, true]);
+    toolbar!.click();
+    expect(script().blocks.map((block) => block.off === true)).toEqual([false, false, false]);
+    scriptKey('z');
+    expect(script().blocks.map((block) => block.off === true)).toEqual([false, true, true]);
+  });
+
+  it('keeps the scroll, the current line, the selection and the focus when another user edits the script', () => {
+    vi.useFakeTimers();
+    try {
+      const { node, stepId, script } = editorFixture(Array.from({ length: 60 }, () => ({ command: 'cube' })));
+      const scroller = find('.solid-script-editor-lines');
+      scroller.scrollTop = 4 + 20 * 24 + 5;
+      chip(25).focus();
+      press(chip(25), 'ArrowDown', { shiftKey: true });
+      scroller.scrollLeft = 30;
+      const selected = () =>
+        [...document.querySelectorAll<HTMLElement>('.solid-script-editor-selected[data-line]')].map(
+          (row) => row.dataset['line'],
+        );
+      expect(selected()).toEqual(['25']);
+      const caretId = script().blocks[26]!.id;
+      const remote = script();
+      const added = solidScriptDocumentCreate([{ command: 'sphere' }, { command: 'sphere' }, { command: 'sphere' }]);
+      remote.blocks.splice(40, 1);
+      remote.blocks.unshift(...added.blocks);
+      modifierStackParametersCommit(node, stepId, { script: remote }, null);
+      vi.advanceTimersByTime(400);
+      expect(scroller.scrollTop).toBe(4 + 23 * 24 + 5);
+      expect(scroller.scrollLeft).toBe(30);
+      const focused = (document.activeElement as HTMLElement).closest<HTMLElement>('[data-line]');
+      expect(focused?.dataset['line']).toBe('29');
+      expect(script().blocks[29]!.id).toBe(caretId);
+      expect(selected()).toEqual(['28']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tells the user when another user deletes the line they are configuring, and stores nothing', () => {
+    vi.useFakeTimers();
+    try {
+      const { node, stepId, script, root } = editorFixture([{ command: 'cube' }, { command: 'sphere' }]);
+      doubleClick(chip(0));
+      expect(document.querySelector('[data-solid-script-configurator="cube"]')).not.toBeNull();
+      const remote = script();
+      remote.blocks.splice(0, 1);
+      modifierStackParametersCommit(node, stepId, { script: remote }, null);
+      vi.advanceTimersByTime(400);
+      expect(root.textContent).toContain('Someone else deleted the line you are changing');
+      expect(document.querySelector('[data-solid-script-configurator="cube"]')).not.toBeNull();
+      tool('OK').click();
+      expect(script().blocks.map((block) => block.command)).toEqual(['sphere']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('explains the selected line in the help panel with every value and hint', () => {
+    const { root } = editorFixture([{ command: 'cylinder', values: { h: '4' } }]);
+    chip(0).focus();
+    const help = find('.solid-script-editor-help');
+    expect(help.textContent).toContain('Cylinder');
+    expect(help.textContent).toContain('Height along Y in metres, such as 2.');
+    expect(
+      help.querySelector('.solid-script-editor-help-parameter .solid-script-editor-parameter-value')?.textContent,
+    ).toBe('4');
+    const anchor = [...help.querySelectorAll('.solid-script-editor-help-parameter')].find((row) =>
+      row.textContent?.includes('Anchor'),
+    );
+    expect(anchor?.querySelector('.solid-script-editor-parameter-value')?.textContent).toBe('Center, Center, Center');
+    expect(help.textContent).toContain('Stops the script when');
+    find<HTMLElement>('.solid-script-editor-palette-item[data-command="sphere"]').focus();
+    expect(root.querySelector('.solid-script-editor-help-title')?.textContent).toBe('Sphere');
+  });
+
+  it('gives every scrolling area the custom scrollbar instead of the native one', () => {
+    const { root } = editorFixture(CUBE_SPHERE);
+    for (const selector of [
+      '.solid-script-editor-lines',
+      '.solid-script-editor-palette-list',
+      '.solid-script-editor-help',
+      '.solid-script-editor-output-text',
+      '.solid-script-editor-explorer-categories',
+      '.solid-script-editor-explorer-column',
+    ]) {
+      const area = root.querySelector<HTMLElement>(selector);
+      expect(area?.classList.contains('editor-custom-scroller'), selector).toBe(true);
+      expect(area?.parentElement?.children.length, selector).toBeGreaterThan(1);
+    }
+    doubleClick(chip(0));
+    const field = document.querySelector<HTMLInputElement>('[data-solid-script-configurator] input[type="text"]')!;
+    field.focus();
+    type(field, '[');
+    const list = document.querySelector<HTMLElement>('.solid-script-editor-suggestions');
+    expect(list?.classList.contains('editor-custom-scroller')).toBe(true);
+  });
+
+  it('sets Can Be Used As and the author in the Settings tab, undone with the script', () => {
+    const { script } = editorFixture(CUBE_SPHERE);
+    find<HTMLButtonElement>('[role="tab"][data-tab="settings"]').click();
+    const settings = find<HTMLElement>('[data-solid-script-settings]');
+    expect(settings.closest('[hidden]')).toBeNull();
+    const generator = find<HTMLInputElement>('[data-solid-script-settings] [data-solid-script-use="generator"]');
+    const modifier = find<HTMLInputElement>('[data-solid-script-settings] [data-solid-script-use="modifier"]');
+    expect([generator.checked, modifier.checked]).toEqual([true, false]);
+    modifier.checked = true;
+    modifier.dispatchEvent(new Event('change'));
+    expect(script().uses).toEqual({ generator: true, modifier: true });
+    generator.checked = false;
+    generator.dispatchEvent(new Event('change'));
+    expect(generator.checked).toBe(true);
+    const author = find<HTMLInputElement>('[data-solid-script-settings] input[aria-label="Author"]');
+    author.value = ' Ada ';
+    author.dispatchEvent(new Event('change'));
+    expect(script().author).toBe('Ada');
+    scriptKey('z');
+    expect(script().author).toBeUndefined();
+    expect(author.value).toBe('');
+  });
+
+  it('turns Has Edit Mode on and off in the Settings tab, undone with the script', () => {
+    const { script } = editorFixture(CUBE_SPHERE);
+    find<HTMLButtonElement>('[role="tab"][data-tab="settings"]').click();
+    const box = find<HTMLInputElement>('[data-solid-script-settings] input[aria-label="Has Edit Mode"]');
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    expect(script().editMode).toBe(true);
+    scriptKey('z');
+    expect(script().editMode).toBeUndefined();
+    expect(box.checked).toBe(false);
+  });
+
+  it('adds Input lines from the Variables tab, after the other inputs', () => {
+    const { root, commands, script } = editorFixture(CUBE_SPHERE);
+    find('[data-tab="variables"]').click();
+    const add = () => root.querySelector<HTMLButtonElement>('.solid-script-editor-input-add')!;
+    expect(add().textContent).toBe('Add Input');
+    add().click();
+    expect(document.querySelector('[data-solid-script-configurator]')).toBeTruthy();
+    tool('OK').click();
+    expect(commands()).toEqual(['input', 'cube', 'sphere']);
+    add().click();
+    tool('OK').click();
+    expect(commands()).toEqual(['input', 'input', 'cube', 'sphere']);
+    expect(script().blocks.map((block) => block.values['name'])).toEqual(['', 'input2', undefined, undefined]);
+    expect(add().textContent).toBe('Add Input');
+  });
+
+  it('redraws the inspector after every edit, so new Input lines show there', () => {
+    const { refreshes, commands } = editorFixture(CUBE_SPHERE);
+    press(chip(1), 'Delete');
+    expect(commands()).toEqual(['cube']);
+    expect(refreshes.count).toBe(1);
+  });
+
+  it('searches the palette by name, description and category; arrows pick, Enter inserts, Escape clears', () => {
+    const { root, commands } = editorFixture([{ command: 'cube' }]);
+    const search = find<HTMLInputElement>('.solid-script-editor-palette-search');
+    press(chip(0), 'f', { ctrlKey: true });
+    expect(document.activeElement).toBe(search);
+    type(search, 'ball');
+    const shown = () =>
+      [...root.querySelectorAll<HTMLElement>('.solid-script-editor-palette-item')]
+        .filter((item) => item.closest('[hidden]') === null)
+        .map((item) => item.dataset['command']);
+    expect(shown()).toEqual(['sphere']);
+    type(search, 'logic');
+    expect(shown()).toContain('repeat');
+    expect(shown()).not.toContain('cube');
+    expect(find('.solid-script-editor-palette-highlighted').dataset['command']).toBe(shown()[0]);
+    type(search, 'cyl');
+    press(search, 'ArrowDown');
+    press(search, 'ArrowUp');
+    press(search, 'Enter');
+    tool('OK').click();
+    expect(commands()).toEqual(['cube', 'cylinder']);
+    press(search, 'Escape');
+    expect(search.value).toBe('');
+    expect(shown().length).toBeGreaterThan(10);
+    type(search, 'zzzz');
+    expect(root.textContent).toContain('No command matches');
+  });
+
+  it('opens a command the help mentions in the palette, clearing the search only when it hides the command', () => {
+    editorFixture([{ command: 'cube' }]);
+    const search = find<HTMLInputElement>('.solid-script-editor-palette-search');
+    const highlighted = () => find('.solid-script-editor-palette-highlighted').dataset['command'];
+    const title = () => find('.solid-script-editor-help-title').textContent;
+    type(search, 'logic');
+    find<HTMLElement>('.solid-script-editor-palette-item[data-command="if"]').focus();
+    expect(title()).toBe('If');
+    find<HTMLAnchorElement>('.solid-script-editor-help a[data-command="else"]').click();
+    expect(search.value).toBe('logic');
+    expect(highlighted()).toBe('else');
+    expect(title()).toBe('Else');
+    find<HTMLElement>('.solid-script-editor-palette-item[data-command="repeat"]').focus();
+    find<HTMLAnchorElement>('.solid-script-editor-help a[data-command="transform"]').click();
+    expect(search.value).toBe('');
+    expect(highlighted()).toBe('transform');
+    expect(title()).toBe('Transform');
+    expect(find('.solid-script-editor-palette-item[data-command="transform"]').hidden).toBe(false);
+  });
+
+  it('keeps typing in the search inside the window, undo keys included', () => {
+    editorFixture(CUBE_SPHERE);
+    const scene = vi.fn();
+    window.addEventListener('keydown', scene);
+    try {
+      const search = find<HTMLInputElement>('.solid-script-editor-palette-search');
+      for (const key of ['Delete', 'Backspace', 'a', 'z']) press(search, key, { ctrlKey: key === 'z' });
+    } finally {
+      window.removeEventListener('keydown', scene);
+    }
+    expect(scene).not.toHaveBeenCalled();
+  });
+
+  it('keeps every line on one row of fixed height that scrolls sideways', () => {
+    const { root } = editorFixture([
+      { command: 'note', values: { text: 'A very long note '.repeat(20) } },
+      { command: 'cube' },
+    ]);
+    const rows = [...root.querySelectorAll<HTMLElement>('.solid-script-editor-row')];
+    expect(rows.map((row) => row.style.top)).toEqual(['4px', '28px']);
+    const canvas = find('.solid-script-editor-lines-canvas');
+    expect(parseFloat(canvas.style.width)).toBeGreaterThan(2000);
+    expect(root.querySelector('.solid-script-editor-lines-host')?.children.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('orders the run buttons Start, Debug, Step, Stop', () => {
+    const { root } = editorFixture(CUBE_SPHERE);
+    const labels = [...root.querySelectorAll('.solid-script-editor-toolbar button')].map(
+      (button) => button.textContent,
+    );
+    expect(labels.slice(0, 4)).toEqual(['Start', 'Debug', 'Step', 'Stop']);
+  });
+
+  it('saves the script into the project under its name and loads it back', async () => {
+    const folder = new ProjectMockDirectoryHandle('game');
+    projectFolderCurrentSet(new ProjectFileSystemHandle(folder.asHandle()));
+    const { node, stepId, commands, script, root } = editorFixture([{ command: 'cube' }]);
+    tool('Save…').click();
+    await settle();
+    type(find<HTMLInputElement>('[data-solid-script-file-dialog="save"] input'), 'Block');
+    tool('Save').click();
+    await settle();
+    expect(folder.handleAt('AiWorldEd/Scripts/Block.aiscript')).toBeTruthy();
+    expect(script().name).toBe('Block');
+    expect(root.textContent).toContain('Solid Script — Block');
+    modifierStackParametersCommit(node, stepId, { script: solidScriptDocumentCreate([{ command: 'sphere' }]) }, null);
+    tool('Load…').click();
+    await settle();
+    find('[data-solid-script-file="Block.aiscript"]').click();
+    tool('Load').click();
+    await settle();
+    expect(commands()).toEqual(['cube']);
+  });
+
+  it('starts a new script, and opens a searched example as a new script, both undoable', async () => {
+    const { commands, script, root } = editorFixture(CUBE_SPHERE);
+    tool('New').click();
+    expect(commands()).toEqual(['cube']);
+    expect(root.textContent).toContain('New script.');
+    scriptKey('z');
+    expect(commands()).toEqual(['cube', 'sphere']);
+    tool('Examples…').click();
+    await settle();
+    const dialog = find('[data-solid-script-examples]');
+    expect(dialog.textContent).toContain('Showcase');
+    expect(dialog.textContent).toContain('Built-In Generators');
+    type(find<HTMLInputElement>('[data-solid-script-examples] input'), 'torus');
+    expect([...dialog.querySelectorAll('[data-solid-script-example]')].map((row) => row.textContent)).toEqual([
+      'Torus',
+    ]);
+    tool('Open').click();
+    await settle();
+    expect(script().name).toBe('Torus');
+    expect(commands()).toContain('polyhedron');
+    scriptKey('z');
+    expect(commands()).toEqual(['cube', 'sphere']);
+  });
+
+  it('replaces the script with an .aiscript file dropped from the project browser', async () => {
+    const folder = new ProjectMockDirectoryHandle('game');
+    const fileSystem = new ProjectFileSystemHandle(folder.asHandle());
+    projectFolderCurrentSet(fileSystem);
+    await fileSystem.fileWrite(
+      'Arch.aiscript',
+      await solidScriptFileEncode(solidScriptDocumentCreate([{ command: 'sphere' }], 'Arch')),
+    );
+    const { commands, script } = editorFixture(CUBE_SPHERE);
+    drop(find('.solid-script-editor-lines'), { [PANEL_PROJECT_PATH_DRAG_TYPE]: 'Arch.aiscript' });
+    await settle();
+    expect(commands()).toEqual(['sphere']);
+    expect(script().name).toBe('Arch');
+  });
+});

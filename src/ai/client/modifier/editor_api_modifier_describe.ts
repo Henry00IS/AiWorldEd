@@ -10,6 +10,7 @@ import {
   MODIFIER_BEVEL_OPTION_FIELDS,
   type ModifierBevelOptionField,
 } from '@/modifier/volume/modifier_volume_bevel_option_fields.js';
+import { modifierCurvesShown } from './editor_api_modifier_values.js';
 import { MODIFIER_STACK_KIND_BEVEL } from '@/modifier/volume/modifier_volume_record.js';
 
 /** Plain description of one modifier parameter, as MCP lists it. */
@@ -40,7 +41,7 @@ export function modifierFieldDescribe(field: ModifierStackField): ModifierParame
   return {
     key: field.key,
     label: field.label,
-    type: field.type,
+    type: field.type === 'widget' ? 'text' : field.type,
     hint: field.hint ?? '',
     default: field.default,
     ...(field.group ? { group: field.group } : {}),
@@ -115,7 +116,8 @@ function modifierBevelChoicesDescribe(
  * its inspector is custom.
  *
  * @param kind Modifier kind.
- * @returns Parameter descriptions, hidden fields left out.
+ * @returns Parameter descriptions; hidden fields, and widget fields that take
+ *   no text, left out.
  */
 export function modifierKindParametersDescribe(kind: ModifierStackKind): ModifierParameterDescription[] {
   if (kind.id === MODIFIER_STACK_KIND_BEVEL) {
@@ -124,7 +126,9 @@ export function modifierKindParametersDescribe(kind: ModifierStackKind): Modifie
       ...MODIFIER_BEVEL_OPTION_FIELDS.map(modifierBevelOptionDescribe),
     ];
   }
-  return kind.fields.filter((field) => !field.hidden).map(modifierFieldDescribe);
+  return kind.fields
+    .filter((field) => !field.hidden && (field.type !== 'widget' || field.acceptsText === true))
+    .map(modifierFieldDescribe);
 }
 
 /**
@@ -150,7 +154,7 @@ export function modifierKindDescribe(kind: ModifierStackKind, detailed: boolean)
             id: preset.id,
             label: preset.label,
             hint: preset.tooltip,
-            parameters: preset.parameters,
+            parameters: modifierCurvesShown(kind, preset.parameters),
           })),
         }
       : { parameterCount: modifierKindParametersDescribe(kind).length, presetCount: kind.presets.length }),

@@ -20,8 +20,8 @@ import {
 import { ModifierVolume, modifierGeneratorsActive, modifierVolumeSceneRoot } from '@/modifier/stack/modifier_volume.js';
 import { ModifierStackRecords } from '@/modifier/stack/evaluate/modifier_stack_records.js';
 import type { ModifierStackUnit } from '@/modifier/stack/modifier_stack_types.js';
+import { modifierStackBakeGroupChains, type ModifierStackBakeGroup } from './modifier_stack_bake_groups.js';
 import { SolidOperation } from '@/solid/types/solid_operation.js';
-import { getSolidGroupOperation, isSolidCsgGroup } from '@/solid/model/solid_group.js';
 
 /** Brush geometry and surfaces, enough to restore an authored brush. */
 export interface ModifierStackBakeShape {
@@ -33,14 +33,6 @@ export interface ModifierStackBakeShape {
   faceSurfaces: (FaceSurfaceDescriptionSerialized | undefined)[];
   /** False when the brush leaves the CSG, such as one a bisect cut away. */
   visible: boolean;
-}
-
-/** CSG group a baked generator's brushes go into. */
-export interface ModifierStackBakeGroup {
-  /** Name the group's unique name is made from. */
-  name: string;
-  /** Group operation: the generator's; the brushes inside add. */
-  operation: SolidOperation;
 }
 
 /** New authored brush made from one derived brush. */
@@ -57,8 +49,8 @@ export interface ModifierStackBakeCreation {
   surfaces: FaceSurfaceDescription[];
   /** Scene-order anchor: the authored node or volume slot it follows. */
   anchor: Pick<ModifierStackUnit, 'origin' | 'slot'>;
-  /** Group shared with the other brushes of the same generator, if any. */
-  group?: ModifierStackBakeGroup;
+  /** CSG groups the brush sits in, outermost first. */
+  groups: readonly ModifierStackBakeGroup[];
 }
 
 /** Everything one solid needs to bake a volume. */
@@ -211,10 +203,12 @@ function modifierStackBakePieces(
 }
 
 /**
- * Turns a generator's pieces into creations that keep its CSG operation. A
- * piece that stands alone takes the operation itself; several pieces in a row
- * with the same operation go into one group with that operation and add inside
- * it, so a subtracted shape stays one subtracted shape.
+ * Turns a generator's pieces into creations that keep its CSG operation and
+ * groups. A top-level piece that stands alone takes the operation itself;
+ * several top-level pieces in a row with the same operation go into one group
+ * with that operation and add inside it, so a subtracted shape stays one
+ * subtracted shape. Pieces already inside the generator's own CSG groups keep
+ * those groups.
  *
  * @param units Generator units in output order.
  * @param brushesOf Brushes to create for a unit.
@@ -226,22 +220,19 @@ function modifierStackBakeGenerated(
   brushesOf: (unit: ModifierStackUnit) => readonly SolidBrushInstance[],
   name: string,
 ): ModifierStackBakeCreation[] {
-  const creations = units.flatMap((unit) => {
-    const operation = isSolidCsgGroup(unit.tree) ? getSolidGroupOperation(unit.tree) : undefined;
-    const made = modifierStackBakeUnit(unit, brushesOf(unit), name);
-    return operation === undefined ? made : made.map((creation) => ({ ...creation, operation }));
-  });
+  const creations = units.flatMap((unit) => modifierStackBakeUnit(unit, brushesOf(unit), name));
   return modifierStackBakeRuns(creations).flatMap((run) => {
     const operation = run[0]?.operation ?? SolidOperation.Additive;
-    if (run.length < 2) return run;
+    if (run.length < 2 || run[0]?.groups.length) return run;
     const group = { name, operation };
-    return run.map((creation) => ({ ...creation, operation: SolidOperation.Additive, group }));
+    return run.map((creation) => ({ ...creation, operation: SolidOperation.Additive, groups: [group] }));
   });
 }
 
 /**
- * Splits creations into runs of the same operation, such as the cut pieces and
- * the filled-back pieces of a subtracting generator.
+ * Splits creations into runs of top-level pieces with the same operation, such
+ * as the cut pieces and the filled-back pieces of a subtracting generator. A
+ * piece inside a CSG group is a run of its own.
  *
  * @param creations Creations in output order.
  * @returns Runs in order.
@@ -250,14 +241,16 @@ function modifierStackBakeRuns(creations: readonly ModifierStackBakeCreation[]):
   const runs: ModifierStackBakeCreation[][] = [];
   for (const creation of creations) {
     const last = runs[runs.length - 1];
-    if (last && last[0]?.operation === creation.operation) last.push(creation);
+    const joins = last?.[0] && last[0].groups.length === 0 && creation.groups.length === 0;
+    if (last && joins && last[0]?.operation === creation.operation) last.push(creation);
     else runs.push([creation]);
   }
   return runs;
 }
 
 /**
- * Turns brushes of one unit into creations anchored where the unit sits.
+ * Turns brushes of one unit into creations anchored where the unit sits, inside
+ * the same CSG groups as in the unit.
  *
  * @param unit Unit.
  * @param brushes Its brushes to create.
@@ -269,9 +262,11 @@ function modifierStackBakeUnit(
   brushes: readonly SolidBrushInstance[],
   fallbackName: string,
 ): ModifierStackBakeCreation[] {
+  const chains = modifierStackBakeGroupChains(unit);
   return brushes.map((brush) => {
     const creation = modifierStackBakeCreationOf(brush, { origin: unit.origin, slot: unit.slot });
-    return creation.name ? creation : { ...creation, name: fallbackName };
+    const groups = chains.get(brush.id) ?? [];
+    return { ...creation, name: creation.name || fallbackName, groups };
   });
 }
 
@@ -340,7 +335,7 @@ function modifierStackBakeSmoothShapeOf(instance: SolidBrushInstance): ModifierS
 function modifierStackBakeCreationOf(
   derived: SolidBrushInstance,
   anchor: ModifierStackBakeCreation['anchor'],
-): ModifierStackBakeCreation {
+): Omit<ModifierStackBakeCreation, 'groups'> {
   const center = new THREE.Vector3();
   for (const vertex of derived.brush.vertices) center.add(vertex);
   center.divideScalar(Math.max(1, derived.brush.vertices.length));

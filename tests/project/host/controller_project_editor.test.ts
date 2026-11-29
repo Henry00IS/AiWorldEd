@@ -4,6 +4,8 @@ import { textureSourceBlocked, textureSourceGateSet } from '@/texture/library/te
 import {
   CONTROLLER_PROJECT_EDITOR_LOCAL_NOTICE,
   CONTROLLER_PROJECT_EDITOR_ROOM_NOTICE,
+  CONTROLLER_PROJECT_EDITOR_PATH_HINT,
+  CONTROLLER_PROJECT_EDITOR_SCRIPT_HINT,
   CONTROLLER_PROJECT_EDITOR_UNSUPPORTED,
   ControllerProjectEditor,
 } from '@/project/host/controller_project_editor.js';
@@ -91,6 +93,32 @@ describe('ControllerProjectEditor', () => {
       'start.json',
       expect.objectContaining({ name: 'start.json' }),
     );
+    editor.dispose();
+  });
+
+  it('explains where a double-clicked SolidScript file goes instead of opening it', async () => {
+    const { editor, panelRoot, host, root } = editorCreate();
+    root.put('props/Arch.aiscript', '{}');
+    await editor.openOrReopen();
+    editor.panel.show();
+    editor.panel.folderSelect('props');
+    panelRoot.querySelector('[data-file-path="props/Arch.aiscript"]')?.dispatchEvent(new MouseEvent('dblclick'));
+    await settle();
+    expect(host.status).toHaveBeenLastCalledWith(CONTROLLER_PROJECT_EDITOR_SCRIPT_HINT);
+    expect(host.sceneLoad).not.toHaveBeenCalled();
+    editor.dispose();
+  });
+
+  it('explains where a double-clicked path file goes instead of opening it', async () => {
+    const { editor, panelRoot, host, root } = editorCreate();
+    root.put('props/Hall.aipath', '{}');
+    await editor.openOrReopen();
+    editor.panel.show();
+    editor.panel.folderSelect('props');
+    panelRoot.querySelector('[data-file-path="props/Hall.aipath"]')?.dispatchEvent(new MouseEvent('dblclick'));
+    await settle();
+    expect(host.status).toHaveBeenLastCalledWith(CONTROLLER_PROJECT_EDITOR_PATH_HINT);
+    expect(host.sceneLoad).not.toHaveBeenCalled();
     editor.dispose();
   });
 
@@ -209,6 +237,15 @@ describe('ControllerProjectEditor', () => {
     editor.dispose();
   });
 
+  it('drops a queued thumbnail refresh when it is disposed', async () => {
+    const { editor } = editorCreate();
+    const refresh = vi.spyOn(editor.panel, 'thumbnailsRefresh');
+    await editor.openOrReopen();
+    editor.dispose();
+    await settle(150);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("shows the room owner's project read-only while in a room and the local project again after", async () => {
     const { editor, panelRoot, library, host, autosave, project } = editorCreate([], textureSourceBlocked);
     const changed = vi.spyOn(autosave, 'changed');
@@ -297,7 +334,7 @@ describe('ControllerProjectEditor', () => {
     const rows = [...panelRoot.querySelectorAll('[data-folder-path]')].map((row) =>
       row.getAttribute('data-folder-path'),
     );
-    expect(rows.slice(-3)).toEqual(['//Curves', '//Curves/Remote', '//Curves/Local']);
+    expect(rows.slice(-4)).toEqual(['//Curves', '//Curves/Remote', '//Curves/Local', '//Scripts']);
     const notice = panelRoot.querySelector<HTMLElement>('[data-notice]');
     const shown = () =>
       [...(notice?.children ?? [])].find((text) => (text as HTMLElement).style.visibility !== 'hidden');

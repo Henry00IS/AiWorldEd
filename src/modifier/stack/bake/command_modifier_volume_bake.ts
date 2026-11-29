@@ -6,18 +6,34 @@ import type { SolidModel } from '@/solid/model/solid_model.js';
 import { cloneFaceSurface } from '@/texture/uv_matrix/face_surface_description.js';
 import { hierarchyNameAllocator } from '@/utils/utils_hierarchy_name_allocator.js';
 import { modifierBevelRefreshScene } from '@/modifier/compile/modifier_bevel_scene_refresh.js';
-import { modifierVolumeSceneRoot } from '@/modifier/stack/modifier_volume.js';
+import { ModifierVolume, modifierVolumeSceneRoot } from '@/modifier/stack/modifier_volume.js';
 import type { ModifierStackSettings } from '@/modifier/stack/modifier_stack_types.js';
 import { modifierStackOwnerDecode, modifierStackOwnerEncode } from '@/modifier/stack/owner/modifier_stack_owner.js';
-import { markAsSolidCsgGroup } from '@/solid/model/solid_group.js';
 import {
   modifierStackBakePlan,
-  type ModifierStackBakeGroup,
   type ModifierStackBakeModelPlan,
   type ModifierStackBakeShape,
   type ModifierStackBakeCreation,
 } from './modifier_stack_bake_plan.js';
 import { modifierStackTreeAnchor, modifierStackTreeInsert } from '@/modifier/stack/evaluate/modifier_stack_tree.js';
+import { modifierStackBakeGroupsPlace, type ModifierStackBakeGroup } from './modifier_stack_bake_groups.js';
+import {
+  modifierStackBakeContentParent,
+  modifierStackBakeMeshesCreate,
+  type ModifierStackBakeMesh,
+} from './modifier_stack_bake_meshes.js';
+
+/** A volume or generator node the bake took out of the scene. */
+interface ModifierStackBakeDetached {
+  /** Node. */
+  node: THREE.Object3D;
+  /** Parent it had. */
+  parent: THREE.Object3D;
+  /** Child index it had. */
+  index: number;
+  /** Ordered node it followed, or null when it came first. */
+  after: THREE.Object3D | null;
+}
 
 /**
  * Turns a modifier volume's result into ordinary authored brushes and removes
@@ -32,8 +48,13 @@ export class CommandModifierVolumeBake implements UndoCommand {
   private readonly created: { model: SolidModel; instance: SolidBrushInstance }[] = [];
   private readonly instances = new Map<ModifierStackBakeCreation, SolidBrushInstance>();
   private readonly groups = new Map<ModifierStackBakeGroup, THREE.Group>();
-  private readonly detached: { node: THREE.Object3D; parent: THREE.Object3D; index: number }[] = [];
+  private readonly detached: ModifierStackBakeDetached[] = [];
   private readonly ownerStack: ModifierStackSettings | undefined;
+  /**
+   * Regular meshes the volume's generators built, made once and re-added on
+   * redo.
+   */
+  private readonly meshes: ModifierStackBakeMesh[];
 
   /**
    * Plans the bake against the current scene.
@@ -45,6 +66,10 @@ export class CommandModifierVolumeBake implements UndoCommand {
     this.ownerStack = modifierStackOwnerEncode(volume);
     this.sceneRoot = modifierVolumeSceneRoot(volume);
     this.plans = modifierStackBakePlan(volume);
+    this.meshes = modifierStackBakeMeshesCreate(
+      volume,
+      modifierStackBakeContentParent(volume, this.plans[0]?.model.root.parent ?? null, this.sceneRoot),
+    );
   }
 
   /**
@@ -53,26 +78,28 @@ export class CommandModifierVolumeBake implements UndoCommand {
    * @returns Created brush count.
    */
   createdCount(): number {
-    return this.plans.reduce((sum, plan) => sum + plan.created.length, 0);
+    return this.plans.reduce((sum, plan) => sum + plan.created.length, 0) + this.meshes.length;
   }
 
   /** Applies the bake. */
   execute(): void {
-    for (const plan of this.plans) this.applyPlan(plan);
     const removed = this.plans.flatMap((plan) => plan.removed);
     for (const node of this.ownerStack ? removed : [this.volume, ...removed]) this.detach(node);
+    for (const plan of this.plans) this.applyPlan(plan);
+    for (const { mesh, parent } of this.meshes) parent.add(mesh);
     if (this.ownerStack) modifierStackOwnerDecode(this.volume, undefined);
     modifierBevelRefreshScene(this.sceneRoot);
   }
 
   /** Restores the volume and the reshaped brushes, and drops created ones. */
   undo(): void {
+    for (const { mesh } of this.meshes) mesh.removeFromParent();
     for (const { model, instance } of this.created.splice(0).reverse()) model.removeBrush(instance.id, false, false);
-    for (const group of this.groups.values()) group.parent?.remove(group);
+    for (const group of this.groups.values()) group.removeFromParent();
     for (const plan of this.plans)
       for (const entry of plan.replaced) modifierStackBakeShapeApply(plan.model, entry.id, entry.before);
-    for (const { node, parent, index } of this.detached.splice(0).reverse())
-      modifierStackTreeInsert(parent, node, index);
+    for (const entry of this.detached.splice(0).reverse())
+      modifierStackTreeInsert(entry.parent, entry.node, modifierStackBakeRestoreIndex(entry));
     if (this.ownerStack) modifierStackOwnerDecode(this.volume, this.ownerStack);
     modifierBevelRefreshScene(this.sceneRoot);
   }
@@ -86,7 +113,9 @@ export class CommandModifierVolumeBake implements UndoCommand {
   private detach(node: THREE.Object3D): void {
     const parent = node.parent;
     if (!parent || this.detached.some((entry) => entry.node === node)) return;
-    this.detached.push({ node, parent, index: parent.children.indexOf(node) });
+    const index = parent.children.indexOf(node);
+    const after = parent.children.slice(0, index).reverse().find(modifierStackBakeOrdered) ?? null;
+    this.detached.push({ node, parent, index, after });
     parent.remove(node);
   }
 
@@ -104,25 +133,13 @@ export class CommandModifierVolumeBake implements UndoCommand {
       this.created.push({ model: plan.model, instance });
       return { creation, instance };
     });
-    modifierStackBakePlace(plan.model, placed, (group) => this.groupOf(group));
+    modifierStackBakePlace(plan.model, placed);
+    modifierStackBakeGroupsPlace(
+      placed.map(({ creation, instance }) => ({ instance, groups: creation.groups })),
+      this.groups,
+    );
+    plan.model.syncBrushOrderFromScene();
     plan.model.markDirty();
-  }
-
-  /**
-   * Returns the CSG group made for a baked generator, building it on the first
-   * run so a redo restores the very same group.
-   *
-   * @param group Planned group.
-   * @returns Group node.
-   */
-  private groupOf(group: ModifierStackBakeGroup): THREE.Group {
-    const existing = this.groups.get(group);
-    if (existing) return existing;
-    const node = new THREE.Group();
-    node.name = hierarchyNameAllocator.allocateFromSourceName(group.name);
-    markAsSolidCsgGroup(node, group.operation);
-    this.groups.set(group, node);
-    return node;
   }
 
   /**
@@ -146,6 +163,32 @@ export class CommandModifierVolumeBake implements UndoCommand {
 }
 
 /**
+ * Returns whether a node takes part in a solid's CSG order: a brush, a group or
+ * a modifier volume, unlike helper meshes such as edge batches.
+ *
+ * @param node Scene node.
+ * @returns True for ordered nodes.
+ */
+function modifierStackBakeOrdered(node: THREE.Object3D): boolean {
+  return SolidBrushVisual.isBrushObject(node) || node instanceof THREE.Group || ModifierVolume.isVolume(node);
+}
+
+/**
+ * Returns where a detached node goes back: right after the ordered node it
+ * followed, since baking may rearrange helper meshes around it.
+ *
+ * @param entry Detached node.
+ * @returns Child index.
+ */
+function modifierStackBakeRestoreIndex(entry: ModifierStackBakeDetached): number {
+  const children = entry.parent.children;
+  if (entry.after?.parent === entry.parent) return children.indexOf(entry.after) + 1;
+  if (entry.after) return entry.index;
+  const first = children.findIndex(modifierStackBakeOrdered);
+  return first < 0 ? children.length : first;
+}
+
+/**
  * Writes a shape and visibility onto an authored brush and its preview mesh.
  *
  * @param model Solid model.
@@ -166,28 +209,21 @@ function modifierStackBakeShapeApply(model: SolidModel, id: string, shape: Modif
 
 /**
  * Moves baked brushes to their scene-order anchors, the place compile gave
- * them, then makes the evaluation list follow the scene. Brushes of one baked
- * generator go into its group, which takes the first brush's place.
+ * them, or the end of the solid when that is gone. Their CSG groups are made
+ * afterwards around them.
  *
  * @param model Solid model.
  * @param placed Created brushes with their plan entries, in output order.
- * @param groupOf Group node of a planned group.
  */
 function modifierStackBakePlace(
   model: SolidModel,
   placed: readonly { creation: ModifierStackBakeCreation; instance: SolidBrushInstance }[],
-  groupOf: (group: ModifierStackBakeGroup) => THREE.Group,
 ): void {
   const nodes = new Map<string, THREE.Object3D>();
   model.root.traverse((node) => nodes.set(node.uuid, node));
   const offsets = new Map<string, number>();
   for (const { creation, instance } of placed) {
     if (!instance.mesh) continue;
-    const group = creation.group ? groupOf(creation.group) : null;
-    if (group?.parent) {
-      group.add(instance.mesh);
-      continue;
-    }
     const unit = { ...creation.anchor, tree: model.root, brushes: [], authored: false };
     const anchor = modifierStackTreeAnchor(unit, nodes) ?? {
       parent: model.root,
@@ -195,9 +231,7 @@ function modifierStackBakePlace(
       key: '',
     };
     const offset = offsets.get(anchor.key) ?? 0;
-    modifierStackTreeInsert(anchor.parent, group ?? instance.mesh, anchor.index + offset);
-    if (group) group.add(instance.mesh);
+    modifierStackTreeInsert(anchor.parent, instance.mesh, anchor.index + offset);
     offsets.set(anchor.key, offset + 1);
   }
-  model.syncBrushOrderFromScene();
 }

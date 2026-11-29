@@ -1,8 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
+import { GeneratorDrawWidget } from '@/editor/tools/generator/generator_draw_widget.js';
 import { EditorWindow } from '@/editor/window/editor_window.js';
 import { EditorInputBridge } from '@/editor/window/editor_input_bridge.js';
 import { Tool } from '@/editor/tools/tool.js';
 import { BoundsTool } from '@/editor/tools/bounds_tool.js';
+import { BoundsWidget } from '@/editor/widgets/bounds_widget.js';
+import { GeneratorEditButton } from '@/editor/widgets/generator_edit_button.js';
 import { TranslateTool } from '@/editor/tools/translate_tool.js';
 import type { EditorServices } from '@/editor/window/editor_services.js';
 import { TransformMode } from '@/types/transform_mode.js';
@@ -537,6 +540,10 @@ describe('Editor tools lifecycle', () => {
     expect(editor.getWidgets().length).toBeGreaterThan(0);
     editor.userSwitchToBoundsTool();
     expect(editor.activeTool).toBeInstanceOf(BoundsTool);
-    expect(editor.getWidgets().length).toBe(1);
+    const widgets = editor.getWidgets();
+    expect(widgets).toHaveLength(3);
+    expect(widgets[0]).toBeInstanceOf(BoundsWidget);
+    expect(widgets[1]).toBeInstanceOf(GeneratorEditButton);
+    expect(widgets[2]).toBeInstanceOf(GeneratorDrawWidget);
   });
 });

@@ -1,0 +1,112 @@
+import { Tool } from '@/editor/tools/tool.js';
+import type { GeneratorEditHost } from './generator_edit_host.js';
+import { GeneratorPathWidget } from './generator_path_widget.js';
+import { GeneratorSliderWidget } from './generator_slider_widget.js';
+import { GeneratorDrawWidget } from './generator_draw_widget.js';
+import { GeneratorButtonWidget } from './generator_button_widget.js';
+import { GeneratorAimWidget } from './generator_aim_widget.js';
+import { widgetsClaimClickAt } from '@/editor/widgets/widget.js';
+
+/**
+ * Edits the widgets of the selected object in the scene. Transform gizmos and
+ * bounds rulers are hidden, the rail shows its own Generator highlight, a still
+ * click only switches to another object with an edit mode, and Escape returns
+ * to the Bounds tool.
+ */
+export class GeneratorTool extends Tool {
+  /** Client point of the last left press, or null. */
+  private press: { x: number; y: number } | null = null;
+  /** Slider handles of the edited object. */
+  private readonly sliders = new GeneratorSliderWidget();
+  /** Paths of the edited object. */
+  private readonly paths = new GeneratorPathWidget();
+  /** Debug drawings of the edited object. */
+  private readonly drawings = new GeneratorDrawWidget();
+  /** Widget Buttons and Widget Toggles of the edited object. */
+  private readonly buttons = new GeneratorButtonWidget();
+  /** Widget Direction arrows of the edited object. */
+  private readonly aims = new GeneratorAimWidget();
+
+  /** Called when the tool is activated. */
+  override onActivate(): void {
+    this.host()?.setEditing(true);
+    this.editor?.addWidget(this.sliders);
+    this.editor?.addWidget(this.paths);
+    this.editor?.addWidget(this.drawings);
+    this.editor?.addWidget(this.buttons);
+    this.editor?.addWidget(this.aims);
+    const pathHint = this.host()?.paths().length ? ' · Ctrl+Click Adds a Point · Del Removes It' : '';
+    this.editor?.getServices()?.setStatusMessage(`Generator${pathHint} · Esc Returns to Bounds`);
+  }
+
+  /** Called when the tool is deactivated. */
+  override onDeactivate(): void {
+    this.press = null;
+    this.host()?.setEditing(false);
+  }
+
+  /**
+   * Returns to Bounds once no object with an edit mode is selected, as after
+   * undo.
+   */
+  override onRender(): void {
+    if (this.editor && !this.host()?.selectedEditable()) this.editor.userSwitchToBoundsTool();
+  }
+
+  /**
+   * Remembers where a left press started.
+   *
+   * @param button Mouse button index.
+   */
+  override onMouseDown(button: number): void {
+    if (button !== 0 || !this.editor) return;
+    this.press = { x: this.editor.lastPointerClientX, y: this.editor.lastPointerClientY };
+  }
+
+  /** Forgets a press once the pointer moves at all, even if it comes back. */
+  override onGlobalMouseDrag(): void {
+    const editor = this.editor;
+    const press = this.press;
+    if (editor && press && (press.x !== editor.lastPointerClientX || press.y !== editor.lastPointerClientY))
+      this.press = null;
+  }
+
+  /**
+   * Switches to the object with an edit mode under a click that did not move,
+   * unless a Widget Button takes the click.
+   *
+   * @param button Mouse button index.
+   */
+  override onGlobalMouseUp(button: number): void {
+    const editor = this.editor;
+    const press = this.press;
+    if (button !== 0 || !editor || !press) return;
+    this.press = null;
+    if (press.x !== editor.lastPointerClientX || press.y !== editor.lastPointerClientY) return;
+    if (widgetsClaimClickAt(editor.getWidgets(), press.x, press.y)) return;
+    this.host()?.pickEditable(press.x, press.y);
+  }
+
+  /**
+   * Lets the paths use Escape and Delete first, then returns to the Bounds tool
+   * on Escape.
+   *
+   * @param keyCode Key code string.
+   * @returns True when the key was handled.
+   */
+  override onKeyDown(keyCode: string): boolean {
+    if (this.paths.onKeyDown(keyCode)) return true;
+    if (keyCode !== 'Escape' || !this.editor) return false;
+    this.editor.userSwitchToBoundsTool();
+    return true;
+  }
+
+  /**
+   * Returns the scene host, or null outside the editor.
+   *
+   * @returns Host or null.
+   */
+  private host(): GeneratorEditHost | null {
+    return this.editor?.getServices()?.getGeneratorEditHost?.() ?? null;
+  }
+}

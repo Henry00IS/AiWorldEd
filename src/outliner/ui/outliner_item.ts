@@ -55,9 +55,58 @@ export interface OutlinerRemoteHolder {
    * they only selected it (thin marker); absent means editing.
    */
   editing?: boolean;
+  /** True when the collaborator is inside a script editor on this node. */
+  scripting?: boolean;
 }
 
 /** Resolves which collaborator, if any, holds an object. */
+/**
+ * Tells whether two remote holders look the same on a row: same name, colour
+ * and mode.
+ *
+ * @param holder New holder, or null.
+ * @param previous Holder shown so far, or null.
+ * @returns True when the row needs no change.
+ */
+function outlinerRemoteHolderSame(holder: OutlinerRemoteHolder | null, previous: OutlinerRemoteHolder | null): boolean {
+  return (
+    holder?.name === previous?.name &&
+    holder?.color === previous?.color &&
+    (holder?.editing ?? true) === (previous?.editing ?? true) &&
+    (holder?.scripting ?? false) === (previous?.scripting ?? false)
+  );
+}
+
+/**
+ * Chooses the edge, tooltip and data marker a row shows for a remote holder:
+ * editing, in a script, or only selected.
+ *
+ * @param holder Holder, or null for none.
+ * @returns Box shadow, title and remote marker; all empty for none.
+ */
+function outlinerRemoteHolderLook(holder: OutlinerRemoteHolder | null): {
+  shadow: string;
+  title: string;
+  remote: string;
+} {
+  if (holder === null) return { shadow: '', title: '', remote: '' };
+  const editing = holder.editing ?? true;
+  const scripting = !editing && holder.scripting === true;
+  if (editing)
+    return { shadow: `inset 4px 0 0 ${holder.color}`, title: `Being edited by ${holder.name}`, remote: 'editing' };
+  if (scripting)
+    return {
+      shadow: `inset 3px 0 0 ${holder.color}, inset 0 0 0 1px color-mix(in srgb, ${holder.color} 55%, transparent)`,
+      title: `In script: ${holder.name}`,
+      remote: 'scripting',
+    };
+  return {
+    shadow: `inset 2px 0 0 ${holder.color}, inset 0 0 0 1px color-mix(in srgb, ${holder.color} 45%, transparent)`,
+    title: `Selected by ${holder.name}`,
+    remote: 'selected',
+  };
+}
+
 export type OutlinerRemoteHolderResolver = (object: THREE.Object3D) => OutlinerRemoteHolder | null;
 
 /**
@@ -300,26 +349,12 @@ export class OutlinerItem {
    * @param holder Collaborator holding the object, or null.
    */
   setRemoteHolder(holder: OutlinerRemoteHolder | null): void {
-    const previous = this.remoteHolder;
-    if (
-      holder?.name === previous?.name &&
-      holder?.color === previous?.color &&
-      (holder?.editing ?? true) === (previous?.editing ?? true)
-    )
-      return;
+    if (outlinerRemoteHolderSame(holder, this.remoteHolder)) return;
     this.remoteHolder = holder;
-    const editing = holder?.editing ?? true;
-    // Editing: a solid 4px edge. Selected: a thin edge and a faint frame, so
-    // both read at a glance without touching the drop-target outline.
-    this.rowElement.style.boxShadow =
-      holder === null
-        ? ''
-        : editing
-          ? `inset 4px 0 0 ${holder.color}`
-          : `inset 2px 0 0 ${holder.color}, inset 0 0 0 1px color-mix(in srgb, ${holder.color} 45%, transparent)`;
-    this.rowElement.title =
-      holder === null ? '' : editing ? `Being edited by ${holder.name}` : `Selected by ${holder.name}`;
-    this.rowElement.dataset['remote'] = holder === null ? '' : editing ? 'editing' : 'selected';
+    const look = outlinerRemoteHolderLook(holder);
+    this.rowElement.style.boxShadow = look.shadow;
+    this.rowElement.title = look.title;
+    this.rowElement.dataset['remote'] = look.remote;
   }
 
   /**

@@ -6,9 +6,10 @@ import type {
 } from '@/modifier/stack/modifier_stack_types.js';
 import type { ModifierStackContext } from '@/modifier/stack/evaluate/modifier_stack_context.js';
 import { modifierStackFieldsNormalize } from '@/modifier/stack/modifier_stack_fields.js';
+import { modifierStackChoicesUpgrade } from '@/modifier/stack/modifier_stack_upgrade.js';
 
 /** Menu grouping of a modifier kind. */
-export type ModifierStackCategory = 'generate' | 'duplicate' | 'shape';
+export type ModifierStackCategory = 'generate' | 'duplicate' | 'shape' | 'script';
 
 /**
  * How a kind's output follows its volume when the volume only moves or turns:
@@ -33,12 +34,24 @@ export abstract class ModifierStackKind {
   readonly presets: readonly ModifierStackPreset[] = [];
 
   /**
-   * Returns complete, valid parameters for this kind.
+   * Returns complete, valid parameters for this kind, first upgrading choice
+   * values saved in an older format, such as an Arch Style saved as tunnel.
    *
    * @param input Stored or partial parameters.
    * @returns Normalized parameters.
    */
   normalizeParameters(input: Record<string, unknown>): Record<string, unknown> {
+    return this.normalizeCurrent(modifierStackChoicesUpgrade(this.id, input));
+  }
+
+  /**
+   * Returns complete, valid parameters from parameters whose choice values are
+   * in the current format.
+   *
+   * @param input Stored or partial parameters.
+   * @returns Normalized parameters.
+   */
+  protected normalizeCurrent(input: Record<string, unknown>): Record<string, unknown> {
     return modifierStackFieldsNormalize(this.fields, input);
   }
 
@@ -100,6 +113,30 @@ export abstract class ModifierStackKind {
    */
   volumePoseFollow(_parameters: Record<string, unknown>): ModifierStackPoseFollow | null {
     return null;
+  }
+
+  /**
+   * Returns text that changes whenever something this step reads from elsewhere
+   * in the scene changes, so a cached evaluation is redone. Most kinds read
+   * nothing from elsewhere.
+   *
+   * @param _volume Owning volume.
+   * @param _parameters Stored parameters.
+   * @returns Key text, or empty.
+   */
+  sceneReadsKey(_volume: THREE.Object3D, _parameters: Record<string, unknown>): string {
+    return '';
+  }
+
+  /**
+   * Returns whether a step of this kind has an edit mode with widgets in the
+   * scene. Off unless a kind turns it on for itself.
+   *
+   * @param _parameters Normalized parameters.
+   * @returns True for a step with an edit mode.
+   */
+  hasEditMode(_parameters: Record<string, unknown>): boolean {
+    return false;
   }
 
   /**

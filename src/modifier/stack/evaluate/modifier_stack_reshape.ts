@@ -48,6 +48,16 @@ export function modifierStackReshapeStandIn(
 }
 
 /**
+ * Maps a Textures choice to the reshape follow mode.
+ *
+ * @param uv Move With Shape, Move With Copy, or World Aligned.
+ * @returns Internal follow mode.
+ */
+export function modifierStackReshapeUv(uv: unknown): 'copied' | 'world' {
+  return uv === 'World Aligned' ? 'world' : 'copied';
+}
+
+/**
  * Applies an affine model-space operator to a brush in its own local space.
  * Affine maps keep convex brushes convex.
  *
@@ -152,4 +162,15 @@ export function modifierStackReshapeChanged(
   modifierStackReplacedByScope.set(scopeId, replaced);
   const ids = new Set([...previous.keys(), ...replaced.keys()]);
   return [...ids].filter((id) => previous.get(id) !== replaced.get(id));
+}
+
+/**
+ * Returns the authored ids that the last compile of a solid replaced, such as
+ * hidden stand-ins Mesh From Solids leaves while it shows its mesh.
+ *
+ * @param scopeId Solid identity.
+ * @returns Authored ids with a replacement.
+ */
+export function modifierStackReplacedIds(scopeId: string): string[] {
+  return [...(modifierStackReplacedByScope.get(scopeId)?.keys() ?? [])];
 }

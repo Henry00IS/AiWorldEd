@@ -1,7 +1,9 @@
+import { solidScriptSystemPlayersSet } from '@/solid_script/language/solid_script_system.js';
 import { CURVES_COLLABORATION_REQUEST_NAME } from '@/collaboration/session/curves_collaboration.js';
 import type { HostCollaborationEditor } from '@/collaboration/host/host_collaboration_editor.js';
 import type { SocketCollaborationMessage } from '@/collaboration/net/socket_collaboration_types.js';
 import { PresenceCollaborationSession } from '@/collaboration/presence/session_collaboration_presence.js';
+import { ScriptCollaborationSession } from '@/collaboration/session/session_collaboration_script_presence.js';
 import { ToysCollaborationSession } from '@/collaboration/toys/session_collaboration_toys.js';
 import { HistoryCollaborationObserver } from '@/collaboration/session/session_collaboration_history.js';
 import { LocksCollaborationSession } from '@/collaboration/session/session_collaboration_locks.js';
@@ -59,6 +61,7 @@ export class SessionCollaborationRoom {
   readonly streams: StreamsCollaborationSession;
   readonly visuals: VisualsCollaborationSession;
   readonly presence: PresenceCollaborationSession;
+  readonly scriptPresence: ScriptCollaborationSession;
   readonly toys: ToysCollaborationSession;
   readonly tools: ToolsCollaborationGuard;
   /**
@@ -100,7 +103,19 @@ export class SessionCollaborationRoom {
     this.history = new HistoryCollaborationObserver(host, this.sync, this.roster);
     this.events = { ...events, synced: () => this.synced(events) };
     this.streams = new StreamsCollaborationSession(host, transport, this.sync, this.events);
-    this.visuals = new VisualsCollaborationSession(host, this.sync, this.roster, () => this.locks.remoteSelections());
+    this.scriptPresence = new ScriptCollaborationSession(
+      transport,
+      this.roster,
+      (node) => this.sync.replica.applier.nodes().forObject(node)?.id ?? null,
+      changed,
+    );
+    this.visuals = new VisualsCollaborationSession(
+      host,
+      this.sync,
+      this.roster,
+      () => this.locks.remoteSelections(),
+      () => this.scriptPresence.scriptingNodes(),
+    );
     this.presence = new PresenceCollaborationSession(host, transport, this.roster);
     this.toys = new ToysCollaborationSession(host, transport, this.roster, this.presence.receiver);
     const parts = { host, transport, sync: this.sync, locks: this.locks, history: this.history, roster: this.roster };
@@ -134,6 +149,7 @@ export class SessionCollaborationRoom {
     locks: SessionCollaborationLockList[],
   ): void {
     this.running = true;
+    solidScriptSystemPlayersSet(() => this.roster.list().length);
     this.self = self;
     this.sync.replica.locks.selfSet(self);
     members.forEach((member) =>
@@ -144,6 +160,7 @@ export class SessionCollaborationRoom {
     this.host.commandStack.clear();
     this.host.commandStack.observerSet(this.history);
     this.locks.install();
+    this.scriptPresence.start(self);
     this.host.toolGuardSet(this.tools);
     this.texturesStart(owner);
     this.listenersAdd();
@@ -157,6 +174,7 @@ export class SessionCollaborationRoom {
   stop(): void {
     if (!this.running) return;
     this.running = false;
+    solidScriptSystemPlayersSet(null);
     this.listenersRemove();
     this.locks.uninstall();
     this.host.toolGuardSet(null);
@@ -165,6 +183,7 @@ export class SessionCollaborationRoom {
     this.host.commandStack.clear();
     this.visuals.dispose();
     this.toys.stop();
+    this.scriptPresence.stop();
     this.presence.stop();
     this.streams.clear();
     this.sync.clear();
@@ -186,6 +205,7 @@ export class SessionCollaborationRoom {
     else if (message.t === 'locks') this.lockBroadcast(message);
     else if (message.t === 'member.permission') this.permissionChanged(message);
     else if (message.t === 'selected') this.selectedBroadcast(message);
+    else if (message.t === 'script.selected') this.scriptPresence.receive(message);
     else this.membership(message);
   }
 
@@ -287,6 +307,7 @@ export class SessionCollaborationRoom {
     this.sync.previewRestore(held);
     this.locks.memberLeft(user);
     this.streams.memberLeft(user);
+    this.scriptPresence.memberLeft(user);
     this.presence.memberLeft(user);
     this.toys.memberLeft(user);
     this.visualsSchedule();
@@ -356,6 +377,7 @@ export class SessionCollaborationRoom {
   private synced(events: SessionCollaborationEvents): void {
     if (!this.running) return;
     this.locks.selectionResend();
+    this.scriptPresence.syncedNow();
     this.presence.start(this.self);
     this.toys.start(this.self);
     this.visualsSchedule();

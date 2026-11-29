@@ -82,4 +82,16 @@ describe('panel_floating_tool_chrome', () => {
     expect(root.style.borderRadius).toBe('6px');
     expect(root.style.fontFamily.length).toBeGreaterThan(0);
   });
+
+  it('shows the move cursor on the title bar only when the window can be dragged', () => {
+    class FixedPanel extends PanelFloating {
+      bar: HTMLElement;
+      constructor(host: HTMLElement, draggable: boolean) {
+        super(host, { corner: 'top-left', draggable });
+        this.bar = this.createStandardTitleBar({ titleText: 'Fixed' }).bar;
+      }
+    }
+    expect(new FixedPanel(document.body, true).bar.style.cursor).toBe('move');
+    expect(new FixedPanel(document.body, false).bar.style.cursor).toBe('');
+  });
 });

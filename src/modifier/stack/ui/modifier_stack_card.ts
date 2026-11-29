@@ -20,6 +20,8 @@ import { ModifierStackPresetRow } from './modifier_stack_preset_row.js';
 import { modifierStackObjectChoices } from './modifier_stack_object_choices.js';
 import { MODIFIER_STACK_UI_CLASSES } from './modifier_stack_ui_layout.js';
 import { MODIFIER_STACK_UI_GLYPHS, modifierStackUiIconButton, modifierStackUiText } from './modifier_stack_ui_style.js';
+import { solidScriptEditorContrastInk } from '@/solid_script/ui/solid_script_editor_presence_ui.js';
+import type { SolidScriptPresencePeer } from '@/solid_script/ui/solid_script_presence_registry.js';
 
 /** MIME type carrying a dragged modifier id. */
 export const MODIFIER_STACK_DRAG_TYPE = 'application/x-modifier-stack-entry';
@@ -67,6 +69,7 @@ export class ModifierStackCard {
   private readonly chevron: HTMLButtonElement;
   private readonly summary: HTMLElement;
   private readonly name: HTMLElement;
+  private readonly peers: HTMLElement;
   private readonly header: HTMLElement;
   private description = '';
   private readonly report: HTMLElement;
@@ -101,6 +104,8 @@ export class ModifierStackCard {
     this.summary.className = MODIFIER_STACK_UI_CLASSES.ellipsis;
     Object.assign(this.summary.style, { padding: '0 8px 5px 22px', marginTop: '-2px' });
     this.name = modifierStackUiText('span', entry.name);
+    this.peers = document.createElement('span');
+    Object.assign(this.peers.style, { display: 'inline-flex', alignItems: 'center', gap: '3px', marginRight: '2px' });
     this.report = modifierStackUiText('div', '', true);
     this.body = document.createElement('div');
     this.fields = kind && kind.fields.length > 0 ? this.createFields(kind, actions) : null;
@@ -113,6 +118,34 @@ export class ModifierStackCard {
     this.element.append(this.header, this.summary);
     this.assembleBody(kind);
     this.bindDrop(actions);
+  }
+
+  /**
+   * Updates collaborator initials badges shown in this modifier card header.
+   *
+   * @param peers Collaborators open in this step's script editor.
+   */
+  setRemotePeers(peers: readonly SolidScriptPresencePeer[]): void {
+    const badges = peers.map((peer) => {
+      const pill = document.createElement('span');
+      pill.textContent = peer.initials;
+      pill.title = `In script: ${peer.name}`;
+      Object.assign(pill.style, {
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minWidth: '16px',
+        height: '16px',
+        padding: '0 4px',
+        borderRadius: '8px',
+        background: peer.color,
+        color: solidScriptEditorContrastInk(peer.color),
+        fontSize: '9px',
+        fontWeight: '700',
+      });
+      return pill;
+    });
+    this.peers.replaceChildren(...badges);
   }
 
   /**
@@ -216,7 +249,7 @@ export class ModifierStackCard {
       actions.onMenu(this.entry.id, event.currentTarget as HTMLElement),
     );
     for (const button of [this.chevron, this.eye, menu]) Object.assign(button.style, { width: '20px', height: '20px' });
-    header.append(this.chevron, this.name, this.eye, menu);
+    header.append(this.chevron, this.name, this.peers, this.eye, menu);
     this.bindDrag(header);
     return header;
   }

@@ -17,6 +17,8 @@ const PRIMITIVE_KINDS = [
   'pipe',
   'pyramid',
   'prism',
+  'rhombicuboctahedron',
+  'icosphere',
   'hollowBox',
   'curvedStairs',
 ] as const;

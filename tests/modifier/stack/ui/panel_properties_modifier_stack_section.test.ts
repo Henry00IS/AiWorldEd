@@ -153,9 +153,9 @@ describe('modifier stack inspector', () => {
     expect(offset?.style.display).toBe('none');
     const mode = root.querySelector<HTMLSelectElement>('select[aria-label="Spacing"]');
     if (!mode) throw new Error('No spacing select');
-    mode.value = 'fixed';
+    mode.value = 'Fixed Step';
     mode.dispatchEvent(new Event('change'));
-    expect(ModifierVolume.read(fixture.volume).modifiers[0]?.parameters['mode']).toBe('fixed');
+    expect(ModifierVolume.read(fixture.volume).modifiers[0]?.parameters['mode']).toBe('Fixed Step');
     expect(root.querySelector<HTMLElement>('[aria-label="Step X"]')?.closest('div')?.style.display).toBe('');
     const distance = root.querySelector<HTMLInputElement>('[aria-label="Bevel distance"]');
     if (!distance) throw new Error('No distance');
@@ -204,7 +204,7 @@ describe('modifier stack inspector', () => {
   });
 
   it('keeps the header to the name and shows the summary only while folded', () => {
-    const fixture = stackFixture([{ kind: 'stairs', parameters: { sizing: 'count', count: 5 } }]);
+    const fixture = stackFixture([{ kind: 'stairs', parameters: { sizing: 'Step Count', count: 5 } }]);
     const { section, root } = inspector();
     section.updateFromObjects([fixture.volume]);
     const summary = [...root.querySelectorAll<HTMLElement>('div')].find((node) => node.textContent === '5 steps');
@@ -385,7 +385,24 @@ describe('modifier stack inspector', () => {
         expect(hint).toContain(kind.label);
       }
     }
+    expect(hint).toContain('Solid Script');
     expect(root.textContent).toContain(hint);
+  });
+
+  it('places Solid Script last and separated in Add Modifier, outside Finish', () => {
+    const fixture = stackFixture([]);
+    const { section } = inspector();
+    section.updateFromObjects([fixture.volume]);
+    button(section.getElement(), 'Add a modifier to the end of the stack').click();
+    const menu = document.querySelector('[role="menu"]');
+    if (!menu) throw new Error('Expected Add Modifier menu');
+    const items = [...menu.querySelectorAll('[role="menuitem"]')].map((el) => (el.textContent ?? '').trim());
+    expect(items[items.length - 1]).toBe('Solid Script');
+    const rows = [...menu.children];
+    const lastItem = rows[rows.length - 1];
+    const beforeLast = rows[rows.length - 2];
+    expect(lastItem?.textContent?.trim()).toBe('Solid Script');
+    expect(beforeLast?.getAttribute('role')).toBe('separator');
   });
 
   it('describes a Bevel-only volume as reshaping its sources, not as zero brushes', () => {

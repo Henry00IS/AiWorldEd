@@ -28,6 +28,10 @@ import { modifierStackConvertButton } from './modifier_stack_convert_button.js';
 import { modifierStackHelpersSync } from '@/modifier/stack/helpers/modifier_stack_helpers.js';
 import { ModifierStackCard, type ModifierStackCardActions } from './modifier_stack_card.js';
 import {
+  solidScriptPresencePeersFor,
+  solidScriptPresenceSubscribe,
+} from '@/solid_script/ui/solid_script_presence_registry.js';
+import {
   modifierStackClipboardCardItems,
   modifierStackClipboardVolumeItems,
   type ModifierStackClipboardMenuHost,
@@ -77,6 +81,7 @@ export class PanelPropertiesModifierStackSection {
   private readonly volumeRows: HTMLElement;
   private actions: HTMLElement | null = null;
   private readonly convert = modifierStackConvertButton(() => this.bake());
+  private presenceUnsub: (() => void) | null = null;
 
   /**
    * Creates the section.
@@ -150,6 +155,12 @@ export class PanelPropertiesModifierStackSection {
     this.note.style.display = onlyVolumes && !this.volume ? 'block' : 'none';
     this.body.style.display = this.volume ? 'block' : 'none';
     this.convert.style.display = 'none';
+    if (this.volume && !this.presenceUnsub)
+      this.presenceUnsub = solidScriptPresenceSubscribe(() => this.syncRemotePeers());
+    else if (!this.volume) {
+      this.presenceUnsub?.();
+      this.presenceUnsub = null;
+    }
     this.refresh();
   }
 
@@ -277,6 +288,7 @@ export class PanelPropertiesModifierStackSection {
       card?.update(entry, modifierStackKindFind(entry.kind), reports[index], this.commandStack);
       card?.setPicked(entry.id === this.picked?.stepId);
     });
+    this.syncRemotePeers();
   }
 
   /**
@@ -285,6 +297,12 @@ export class PanelPropertiesModifierStackSection {
    * @param volume Bound volume.
    * @param settings Current stack.
    */
+  /** Updates collaborator badges on every modifier card in the current volume. */
+  private syncRemotePeers(): void {
+    if (!this.volume) return;
+    for (const [id, card] of this.cards) card.setRemotePeers(solidScriptPresencePeersFor(this.volume, id));
+  }
+
   private rebuildCards(volume: THREE.Object3D, settings: ModifierStackSettings): void {
     this.cards = new Map(
       settings.modifiers.map((entry) => [
@@ -413,6 +431,21 @@ export class PanelPropertiesModifierStackSection {
   }
 
   /**
+   * Builds the Add menu item of one modifier kind.
+   *
+   * @param kind Modifier kind.
+   * @param full True when the stack holds as many modifiers as it may.
+   * @returns Menu item.
+   */
+  private addItem(kind: (typeof modifierStackKinds)[number], full: boolean): MenuContextItem {
+    return {
+      label: kind.label,
+      disabled: full,
+      callback: () => this.edit((stack) => modifierStackAdd(stack, kind.id)),
+    };
+  }
+
+  /**
    * Opens the Add modifier menu, grouped by category.
    *
    * @param anchor Button under which the menu opens.
@@ -423,11 +456,12 @@ export class PanelPropertiesModifierStackSection {
     for (const [category, heading] of MODIFIER_STACK_ADD_MENU_SECTIONS) {
       items.push({ kind: 'heading', label: heading });
       for (const kind of modifierStackKinds.filter((candidate) => candidate.category === category))
-        items.push({
-          label: kind.label,
-          disabled: full,
-          callback: () => this.edit((stack) => modifierStackAdd(stack, kind.id)),
-        });
+        items.push(this.addItem(kind, full));
+    }
+    const scripted = modifierStackKinds.filter((candidate) => candidate.category === 'script');
+    if (scripted.length > 0) {
+      items.push({ kind: 'separator' });
+      for (const kind of scripted) items.push(this.addItem(kind, full));
     }
     this.showMenu(items, anchor);
   }
@@ -651,7 +685,8 @@ export function modifierStackEmptyHintText(): string {
     const labels = modifierStackKinds.filter((kind) => kind.category === category).map((kind) => kind.label);
     return `${heading} (${joinNames(labels)})`;
   });
-  return `No modifiers yet. Use Add Modifier for ${joinNames(groups)}.`;
+  const scripted = modifierStackKinds.filter((kind) => kind.category === 'script').map((kind) => kind.label);
+  return `No modifiers yet. Use Add Modifier for ${joinNames([...groups, ...scripted])}.`;
 }
 
 /**

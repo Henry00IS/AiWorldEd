@@ -37,6 +37,13 @@ const CONTROLLER_PROJECT_EDITOR_MODEL_KINDS: ReadonlySet<ProjectFileKind> = new 
 export const CONTROLLER_PROJECT_EDITOR_CURVE_HINT =
   'Drag a .aicurve file onto a curve field, such as a Column profile.';
 
+/** Explains what to do with a path file. */
+export const CONTROLLER_PROJECT_EDITOR_PATH_HINT = "Drag a .aipath file onto a Solid Script generator's Path input.";
+
+/** Explains what to do with a SolidScript file. */
+export const CONTROLLER_PROJECT_EDITOR_SCRIPT_HINT =
+  "Drag a .aiscript file onto a Solid Script generator's Script row, or into its script editor.";
+
 /** Explains the read-only room project to a room member. */
 export const CONTROLLER_PROJECT_EDITOR_ROOM_NOTICE =
   "You are in a collaboration room: this is the room owner's project, read-only, including its Remote curves. Your own folder comes back when you work offline.";
@@ -72,7 +79,7 @@ export class ControllerProjectEditor {
   private readonly opener: ProjectSceneOpener;
   private readonly unsubscribers: (() => void)[];
   private notice: string | null;
-  private renderQueued: boolean;
+  private renderTimer: ReturnType<typeof setTimeout> | null;
   private roomShown: boolean;
   private roomScenePending: boolean;
   private readonly curveThumbnails = new CurveThumbnails(() => this.renderQueue());
@@ -126,7 +133,7 @@ export class ControllerProjectEditor {
       host.anchor(),
     );
     this.notice = projectPickerHandleSupported() ? null : CONTROLLER_PROJECT_EDITOR_UNSUPPORTED;
-    this.renderQueued = false;
+    this.renderTimer = null;
     this.roomShown = false;
     this.roomScenePending = false;
     this.unsubscribers = [
@@ -227,11 +234,13 @@ export class ControllerProjectEditor {
     });
   }
 
-  /** Stops watching, autosaving and listening. */
+  /** Stops watching, autosaving, listening and any queued thumbnail refresh. */
   dispose(): void {
     curveProjectAccessSet(null);
     projectFileReaderSet(null);
     this.unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
+    if (this.renderTimer !== null) clearTimeout(this.renderTimer);
+    this.renderTimer = null;
     this.curveSources.dispose();
     this.textureCache.dispose();
     this.autosave.dispose();
@@ -311,6 +320,8 @@ export class ControllerProjectEditor {
   private async activate(record: ProjectFileRecord, placement: ProjectModelPlacement = 'view'): Promise<void> {
     if (record.kind === 'texture') return this.host.textureSelect(record.path);
     if (record.kind === 'curve') return this.statusShow(CONTROLLER_PROJECT_EDITOR_CURVE_HINT);
+    if (record.kind === 'script') return this.statusShow(CONTROLLER_PROJECT_EDITOR_SCRIPT_HINT);
+    if (record.kind === 'path') return this.statusShow(CONTROLLER_PROJECT_EDITOR_PATH_HINT);
     if (this.project.suspendedReason() !== null) return this.statusShow(CONTROLLER_PROJECT_EDITOR_ROOM_NOTICE);
     await this.opener.open(record, placement);
   }
@@ -383,10 +394,9 @@ export class ControllerProjectEditor {
    * texture loads.
    */
   private renderQueue(): void {
-    if (this.renderQueued) return;
-    this.renderQueued = true;
-    setTimeout(() => {
-      this.renderQueued = false;
+    if (this.renderTimer !== null) return;
+    this.renderTimer = setTimeout(() => {
+      this.renderTimer = null;
       if (this.project.suspendedReason() !== null) this.render();
       else this.panel.thumbnailsRefresh();
     }, 100);

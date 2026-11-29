@@ -14,12 +14,16 @@ export const MODIFIER_GENERATOR_NODE_KINDS: readonly string[] = [
   'pipe',
   'pyramid',
   'prism',
+  'rhombicuboctahedron',
+  'icosphere',
   'hollowBox',
   'column',
   'stairs',
   'curvedStairs',
   'arch',
   'blastHole',
+  'solidScript',
+  'path',
 ];
 
 /** Box size of a new generator node, per kind, in meters. */
@@ -36,8 +40,12 @@ const MODIFIER_GENERATOR_NODE_SIZES: Readonly<Record<string, readonly [number, n
   pipe: [2, 3, 2],
   pyramid: [2, 2, 2],
   prism: [3, 1.5, 4],
+  rhombicuboctahedron: [1, 1, 1],
+  icosphere: [2, 2, 2],
   hollowBox: [4, 3, 4],
   curvedStairs: [4, 3, 4],
+  solidScript: [2, 2, 2],
+  path: [0.5, 0.5, 0.5],
 };
 
 /**

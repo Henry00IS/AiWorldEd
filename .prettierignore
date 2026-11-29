@@ -7,3 +7,4 @@ desktop_artifacts/
 dist/
 bun.lock
 .hutch/
+tests/solid_script/examples/solid_script_example_tutorials.json

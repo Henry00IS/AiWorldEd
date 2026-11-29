@@ -1,3 +1,4 @@
+import { solidScriptSystemHostInstall } from '@/solid_script/ui/solid_script_system_host.js';
 import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
 import { resolveViewportCreationTarget } from '@/navigation/placement/viewport_creation_target.js';
 import { faceSelectionClaimAdmission } from '@/selection/face/face_selection_claim.js';
@@ -271,6 +272,7 @@ export abstract class ViewportLayoutCore {
         setTitle: editorWindowTitleWrite,
       }),
     );
+    solidScriptSystemHostInstall();
     this.container = editorContainer;
     this.isDisposed = false;
     this.renderLoop = new LayoutRenderLoop();
@@ -280,6 +282,7 @@ export abstract class ViewportLayoutCore {
         onViewportDisposed: (viewport) => this.onDetachedViewportDisposed(viewport),
         onPopupWindowReady: (popup) => this.keyboardShortcutHandler?.registerOnWindow(popup),
         onPopupWindowClosed: (popup) => this.keyboardShortcutHandler?.unregisterFromWindow(popup),
+        beforeRender: () => this.beforeFrameRender(),
         prepareViewportPass: (viewport) => {
           this.cadRulerSystem.prepareForCamera(viewport.getCamera());
           this.prepareDetachedGizmoBoundsScreenSpace(viewport);
@@ -1075,6 +1078,7 @@ export abstract class ViewportLayoutCore {
     });
     this.clipPlaneHandler = result.clipPlaneHandler;
     this.toolsPaletteController = result.toolsPaletteController;
+    this.toolsPaletteController.setModeLabelListener((label) => this.statusBar?.setTransformMode(label));
     this.keyboardShortcutHandler.setOnComponentMode(
       (mode) => {
         this.toolsPaletteController?.setComponentMode(mode);
@@ -1151,7 +1155,10 @@ export abstract class ViewportLayoutCore {
       this.transformGizmo.setVisible(false);
       return;
     }
-    if (!this.editorOverlayPolicy.isAllowed(EditorOverlayId.TRANSFORM_GIZMOS)) {
+    if (
+      !this.editorOverlayPolicy.isAllowed(EditorOverlayId.TRANSFORM_GIZMOS) ||
+      this.editorOverlayPolicy.isAllowed(EditorOverlayId.GENERATOR_EDITING)
+    ) {
       this.transformGizmo.setVisible(false);
       return;
     }
@@ -1550,6 +1557,16 @@ export abstract class ViewportLayoutCore {
 
   /** @returns Toolbar action callback bundle for the shell builder. */
   protected abstract createToolbarShellActionsBundle(): import('@/layout/shell/builder_editor_shell.js').EditorToolbarActions;
+
+  /**
+   * Places the screen overlays that follow the cameras (CAD ruler labels, tool
+   * widgets) right before a window draws. Shared by the main window loop and
+   * every detached window so overlays move in the same frame as the camera.
+   */
+  protected beforeFrameRender(): void {
+    this.cadRulerSystem.refreshLabelProjection();
+    this.toolEditorSystem?.editorWindow.onRepaint();
+  }
 
   /** Binds the shared render loop to live viewports and coordinators. */
   protected abstract bindRenderLoop(): void;

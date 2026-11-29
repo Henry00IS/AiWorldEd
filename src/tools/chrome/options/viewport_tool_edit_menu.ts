@@ -212,7 +212,7 @@ export function buildViewportToolFaceMenuEntries(actions: ViewportToolEditMenuAc
     createAction(
       'Poke Faces',
       '',
-      'Fan the selected mesh faces into triangles around a new centre vertex',
+      'Fan the selected mesh faces into triangles around a new center vertex',
       tool('poke_faces'),
     ),
     createAction(
@@ -220,6 +220,13 @@ export function buildViewportToolFaceMenuEntries(actions: ViewportToolEditMenuAc
       '',
       'Join flat pairs of selected triangles into quads, for example after importing a triangulated model',
       tool('join_triangles'),
+    ),
+    { kind: 'separator' },
+    createAction(
+      'Assign Texture',
+      '',
+      'Paint the selected mesh faces with the texture last picked in the Texture Browser',
+      tool('assign_texture'),
     ),
   ];
 }

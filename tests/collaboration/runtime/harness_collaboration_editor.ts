@@ -16,6 +16,7 @@ import { CONFIG_COLLABORATION_URL_DEVELOPMENT } from '@/collaboration/config/con
 import { RuntimeCollaboration } from '@/collaboration/runtime/runtime_collaboration_client.js';
 import { codecStateText } from '@/collaboration/scene/node_collaboration_codec.js';
 import { CommandStack } from '@/commands/command_stack.js';
+import type { OutlinerRemoteHolder, OutlinerRemoteHolderResolver } from '@/outliner/ui/outliner_item.js';
 import type { OutlinerEditGate, OutlinerMoveGate } from '@/outliner/ui/panel_outliner.js';
 import { ManagerSelection } from '@/selection/object/manager_selection.js';
 import { SolidModelController } from '@/solid/controller/solid_model_controller.js';
@@ -100,6 +101,7 @@ export class HarnessCollaborationEditor {
   /** Runs when the room refreshes the editor, as Edit Mode redraws its meshes. */
   refreshed: (() => void) | null;
   socket: WebSocketNode | null;
+  outlinerHolderResolver: OutlinerRemoteHolderResolver | null = null;
   outlinerEditGate: OutlinerEditGate | null;
   outlinerMoveGate: OutlinerMoveGate | null;
   readonly tools: HandlerMcpBridge;
@@ -303,6 +305,16 @@ export class HarnessCollaborationEditor {
     const id = this.nodeIdOf(this.object(name));
     if (sync.leaseHolds(id)) return sync.replica.locks.selfGet();
     return sync.replica.locks.holder(id) ?? null;
+  }
+
+  /**
+   * Returns the remote outliner holder marker of a named object.
+   *
+   * @param name Object name.
+   * @returns Remote holder marker, or null.
+   */
+  remoteHolderOf(name: string): OutlinerRemoteHolder | null {
+    return this.outlinerHolderResolver?.(this.object(name)) ?? null;
   }
 
   /**
@@ -547,7 +559,9 @@ export class HarnessCollaborationEditor {
       operationRunning: () => this.operationRunning,
       transformDragging: () => this.transformDragging,
       textureLocks: () => this.textureLocks,
-      outlinerHolderResolverSet: () => undefined,
+      outlinerHolderResolverSet: (resolver) => {
+        this.outlinerHolderResolver = resolver;
+      },
       outlinerEditGateSet: (gate) => {
         this.outlinerEditGate = gate;
       },

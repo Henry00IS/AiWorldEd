@@ -9,6 +9,7 @@ const MCP_TOOL_VERBS = new Set([
   'get',
   'list',
   'find',
+  'search',
   'describe',
   'validate',
   'preview',

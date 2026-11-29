@@ -18,9 +18,14 @@ import { ModifierStackKindTorus } from './kinds/generator/primitive/modifier_sta
 import { ModifierStackKindPipe } from './kinds/generator/primitive/modifier_stack_kind_pipe.js';
 import { ModifierStackKindPyramid } from './kinds/generator/primitive/modifier_stack_kind_pyramid.js';
 import { ModifierStackKindPrism } from './kinds/generator/primitive/modifier_stack_kind_prism.js';
+import { ModifierStackKindIcosphere } from './kinds/generator/primitive/modifier_stack_kind_icosphere.js';
+import { ModifierStackKindRhombicuboctahedron } from './kinds/generator/primitive/modifier_stack_kind_rhombicuboctahedron.js';
 import { ModifierStackKindHollowBox } from './kinds/generator/primitive/modifier_stack_kind_hollow_box.js';
 import { ModifierStackKindCurvedStairs } from './kinds/generator/primitive/modifier_stack_kind_curved_stairs.js';
+import { ModifierStackKindSolidScript } from './kinds/generator/solid_script/modifier_stack_kind_solid_script.js';
+import { ModifierStackKindSolidScriptModifier } from './kinds/generator/solid_script/modifier_stack_kind_solid_script_modifier.js';
 import { ModifierStackKindPhysicsShatter } from './kinds/shatter/modifier_stack_kind_physics_shatter.js';
+import { ModifierStackKindPath } from './kinds/generator/path/modifier_stack_kind_path.js';
 import { physicsShatterBakeDecode } from './kinds/shatter/sim/physics_shatter_bake.js';
 
 /** Every installed modifier kind, in add-menu order. */
@@ -37,8 +42,13 @@ export const modifierStackKinds: readonly ModifierStackKind[] = [
   new ModifierStackKindPipe(),
   new ModifierStackKindPyramid(),
   new ModifierStackKindPrism(),
+  new ModifierStackKindRhombicuboctahedron(),
+  new ModifierStackKindIcosphere(),
   new ModifierStackKindHollowBox(),
   new ModifierStackKindCurvedStairs(),
+  new ModifierStackKindSolidScript(),
+  new ModifierStackKindSolidScriptModifier(),
+  new ModifierStackKindPath(),
   new ModifierStackKindArrayLinear(),
   new ModifierStackKindArrayRadial(),
   new ModifierStackKindArrayTransform(),

@@ -44,6 +44,7 @@ export class VisualsCollaborationSession {
   private readonly sync: SyncCollaborationSession;
   private readonly roster: MemberCollaborationRoster;
   private readonly selections: () => ReadonlyMap<number, readonly string[]>;
+  private readonly scriptHolders: () => ReadonlyMap<string, number>;
   private readonly boxes: Map<string, VisualsCollaborationBox>;
   private readonly tags: Map<number, VisualsCollaborationTag>;
   private readonly resolver: (object: THREE.Object3D) => OutlinerRemoteHolder | null;
@@ -62,11 +63,13 @@ export class VisualsCollaborationSession {
     sync: SyncCollaborationSession,
     roster: MemberCollaborationRoster,
     selections: () => ReadonlyMap<number, readonly string[]> = () => new Map(),
+    scriptHolders: () => ReadonlyMap<string, number> = () => new Map(),
   ) {
     this.host = host;
     this.sync = sync;
     this.roster = roster;
     this.selections = selections;
+    this.scriptHolders = scriptHolders;
     this.boxes = new Map();
     this.tags = new Map();
     this.selected = new Map();
@@ -260,15 +263,21 @@ export class VisualsCollaborationSession {
     if (ref === undefined) return null;
     const self = this.sync.replica.locks.selfGet();
     const holder = this.sync.replica.locks.holder(ref.id);
-    if (holder !== undefined && holder !== self) {
-      return {
-        name: this.roster.nameOf(holder),
-        color: memberCollaborationCss(this.roster.colorOf(holder)),
-        editing: true,
-      };
-    }
+    if (holder !== undefined && holder !== self) return { ...this.memberLook(holder), editing: true };
+    const scripter = this.scriptHolders().get(ref.id);
+    if (scripter !== undefined) return { ...this.memberLook(scripter), editing: false, scripting: true };
     const user = this.selected.get(ref.id);
     if (user === undefined) return null;
-    return { name: this.roster.nameOf(user), color: memberCollaborationCss(this.roster.colorOf(user)), editing: false };
+    return { ...this.memberLook(user), editing: false };
+  }
+
+  /**
+   * Returns a member's name and CSS colour, as an outliner row shows them.
+   *
+   * @param user Member id.
+   * @returns Name and colour.
+   */
+  private memberLook(user: number): { name: string; color: string } {
+    return { name: this.roster.nameOf(user), color: memberCollaborationCss(this.roster.colorOf(user)) };
   }
 }
