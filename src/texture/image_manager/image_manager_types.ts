@@ -86,8 +86,9 @@ export interface ImageManagerThumbnail {
   sourceWidth: number;
   sourceHeight: number;
   /**
-   * Decoded pixels, when already in memory: surfaces can show the thumbnail on
-   * the first frame without decoding the file again.
+   * Decoded pixels for a 3D surface, when already in memory: an ImageBitmap
+   * oriented and unpacked like the full HTMLImageElement (flipY, straight
+   * alpha), or that image element itself.
    */
   image?: ImageBitmap | HTMLImageElement;
 }

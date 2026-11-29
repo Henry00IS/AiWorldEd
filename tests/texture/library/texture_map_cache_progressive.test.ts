@@ -220,11 +220,15 @@ describe('TextureMapCache progressive textures', () => {
     const texture = cache.resolve('room/wide.png');
     await flush();
     expect(texture.image).toBe(decodedThumbnails[0]);
+    expect(texture.flipY).toBe(true);
+    expect(texture.premultiplyAlpha).toBe(false);
     fulls[0]!(new Blob([new Uint8Array(8)], { type: 'image/png' }));
     await flush();
     const full = { width: 2048, height: 1024, close: () => {} } as unknown as ImageManagerFullImage;
     fixture.fullPending[0]!(full);
     expect(texture.image).toBe(full);
+    expect(texture.flipY).toBe(true);
+    expect(texture.premultiplyAlpha).toBe(false);
 
     // Unused for a while: the full image is let go of (thumbnail shown) and fetched again when bound.
     const material = new THREE.MeshBasicMaterial({ map: texture });

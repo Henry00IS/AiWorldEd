@@ -42,6 +42,8 @@ export class ImageManagerThumbnailMaker {
           resizeWidth: size.width,
           resizeHeight: size.height,
           resizeQuality: 'high',
+          premultiplyAlpha: 'none',
+          colorSpaceConversion: 'none',
         });
         return await this.post({ id: 0, bitmap, sourceWidth, sourceHeight }, [bitmap]);
       }
@@ -116,7 +118,10 @@ async function imageManagerThumbnailMainThread(
     let sourceWidth = request.sourceWidth ?? bitmap?.width ?? 0;
     let sourceHeight = request.sourceHeight ?? bitmap?.height ?? 0;
     if (bitmap === null) {
-      const full = await createImageBitmap(request.blob!);
+      const full = await createImageBitmap(request.blob!, {
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'none',
+      });
       sourceWidth = full.width;
       sourceHeight = full.height;
       const size = imageManagerThumbnailSize(full.width, full.height);
@@ -125,6 +130,8 @@ async function imageManagerThumbnailMainThread(
           resizeWidth: size.width,
           resizeHeight: size.height,
           resizeQuality: 'high',
+          premultiplyAlpha: 'none',
+          colorSpaceConversion: 'none',
         });
       } finally {
         full.close();

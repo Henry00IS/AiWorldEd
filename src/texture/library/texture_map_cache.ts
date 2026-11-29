@@ -552,6 +552,10 @@ function textureImageSwap(texture: THREE.Texture, image: unknown): void {
   if (texture.image === image) return;
   texture.dispose();
   texture.image = image;
+  // flipY and premultiplyAlpha stay at the texture defaults (true / false). An
+  // ImageBitmap already carries those in its pixels (see
+  // IMAGE_MANAGER_THUMBNAIL_SURFACE_BITMAP_OPTIONS); toggling flipY here would
+  // mis-orient the full HTMLImageElement that replaces it on the same texture.
   texture.needsUpdate = true;
 }
 

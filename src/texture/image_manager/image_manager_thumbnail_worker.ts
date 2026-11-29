@@ -51,7 +51,10 @@ const imageManagerThumbnailWorkerScope = self as unknown as {
 async function imageManagerThumbnailWorkerShrink(
   blob: Blob,
 ): Promise<{ bitmap: ImageBitmap; sourceWidth: number; sourceHeight: number }> {
-  const full = await createImageBitmap(blob);
+  const full = await createImageBitmap(blob, {
+    premultiplyAlpha: 'none',
+    colorSpaceConversion: 'none',
+  });
   try {
     const { width, height } = full;
     const scale = Math.min(1, IMAGE_MANAGER_THUMBNAIL_WORKER_PX / Math.max(1, Math.max(width, height)));
@@ -59,6 +62,8 @@ async function imageManagerThumbnailWorkerShrink(
       resizeWidth: Math.max(1, Math.round(width * scale)),
       resizeHeight: Math.max(1, Math.round(height * scale)),
       resizeQuality: 'high',
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
     });
     return { bitmap, sourceWidth: width, sourceHeight: height };
   } finally {
