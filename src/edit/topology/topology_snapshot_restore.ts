@@ -1,8 +1,7 @@
 import { writeMeshDocumentDisplayGeometry } from '@/mesh/convert/mesh_document_display_write.js';
 import { MESH_EDIT_DOCUMENT_USERDATA_KEY } from '@/edit/mesh/mesh_edit_binding.js';
-import { SolidBrushValidator } from '@/solid/brush/solid_brush_validator.js';
 import { SolidBrushVisual } from '@/solid/model/solid_brush_visual.js';
-import { markSolidBrushConvexityState } from '@/edit/transform/brush_edit_convexity.js';
+import { isSolidBrushCsgEligible, markSolidBrushConvexityState } from '@/edit/transform/brush_edit_convexity.js';
 import type { TopologyBrushSnapshot, TopologyMeshSnapshot, TopologySnapshot } from './topology_snapshot.js';
 
 /**
@@ -69,7 +68,7 @@ function refreshBrushPreviewAndCompile(snapshot: TopologyBrushSnapshot): void {
   }
   if (instance.mesh) {
     SolidBrushVisual.replaceHullGeometry(instance.mesh, instance.brush);
-    markSolidBrushConvexityState(instance.mesh, SolidBrushValidator.validate(instance.brush).valid);
+    markSolidBrushConvexityState(instance.mesh, isSolidBrushCsgEligible(instance.brush));
   }
   snapshot.solidModel.markBrushesDirty([snapshot.brushId]);
   snapshot.solidModel.rebuild();

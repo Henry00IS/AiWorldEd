@@ -1,10 +1,9 @@
 import { writeMeshDocumentDisplayGeometry } from '@/mesh/convert/mesh_document_display_write.js';
 import { MESH_EDIT_DOCUMENT_USERDATA_KEY } from '@/edit/mesh/mesh_edit_binding.js';
-import { SolidBrushValidator } from '@/solid/brush/solid_brush_validator.js';
 import { SolidBrushVisual } from '@/solid/model/solid_brush_visual.js';
 import { applyTransferredSurfacesToInstance } from '@/solid/brush/solid_brush_surface_transfer.js';
 import { deserializeFaceSurface } from '@/texture/uv_matrix/face_surface_description.js';
-import { markSolidBrushConvexityState } from '@/edit/transform/brush_edit_convexity.js';
+import { isSolidBrushCsgEligible, markSolidBrushConvexityState } from '@/edit/transform/brush_edit_convexity.js';
 import { workingGeometryToBrush } from './topology_working_from_brush.js';
 import { workingGeometryToMeshDocument } from './topology_working_from_mesh.js';
 import type { TopologyWorkingGeometry } from './topology_working_geometry.js';
@@ -165,5 +164,5 @@ function replaceCommittedHull(mesh: TopologyBrushTarget['mesh'], brush: Topology
     return;
   }
   SolidBrushVisual.replaceHullGeometry(mesh, brush);
-  markSolidBrushConvexityState(mesh, SolidBrushValidator.validate(brush).valid);
+  markSolidBrushConvexityState(mesh, isSolidBrushCsgEligible(brush));
 }

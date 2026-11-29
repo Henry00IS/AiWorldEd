@@ -36,6 +36,26 @@ describe('SolidBrushValidator', () => {
     expect(SolidBrushValidator.validateGenerated(brush).valid).toBe(false);
   });
 
+  it('rejects coplanar split faces before CSG', () => {
+    const split = splitOneQuadIntoCoplanarTriangles(createRandomCenteredBox());
+    expect(split).not.toBeNull();
+    if (!split) return;
+    const validation = SolidBrushValidator.validateForCsg(split);
+    expect(validation.valid).toBe(false);
+    expect(validation.errors.some((error) => error.includes('share an outward normal'))).toBe(true);
+  });
+
+  it.each([0.05, 0.3, 0.8])('accepts for CSG a convex prism whose sides turn by %s degrees', (degrees) => {
+    const brush = createPrismWithShallowTurn(degrees);
+    expect(SolidBrushValidator.validate(brush).valid).toBe(false);
+    expect(SolidBrushValidator.validateForCsg(brush).errors).toEqual([]);
+  });
+
+  it('rejects for CSG a prism with a dented side even when the turn is shallow', () => {
+    const brush = createPrismWithShallowTurn(-0.3);
+    expect(SolidBrushValidator.validateForCsg(brush).valid).toBe(false);
+  });
+
   it('rejects a convex brush that has two vertices at the same position', () => {
     const brush = createRandomCenteredBox();
     expect(copyFirstVertexOntoSecond(brush)).toBe(true);
@@ -210,4 +230,32 @@ function findFarthestVertex(brush: SolidBrush, origin: THREE.Vector3): THREE.Vec
     }
   }
   return farthest;
+}
+
+/**
+ * Builds a 1 m prism whose bottom side bends upward by a small angle halfway
+ * along, so two side faces have outward normals that far apart. A negative
+ * angle bends the side inward and dents the prism.
+ *
+ * @param degrees Bend angle, in degrees.
+ * @returns Prism brush.
+ */
+function createPrismWithShallowTurn(degrees: number): SolidBrush {
+  const rise = 0.5 * Math.tan((degrees * Math.PI) / 180);
+  const profile = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.5, 0),
+    new THREE.Vector2(1, rise),
+    new THREE.Vector2(1, 1),
+    new THREE.Vector2(0, 1),
+  ];
+  const front = profile.map((corner) => new THREE.Vector3(corner.x, corner.y, 0.5));
+  const back = profile.map((corner) => new THREE.Vector3(corner.x, corner.y, -0.5));
+  const sides = profile.map((_, index) => {
+    const next = (index + 1) % profile.length;
+    return [front[next]!, front[index]!, back[index]!, back[next]!];
+  });
+  const brush = SolidBrushFactory.createFromFaceLoops([front, [...back].reverse(), ...sides]);
+  if (!brush) throw new Error('prism does not close');
+  return brush;
 }

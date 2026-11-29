@@ -4,9 +4,8 @@ import type { SolidModel } from '@/solid/model/solid_model.js';
 import { SOLID_CSG_GROUP_USERDATA_KEY, SOLID_GROUP_OPERATION_USERDATA_KEY } from '@/solid/model/solid_group.js';
 import { setObjectLocked } from '@/utils/object_lock.js';
 import type { SolidBrush } from '@/solid/brush/solid_brush.js';
-import { SolidBrushValidator } from '@/solid/brush/solid_brush_validator.js';
 import { SolidBrushVisual } from '@/solid/model/solid_brush_visual.js';
-import { markSolidBrushConvexityState } from '@/edit/transform/brush_edit_convexity.js';
+import { isSolidBrushCsgEligible, markSolidBrushConvexityState } from '@/edit/transform/brush_edit_convexity.js';
 import { hierarchySeedBrushIdsCollectUnder } from '@/solid/model/hierarchy/solid_hierarchy_seed_collector.js';
 import { placementAttach } from '@/collaboration/scene/node_collaboration_placement.js';
 import { nodeOwnerStackApply, nodeOwnerStackSyncText } from '@/collaboration/scene/node_collaboration_volume.js';
@@ -86,7 +85,7 @@ export function solidBrushContentPatch(
   instance.restoreFaceSurfaces(decoded.serializeDefaultSurface(), decoded.serializeFaceSurfaces());
   SolidBrushVisual.replaceHullGeometry(mesh, instance.brush);
   SolidBrushVisual.applyOperationStyle(mesh, instance.operation);
-  markSolidBrushConvexityState(mesh, SolidBrushValidator.validate(instance.brush).valid);
+  markSolidBrushConvexityState(mesh, isSolidBrushCsgEligible(instance.brush));
   solidBrushPatch(ref, data, parent, batch);
   return true;
 }

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { writeMeshDocumentDisplayGeometry } from '@/mesh/convert/mesh_document_display_write.js';
 import { tryPatchMeshDocumentDisplayPositions } from '@/mesh/convert/mesh_display_position_patch.js';
-import { SolidBrushValidator } from '@/solid/brush/solid_brush_validator.js';
 import type { SolidModel } from '@/solid/model/solid_model.js';
 import { SolidBrushVisual } from '@/solid/model/solid_brush_visual.js';
 import type { ComponentTransformVertex } from './component_transform_vertex.js';
@@ -10,7 +9,7 @@ import {
   componentTransformWorldToLocal,
   writeComponentTransformVertexLocal,
 } from './component_transform_vertex.js';
-import { markSolidBrushConvexityState } from './brush_edit_convexity.js';
+import { isSolidBrushCsgEligible, markSolidBrushConvexityState } from './brush_edit_convexity.js';
 
 /**
  * Applies a world-space translation delta to component vertices from their
@@ -270,11 +269,10 @@ function syncMeshDocumentDisplay(
  */
 function syncBrushGeometry(vertex: Extract<ComponentTransformVertex, { kind: 'brush' }>): void {
   vertex.brush.recalculatePlanes();
-  const validation = SolidBrushValidator.validate(vertex.brush);
   const instance = vertex.solidModel.findBrush(vertex.brushId);
   if (instance?.mesh) {
     SolidBrushVisual.replaceHullGeometry(instance.mesh, vertex.brush);
-    markSolidBrushConvexityState(instance.mesh, validation.valid);
+    markSolidBrushConvexityState(instance.mesh, isSolidBrushCsgEligible(vertex.brush));
   }
   vertex.solidModel.markBrushesDirty([vertex.brushId]);
 }
