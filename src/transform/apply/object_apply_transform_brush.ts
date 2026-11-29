@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import type { SolidBrushInstance } from '@/solid/model/solid_brush_instance.js';
 import type { SolidModel } from '@/solid/model/solid_model.js';
 import { SolidBrushVisual } from '@/solid/model/solid_brush_visual.js';
-import { SolidBrushValidator } from '@/solid/brush/solid_brush_validator.js';
-import { markSolidBrushConvexityState } from '@/edit/transform/brush_edit_convexity.js';
+import { isSolidBrushCsgEligible, markSolidBrushConvexityState } from '@/edit/transform/brush_edit_convexity.js';
 import { cloneFaceSurface, type FaceSurfaceDescription } from '@/texture/uv_matrix/face_surface_description.js';
 import type { ObjectApplyTransformFlags } from './object_apply_transform_flags.js';
 import {
@@ -174,12 +173,12 @@ function clearBrushPoseChannels(instance: SolidBrushInstance, flags: ObjectApply
  * @param instance Brush instance.
  */
 function syncBrushPresentation(solidModel: SolidModel, instance: SolidBrushInstance): void {
-  const validation = SolidBrushValidator.validate(instance.brush);
+  const eligible = isSolidBrushCsgEligible(instance.brush);
   if (instance.mesh) {
     SolidBrushVisual.replaceHullGeometry(instance.mesh, instance.brush);
-    markSolidBrushConvexityState(instance.mesh, validation.valid);
+    markSolidBrushConvexityState(instance.mesh, eligible);
   }
-  if (validation.valid) {
+  if (eligible) {
     solidModel.markBrushesDirty([instance.id]);
   }
 }

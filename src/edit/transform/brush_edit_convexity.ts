@@ -39,13 +39,25 @@ export function isSolidBrushMarkedNonConvex(mesh: THREE.Object3D): boolean {
 }
 
 /**
+ * Returns whether a brush may take part in solid CSG. Faces a fraction of a
+ * degree apart, such as the facets of a finely revolved bowl wall, are allowed;
+ * one flat side split into several faces is not.
+ *
+ * @param brush Brush to check.
+ * @returns True when the brush is kept in solid CSG.
+ */
+export function isSolidBrushCsgEligible(brush: SolidBrush): boolean {
+  return SolidBrushValidator.validateForCsg(brush).valid;
+}
+
+/**
  * Marks a preview mesh from the brush validity result.
  *
  * @param mesh Brush preview mesh.
  * @param brush Brush represented by the mesh.
  */
 export function markSolidBrushPreviewValidity(mesh: THREE.Mesh, brush: SolidBrush): void {
-  markSolidBrushConvexityState(mesh, SolidBrushValidator.validate(brush).valid);
+  markSolidBrushConvexityState(mesh, isSolidBrushCsgEligible(brush));
 }
 
 /**

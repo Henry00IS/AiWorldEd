@@ -10,6 +10,13 @@ const OUTWARD_NORMAL_SORT_AXIS_X = 1 / OUTWARD_NORMAL_SORT_AXIS_LENGTH;
 const OUTWARD_NORMAL_SORT_AXIS_Y = 2 / OUTWARD_NORMAL_SORT_AXIS_LENGTH;
 const OUTWARD_NORMAL_SORT_AXIS_Z = 3 / OUTWARD_NORMAL_SORT_AXIS_LENGTH;
 const ALIGNED_NORMAL_CHORD_SLACK = 1e-8;
+const SAME_PLANE_NORMAL_ALIGN_DOT = 1 - 1e-9;
+
+/** Limits under which two face normals count as shared. */
+interface SharedNormalLimits {
+  chordLimit: number;
+  alignLimit: number;
+}
 
 /** Validation result for a solid brush manifold. */
 export interface SolidBrushValidation {
@@ -30,7 +37,22 @@ export class SolidBrushValidator {
    * @returns Validation result with zero or more error messages.
    */
   static validate(brush: SolidBrush): SolidBrushValidation {
-    return this.validateWith(brush, true);
+    return this.validateWith(brush, SOLID_NORMAL_ALIGN_EPSILON);
+  }
+
+  /**
+   * Validates a brush before it takes part in solid CSG. It runs every check of
+   * {@link validate}, but two faces only count as sharing an outward normal when
+   * their normals agree to within about 0.003 degrees, as when a loop cut
+   * splits one flat side. Faces a fraction of a degree apart, such as the
+   * facets of a finely revolved wall, stay valid since the CSG pipeline handles
+   * them.
+   *
+   * @param brush Brush to validate.
+   * @returns Validation result with zero or more error messages.
+   */
+  static validateForCsg(brush: SolidBrush): SolidBrushValidation {
+    return this.validateWith(brush, SAME_PLANE_NORMAL_ALIGN_DOT);
   }
 
   /**
@@ -43,23 +65,24 @@ export class SolidBrushValidator {
    * @returns Validation result with zero or more error messages.
    */
   static validateGenerated(brush: SolidBrush): SolidBrushValidation {
-    return this.validateWith(brush, false);
+    return this.validateWith(brush, null);
   }
 
   /**
    * Runs the validation checks.
    *
    * @param brush Brush to validate.
-   * @param uniqueNormals Also require unique outward normals.
+   * @param alignLimit Normal dot at or above which two faces share an outward
+   *   normal, or null to allow shared outward normals.
    * @returns Validation result with zero or more error messages.
    */
-  private static validateWith(brush: SolidBrush, uniqueNormals: boolean): SolidBrushValidation {
+  private static validateWith(brush: SolidBrush, alignLimit: number | null): SolidBrushValidation {
     const errors: string[] = [];
     this.checkArrayConsistency(brush, errors);
     if (errors.length > 0) return { valid: false, errors };
     this.checkTwinPairs(brush, errors);
     this.checkFaceRanges(brush, errors);
-    if (uniqueNormals) this.checkDuplicateCoplanarFaces(brush, errors);
+    if (alignLimit !== null) this.checkDuplicateCoplanarFaces(brush, alignLimit, errors);
     this.checkVertexInsidePlanes(brush, errors);
     this.checkMinimumFaceSize(brush, errors);
     this.checkCoincidentVertices(brush, errors);
@@ -164,13 +187,14 @@ export class SolidBrushValidator {
    * Rejects a second face that repeats another face's outward normal.
    *
    * @param brush Brush under test.
+   * @param alignLimit Normal dot at or above which two faces share a normal.
    * @param errors Accumulator for error strings.
    */
-  private static checkDuplicateCoplanarFaces(brush: SolidBrush, errors: string[]): void {
+  private static checkDuplicateCoplanarFaces(brush: SolidBrush, alignLimit: number, errors: string[]): void {
     const keys = this.buildOutwardNormalSortKeys(brush);
     const order = this.planeOrderBySortKey(keys);
-    const chordLimit = this.alignedNormalChordLimit();
-    this.scanSortedNormalsForDuplicate(brush, keys, order, chordLimit, errors);
+    const chordLimit = this.alignedNormalChordLimit(alignLimit);
+    this.scanSortedNormalsForDuplicate(brush, keys, order, { chordLimit, alignLimit }, errors);
   }
 
   /**
@@ -215,10 +239,11 @@ export class SolidBrushValidator {
   /**
    * Returns the maximum sort-key gap that can still meet the align dot test.
    *
+   * @param alignLimit Normal dot at or above which two faces share a normal.
    * @returns Chord length plus a rounding slack.
    */
-  private static alignedNormalChordLimit(): number {
-    const separatedNormalChord = Math.sqrt(2 * (1 - SOLID_NORMAL_ALIGN_EPSILON));
+  private static alignedNormalChordLimit(alignLimit: number): number {
+    const separatedNormalChord = Math.sqrt(2 * (1 - alignLimit));
     return separatedNormalChord + ALIGNED_NORMAL_CHORD_SLACK;
   }
 
@@ -228,18 +253,18 @@ export class SolidBrushValidator {
    * @param brush Brush under test.
    * @param keys Sort keys in plane order.
    * @param order Plane indices sorted by key.
-   * @param chordLimit Maximum key gap that can still be the same normal.
+   * @param limits Key gap and normal dot limits for a shared normal.
    * @param errors Accumulator for error strings.
    */
   private static scanSortedNormalsForDuplicate(
     brush: SolidBrush,
     keys: readonly number[],
     order: readonly number[],
-    chordLimit: number,
+    limits: SharedNormalLimits,
     errors: string[],
   ): void {
     for (let left = 0; left < order.length; left++) {
-      if (this.scanWindowForDuplicateNormal(brush, keys, order, left, chordLimit, errors)) {
+      if (this.scanWindowForDuplicateNormal(brush, keys, order, left, limits, errors)) {
         return;
       }
     }
@@ -252,7 +277,7 @@ export class SolidBrushValidator {
    * @param keys Sort keys in plane order.
    * @param order Plane indices sorted by key.
    * @param left Position in the sorted order.
-   * @param chordLimit Maximum key gap that can still be the same normal.
+   * @param limits Key gap and normal dot limits for a shared normal.
    * @param errors Accumulator for error strings.
    * @returns True when a duplicate was recorded.
    */
@@ -261,16 +286,17 @@ export class SolidBrushValidator {
     keys: readonly number[],
     order: readonly number[],
     left: number,
-    chordLimit: number,
+    limits: SharedNormalLimits,
     errors: string[],
   ): boolean {
     const leftIndex = this.readSortedPlaneIndex(order, left);
     const leftKey = this.readSortKey(keys, leftIndex);
     for (let right = left + 1; right < order.length; right++) {
-      if (this.sortKeyGapExceedsChord(keys, order, right, leftKey, chordLimit)) {
+      if (this.sortKeyGapExceedsChord(keys, order, right, leftKey, limits.chordLimit)) {
         return false;
       }
-      if (this.recordMatchingOutwardNormal(brush, order, leftIndex, right, errors)) {
+      const rightIndex = this.readSortedPlaneIndex(order, right);
+      if (this.recordMatchingOutwardNormal(brush, leftIndex, rightIndex, limits.alignLimit, errors)) {
         return true;
       }
     }
@@ -333,21 +359,20 @@ export class SolidBrushValidator {
    * Records an error when two faces share an outward normal.
    *
    * @param brush Brush under test.
-   * @param order Plane indices sorted by key.
    * @param leftIndex First plane index.
-   * @param right Position of the second plane in the sorted order.
+   * @param rightIndex Second plane index.
+   * @param alignLimit Normal dot at or above which two faces share a normal.
    * @param errors Accumulator for error strings.
    * @returns True when a duplicate was recorded.
    */
   private static recordMatchingOutwardNormal(
     brush: SolidBrush,
-    order: readonly number[],
     leftIndex: number,
-    right: number,
+    rightIndex: number,
+    alignLimit: number,
     errors: string[],
   ): boolean {
-    const rightIndex = this.readSortedPlaneIndex(order, right);
-    if (!this.outwardNormalsMatch(brush, leftIndex, rightIndex)) {
+    if (!this.outwardNormalsMatch(brush, leftIndex, rightIndex, alignLimit)) {
       return false;
     }
     errors.push(`Faces ${leftIndex} and ${rightIndex} share an outward normal`);
@@ -360,15 +385,21 @@ export class SolidBrushValidator {
    * @param brush Brush under test.
    * @param leftIndex First plane index.
    * @param rightIndex Second plane index.
-   * @returns True when the normals meet the align epsilon.
+   * @param alignLimit Normal dot at or above which two faces share a normal.
+   * @returns True when the normals meet the align limit.
    */
-  private static outwardNormalsMatch(brush: SolidBrush, leftIndex: number, rightIndex: number): boolean {
+  private static outwardNormalsMatch(
+    brush: SolidBrush,
+    leftIndex: number,
+    rightIndex: number,
+    alignLimit: number,
+  ): boolean {
     const leftPlane = brush.planes[leftIndex];
     const rightPlane = brush.planes[rightIndex];
     if (!leftPlane || !rightPlane) {
       return false;
     }
-    return leftPlane.normal.dot(rightPlane.normal) >= SOLID_NORMAL_ALIGN_EPSILON;
+    return leftPlane.normal.dot(rightPlane.normal) >= alignLimit;
   }
 
   /**
