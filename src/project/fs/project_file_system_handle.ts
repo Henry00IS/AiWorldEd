@@ -129,6 +129,31 @@ export class ProjectFileSystemHandle implements ProjectFileSystem {
   }
 
   /**
+   * Renames a file with the browser's own move where it has one, otherwise by
+   * writing the copy before removing the original.
+   *
+   * @param path File path.
+   * @param name New file name in the same folder.
+   */
+  async fileRename(path: string, name: string): Promise<void> {
+    const directory = await this.directoryAt(projectPathParent(path), false);
+    if (directory === null) throw new Error(`Missing folder for ${path}`);
+    const handle = (await directory.getFileHandle(projectPathName(path))) as FileSystemFileHandle & {
+      move?: (name: string) => Promise<void>;
+    };
+    if (typeof handle.move === 'function') {
+      const moved = await handle.move(name).then(
+        () => true,
+        () => false,
+      );
+      if (moved) return;
+    }
+    const target = projectPathParent(path) === '' ? name : `${projectPathParent(path)}/${name}`;
+    await this.fileWrite(target, await handle.getFile());
+    await this.fileRemove(path);
+  }
+
+  /**
    * Deletes a file; a missing file is ignored.
    *
    * @param path File path.

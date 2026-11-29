@@ -8,11 +8,12 @@ export interface DialogProjectHistoryResult {
 /** What the Level History dialog reads and does. */
 export interface DialogProjectHistorySource {
   /**
-   * Reads every save of the project.
+   * Reads every save of the project, scanning the folders on disk.
    *
+   * @param progress Receives the saves read so far, while they come in.
    * @returns Saves.
    */
-  entries(): Promise<ProjectHistoryEntry[]>;
+  entries(progress?: (entries: ProjectHistoryEntry[]) => void): Promise<ProjectHistoryEntry[]>;
   /**
    * Loads the thumbnail of a save.
    *

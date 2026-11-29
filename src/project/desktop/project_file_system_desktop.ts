@@ -159,6 +159,17 @@ export class ProjectFileSystemDesktop implements ProjectFileSystem {
   }
 
   /**
+   * Renames a file natively.
+   *
+   * @param path File path.
+   * @param name New file name in the same folder.
+   */
+  async fileRename(path: string, name: string): Promise<void> {
+    projectPathSegments(path);
+    await this.bridge.rename({ root: this.root, path, name });
+  }
+
+  /**
    * Removes a file.
    *
    * @param path File path.

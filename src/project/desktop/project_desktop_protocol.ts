@@ -34,6 +34,12 @@ export type ProjectDesktopWriteParams = ProjectDesktopPathParams & {
   base64: string;
 };
 
+/** Renames a file inside its folder. */
+export type ProjectDesktopRenameParams = ProjectDesktopPathParams & {
+  /** New file name in the same folder. */
+  name: string;
+};
+
 /** Bun-side requests behind the desktop project bridge. */
 export type ProjectDesktopRequests = {
   projectPick: { params: undefined; response: ProjectDesktopRoot | null };
@@ -42,6 +48,7 @@ export type ProjectDesktopRequests = {
   projectRead: { params: ProjectDesktopPathParams; response: ProjectDesktopFile };
   projectWrite: { params: ProjectDesktopWriteParams; response: void };
   projectRemove: { params: ProjectDesktopPathParams; response: void };
+  projectRename: { params: ProjectDesktopRenameParams; response: void };
 };
 
 /** Webview-side bridge to the desktop app's native file access. */
@@ -52,6 +59,7 @@ export interface ProjectDesktopBridge {
   read(params: ProjectDesktopPathParams): Promise<ProjectDesktopFile>;
   write(params: ProjectDesktopWriteParams): Promise<void>;
   remove(params: ProjectDesktopPathParams): Promise<void>;
+  rename(params: ProjectDesktopRenameParams): Promise<void>;
 }
 
 /** RPC client surface the webview uses to reach the Bun handlers. */
@@ -63,6 +71,7 @@ export interface ProjectDesktopRpcClient {
     projectRead: (params: ProjectDesktopPathParams) => Promise<ProjectDesktopFile>;
     projectWrite: (params: ProjectDesktopWriteParams) => Promise<void>;
     projectRemove: (params: ProjectDesktopPathParams) => Promise<void>;
+    projectRename: (params: ProjectDesktopRenameParams) => Promise<void>;
   };
 }
 
@@ -86,6 +95,7 @@ export function createProjectDesktopBridge(rpc: ProjectDesktopRpcClient): Projec
     read: (params) => rpc.request.projectRead(params),
     write: (params) => rpc.request.projectWrite(params),
     remove: (params) => rpc.request.projectRemove(params),
+    rename: (params) => rpc.request.projectRename(params),
   };
 }
 

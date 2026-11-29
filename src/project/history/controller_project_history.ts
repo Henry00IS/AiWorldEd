@@ -78,11 +78,12 @@ export class ControllerProjectHistory {
 
   /**
    * Reads every save of the project, and of the room when it is kept apart in
-   * memory.
+   * memory. The project's day folders are scanned one after the other.
    *
+   * @param progress Receives the saves read so far, while they come in.
    * @returns Saves.
    */
-  async entries(): Promise<ProjectHistoryEntry[]> {
+  async entries(progress?: (entries: ProjectHistoryEntry[]) => void): Promise<ProjectHistoryEntry[]> {
     const stores: ProjectHistoryStore[] = [];
     const room = this.host.room();
     const fileSystem = this.host.fileSystem();
@@ -91,14 +92,23 @@ export class ControllerProjectHistory {
       const store = projectHistoryStoreFor(fileSystem);
       if (!stores.includes(store)) stores.push(store);
     }
-    this.stores = new Map();
+    const keys = new Map<string, ProjectHistoryStore>();
+    this.stores = keys;
     this.storesListen(stores);
     const entries: ProjectHistoryEntry[] = [];
-    for (const store of stores)
-      for (const entry of await store.entries()) {
-        this.stores.set(this.saveKey(entry), store);
-        entries.push(entry);
-      }
+    for (const store of stores) {
+      const before = entries.length;
+      const add = (list: ProjectHistoryEntry[]) => {
+        entries.splice(before, entries.length - before, ...list);
+        for (const entry of list) keys.set(this.saveKey(entry), store);
+      };
+      add(
+        await store.entries((list) => {
+          add(list);
+          progress?.([...entries]);
+        }),
+      );
+    }
     return entries;
   }
 
@@ -236,7 +246,7 @@ export class ControllerProjectHistory {
    * @returns Outcome.
    */
   async star(entry: ProjectHistoryEntry, starred: boolean): Promise<DialogProjectHistoryResult> {
-    const changed = await this.store(entry).star(entry.id, starred);
+    const changed = await this.store(entry).star(entry, starred);
     if (changed === null) return { message: 'This save is gone.' };
     if (starred) return { message: 'Starred. This save is never deleted.' };
     return { message: 'Unstarred. This save is deleted after 14 days.' };
@@ -249,7 +259,7 @@ export class ControllerProjectHistory {
    * @returns Outcome.
    */
   async remove(entry: ProjectHistoryEntry): Promise<DialogProjectHistoryResult> {
-    await this.store(entry).remove(entry.id);
+    await this.store(entry).remove(entry);
     const key = this.saveKey(entry);
     const url = this.thumbnails.get(key);
     this.thumbnails.delete(key);

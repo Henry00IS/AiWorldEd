@@ -40,8 +40,13 @@ AiWorldEd/
   Curves/<name>.aicurve   curves saved from the curve editor
   .Local/                 this computer only (git-ignored)
     History/              Level History of the levels and rooms
-      index.json          every save: autosave or snapshot, star, time, level or room
-      <day>/              <id>.json saved states and <id>.webp pictures of that day
+      <day>/              the saves of that day, each as its own files:
+        <id>-a.json       saved state of an autosave
+        <id>.json         saved state of a snapshot
+        <id>-p.json       saved state of a starred save
+        <id>.info.json    its name, level or room, time and object count;
+                          after an unstar, also the time it is kept until
+        <id>.webp         its picture
     TextureCache/         embedded textures of saved states
 ```
 
@@ -99,6 +104,8 @@ With a project open, the editor saves your scene into the project folder by itse
 - Nothing is written when the scene has not changed since the last write: the editor compares its undo position, which costs nothing, and never hashes the scene. One write runs at a time.
 - Writes are atomic: a crash or power loss in the middle of a save leaves the previous state intact.
 - Autosaves are for crash recovery: each level, and each room, keeps its newest 4. Snapshots are kept for 14 days. A starred save is never deleted, even years later, so a day can stay in the list with only its starred saves.
+- There is no list file: Level History reads the day folders themselves, so several editors can have the same project open without overwriting each other's saves. Each editor only writes, renames and deletes the files of the saves it changes. A save's state file is written first and deleted first; a details file or picture left without its state file is deleted once it is 10 minutes old. A day older than 14 days that holds no starred save, and no save unstarred in the last 10 minutes, is emptied and its folder removed.
+- Projects from older versions keep their saves: the first time Level History reads such a project, it renames each save after its kind, keeps its star and removes the old `index.json`.
 - Nothing runs while you are not editing.
 
 **Recovery.**
@@ -111,10 +118,10 @@ With a project open, the editor saves your scene into the project folder by itse
 
 **File → Level History…** shows every save of the open project, whatever level is open. In a room, everyone also finds it under **Collaborate → Level History…**, with their own saves of the room.
 
-- **Days.** The left list shows the days that hold saves, newest first. Each row shows the date the way your browser's language writes it (for example 11.11.2026 in German), how many saves the day holds and how many are starred, and a small picture where that day's pictures fade from one to the next. The rows take turns, so they never change all at once; with reduced motion turned on in your system, each row shows its newest picture still. The list follows every change at once: a deleted save leaves its day's pictures, a new save joins them, and a day whose last save is deleted or dropped disappears.
+- **Days.** The left list shows the days that hold saves, newest first. The folders are read one day after the other, so on a project with many saves the days appear one by one, newest first. Each row shows the date the way your browser's language writes it (for example 11.11.2026 in German), how many saves the day holds and how many are starred, and a small picture where that day's pictures fade from one to the next. The rows take turns, so they never change all at once; with reduced motion turned on in your system, each row shows its newest picture still. The list follows every change at once: a deleted save leaves its day's pictures, a new save joins them, and a day whose last save is deleted or dropped disappears.
 - **Saves.** The main list shows the saves of the selected day: autosaves first (marked **AUTOSAVE**), then the snapshots, each part newest first. Each save shows its picture, time, name and object count. The name is the level's file name, **Unsaved Level** for a level that has no file yet, or **Collaborative Room** for a room. The object count includes everything inside each solid model: brushes, CSG groups, generators and volumes.
 - **Pictures.** Each picture is 256×256 pixels of the largest Perspective view at that moment, grid and tools included; a save made while no Perspective view was open gets a framed picture of the scene on the views' grey background. Resting the pointer on a picture shows it larger beside the list.
-- **Star.** The big star keeps a save forever. Starring an autosave turns it into a snapshot, so it no longer counts towards the newest 4. Unstarring a save lets it go after 14 days.
+- **Star.** The big star keeps a save forever (its file ends in `-p`). Starring an autosave turns it into a snapshot, so it no longer counts towards the newest 4. Unstarring a save makes it a plain snapshot again, which goes after 14 days, but never sooner than 10 minutes after the unstar (its `.info.json` records the time to keep it until), so a misclick can be undone.
 - **Restore.** **Restore**, a double-click or **Enter** loads a save into the editor, outside a room. Unsaved changes are saved first, so nothing is lost. In a room, every save — level or room — is refused with “Leave the room to load a save.” A room is never rolled back for everyone.
 - **Delete.** The trash button asks **Delete this save?** first; only **Delete** removes it. **Escape** or **Cancel** keeps it.
 - **Keyboard.** **Up** and **Down** move through the days or the saves, **Enter** restores the selected save, **Delete** asks to delete it and **Escape** closes the window.
