@@ -10,7 +10,7 @@ export type TextureMapPreviewDecode = (blob: Blob, done: (image: HTMLImageElemen
 interface TextureMapPreview {
   url: string;
   handle: ImageManagerHandle<ImageManagerThumbnail>;
-  image: HTMLImageElement | null;
+  image: ImageBitmap | HTMLImageElement | null;
 }
 
 /**
@@ -53,12 +53,18 @@ export class TextureMapPreviews {
     if (handle === null) return;
     const preview: TextureMapPreview = { url, handle, image: null };
     this.previews.set(id, preview);
+    const apply = (image: ImageBitmap | HTMLImageElement): void => {
+      preview.image = image;
+      swap(image);
+    };
     handle.onReady((thumbnail) => {
       if (thumbnail === null || this.previews.get(id) !== preview || !wanted()) return;
+      // Already decoded (the browser had it, or the worker kept the pixels): swap this turn.
+      if (thumbnail.image !== undefined) return apply(thumbnail.image);
       this.decode(thumbnail.blob, (image) => {
         if (this.previews.get(id) !== preview || !wanted()) return void image.removeAttribute?.('src');
-        preview.image = image;
-        swap(image);
+        thumbnail.image = image;
+        apply(image);
       });
     });
   }
@@ -71,6 +77,17 @@ export class TextureMapPreviews {
    */
   has(id: string): boolean {
     return this.previews.has(id);
+  }
+
+  /**
+   * Tells whether a texture already shows its thumbnail (the decoded image is
+   * in the THREE.Texture this turn).
+   *
+   * @param id Texture id.
+   * @returns True when the thumbnail pixels have been swapped in.
+   */
+  shown(id: string): boolean {
+    return this.previews.get(id)?.image != null;
   }
 
   /**

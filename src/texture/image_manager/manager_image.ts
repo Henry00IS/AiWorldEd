@@ -31,6 +31,7 @@ import {
   type ImageManagerSlot,
 } from './image_manager_entry.js';
 import { ImageManagerHandle } from './image_manager_handle.js';
+import { imageManagerThumbnailImageEnsure, imageManagerThumbnailImageFree } from './image_manager_thumbnail_image.js';
 
 export { ImageManagerHandle } from './image_manager_handle.js';
 
@@ -574,12 +575,14 @@ export class ManagerImage {
     const full = entry.full.state === 'ready' ? this.acquireFull(entry.key) : null;
     void this.thumbnailMake(source.blob, full?.value ?? null)
       .catch(() => null)
-      .then((thumbnail) => {
+      .then(async (thumbnail) => {
         full?.release();
         if (slot.state !== 'loading') return;
         const known = source.hash?.();
-        if (thumbnail !== null && known !== undefined)
-          this.thumbnailsByHash.set(known, { thumbnail, lastUsedMs: this.now() });
+        if (thumbnail !== null) {
+          await imageManagerThumbnailImageEnsure(thumbnail);
+          if (known !== undefined) this.thumbnailsByHash.set(known, { thumbnail, lastUsedMs: this.now() });
+        }
         this.thumbnailSettle(entry, thumbnail);
       });
   }
@@ -597,13 +600,15 @@ export class ManagerImage {
     void remote
       .thumbnail(abort.signal)
       .catch(() => null)
-      .then((thumbnail) => {
+      .then(async (thumbnail) => {
         if (slot.abort !== abort) return;
         slot.abort = null;
         if (slot.state !== 'loading') return;
         const known = entry.source?.hash?.();
-        if (thumbnail !== null && known !== undefined)
-          this.thumbnailsByHash.set(known, { thumbnail, lastUsedMs: this.now() });
+        if (thumbnail !== null) {
+          await imageManagerThumbnailImageEnsure(thumbnail);
+          if (known !== undefined) this.thumbnailsByHash.set(known, { thumbnail, lastUsedMs: this.now() });
+        }
         this.thumbnailSettle(entry, thumbnail);
       });
   }
@@ -838,13 +843,26 @@ export class ManagerImage {
    * @param entry Entry.
    */
   private thumbnailDrop(entry: ImageManagerEntry): void {
-    const blob = entry.thumbnail.value?.blob;
+    const thumbnail = entry.thumbnail.value;
+    const blob = thumbnail?.blob;
     entry.thumbnail.value = null;
     entry.thumbnail.bytes = 0;
     entry.thumbnail.state = 'empty';
     this.thumbnailsByHash.forEach((cached, hash) => {
       if (cached.thumbnail.blob === blob) this.thumbnailsByHash.delete(hash);
     });
+    if (thumbnail !== null && !this.thumbnailHeld(thumbnail)) imageManagerThumbnailImageFree(thumbnail);
+  }
+
+  /**
+   * Tells whether a thumbnail is still held by an entry or the hash cache.
+   *
+   * @param thumbnail Thumbnail.
+   * @returns True when something still references it.
+   */
+  private thumbnailHeld(thumbnail: ImageManagerThumbnail): boolean {
+    if ([...this.thumbnailsByHash.values()].some((cached) => cached.thumbnail === thumbnail)) return true;
+    return [...this.entries.values()].some((entry) => entry.thumbnail.value === thumbnail);
   }
 
   /**
@@ -863,8 +881,10 @@ export class ManagerImage {
     if (entry.full.state === 'loading') entry.full.state = 'empty';
     if (entry.thumbnail.state === 'loading') entry.thumbnail.state = 'empty';
     this.fullDrop(entry);
+    const thumbnail = entry.thumbnail.value;
     entry.thumbnail.value = null;
     entry.thumbnail.bytes = 0;
+    if (thumbnail !== null && !this.thumbnailHeld(thumbnail)) imageManagerThumbnailImageFree(thumbnail);
     this.entries.delete(entry.key);
   }
 }

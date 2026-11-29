@@ -269,11 +269,11 @@ export class TextureMapCache {
     this.pendingHandles.set(textureId, handle);
     handle.onReady((image) => this.fullArrived(textureId, texture, entry, handle, image));
     if (this.pendingHandles.get(textureId) !== handle) return;
-    // Loading: orange until the thumbnail (then the full image) replaces it; a new image of a
-    // texture that already shows one keeps showing the old one meanwhile.
-    if (!this.shownHandles.has(textureId) && !this.previews.has(textureId))
-      textureImageSwap(texture, getLoadingCheckerImage());
+    // A thumbnail (or the full image) already in memory is swapped this turn; orange only when
+    // neither is ready. A texture that already shows an image keeps it meanwhile.
     this.previewShow(textureId, texture, entry);
+    if (!this.shownHandles.has(textureId) && !this.previews.shown(textureId))
+      textureImageSwap(texture, getLoadingCheckerImage());
   }
 
   /**
@@ -346,9 +346,9 @@ export class TextureMapCache {
     if (!texture || !entry || shown === undefined || !getImageManager().fullReleaseWhenIdle(shown.key)) return;
     if ((this.materialUsers.get(textureId) ?? 0) > 0) return;
     this.dormant.add(textureId);
-    textureImageSwap(texture, getLoadingCheckerImage());
     this.shownRelease(textureId);
     this.previewShow(textureId, texture, entry);
+    if (!this.previews.shown(textureId)) textureImageSwap(texture, getLoadingCheckerImage());
   }
 
   /**

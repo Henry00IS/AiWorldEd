@@ -22,6 +22,8 @@ export interface ImageManagerThumbnailWorkerReply {
     height: number;
     sourceWidth: number;
     sourceHeight: number;
+    /** Pixels at thumbnail size, transferred to the main thread. */
+    image: ImageBitmap;
   } | null;
 }
 
@@ -36,7 +38,7 @@ const IMAGE_MANAGER_THUMBNAIL_WORKER_QUALITY = 0.85;
 /** The worker's own scope. */
 const imageManagerThumbnailWorkerScope = self as unknown as {
   onmessage: ((event: MessageEvent<ImageManagerThumbnailWorkerRequest>) => void) | null;
-  postMessage(message: ImageManagerThumbnailWorkerReply): void;
+  postMessage(message: ImageManagerThumbnailWorkerReply, transfer?: Transferable[]): void;
 };
 
 /**
@@ -66,7 +68,7 @@ async function imageManagerThumbnailWorkerShrink(
 
 /**
  * Encodes thumbnail pixels as WebP, or PNG where the browser cannot encode WebP
- * (it then returns another type), and closes the bitmap.
+ * (it then returns another type). The bitmap is left open for the caller.
  *
  * @param bitmap Thumbnail pixels.
  * @returns Encoded image.
@@ -77,8 +79,9 @@ async function imageManagerThumbnailWorkerEncode(bitmap: ImageBitmap): Promise<B
     canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
     const webp = await canvas.convertToBlob({ type: 'image/webp', quality: IMAGE_MANAGER_THUMBNAIL_WORKER_QUALITY });
     return webp.type === 'image/webp' ? webp : await canvas.convertToBlob({ type: 'image/png' });
-  } finally {
+  } catch {
     bitmap.close();
+    throw new Error('encode');
   }
 }
 
@@ -104,7 +107,14 @@ async function imageManagerThumbnailWorkerMake(
     const blob = await imageManagerThumbnailWorkerEncode(shrunk.bitmap);
     return {
       id: request.id,
-      thumbnail: { blob, width, height, sourceWidth: shrunk.sourceWidth, sourceHeight: shrunk.sourceHeight },
+      thumbnail: {
+        blob,
+        width,
+        height,
+        sourceWidth: shrunk.sourceWidth,
+        sourceHeight: shrunk.sourceHeight,
+        image: shrunk.bitmap,
+      },
     };
   } catch {
     request.bitmap?.close();
@@ -113,5 +123,8 @@ async function imageManagerThumbnailWorkerMake(
 }
 
 imageManagerThumbnailWorkerScope.onmessage = (event) => {
-  void imageManagerThumbnailWorkerMake(event.data).then((reply) => imageManagerThumbnailWorkerScope.postMessage(reply));
+  void imageManagerThumbnailWorkerMake(event.data).then((reply) => {
+    const image = reply.thumbnail?.image;
+    imageManagerThumbnailWorkerScope.postMessage(reply, image === undefined ? [] : [image]);
+  });
 };

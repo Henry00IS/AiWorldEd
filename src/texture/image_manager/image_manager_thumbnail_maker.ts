@@ -131,12 +131,14 @@ async function imageManagerThumbnailMainThread(
       }
     }
     const blob = await imageManagerCanvasEncode(bitmap);
-    if (blob === null) return null;
-    return { blob, width: bitmap.width, height: bitmap.height, sourceWidth, sourceHeight };
+    if (blob === null) {
+      bitmap.close();
+      return null;
+    }
+    return { blob, width: bitmap.width, height: bitmap.height, sourceWidth, sourceHeight, image: bitmap };
   } catch {
-    return null;
-  } finally {
     bitmap?.close();
+    return null;
   }
 }
 

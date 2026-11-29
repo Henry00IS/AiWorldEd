@@ -85,6 +85,11 @@ export interface ImageManagerThumbnail {
   /** Size of the image it shows. */
   sourceWidth: number;
   sourceHeight: number;
+  /**
+   * Decoded pixels, when already in memory: surfaces can show the thumbnail on
+   * the first frame without decoding the file again.
+   */
+  image?: ImageBitmap | HTMLImageElement;
 }
 
 /** One GPU upload of an image (a THREE.Texture showing it). */

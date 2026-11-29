@@ -55,7 +55,7 @@ function managerCreate() {
     fullLoad: (_source, done) => fullPending.push(done),
     thumbnailMake: (blob) => {
       thumbnailsMade.push(blob);
-      return Promise.resolve(THUMBNAIL);
+      return Promise.resolve({ ...THUMBNAIL });
     },
   });
   return {
@@ -139,6 +139,63 @@ describe('TextureMapCache progressive textures', () => {
     browser.release();
   });
 
+  it('shows a resident thumbnail on the first frame, never an orange checker', async () => {
+    const image = { width: 256, height: 128, resident: true } as unknown as HTMLImageElement;
+    const thumbnail: ImageManagerThumbnail = { ...THUMBNAIL, image };
+    const manager = new ManagerImage({
+      now: () => 0,
+      fullLoad: () => undefined,
+      thumbnailMake: () => Promise.resolve(thumbnail),
+    });
+    setImageManagerForTests(manager);
+    const entry = createTextureBrowserEntry(new File(['x'], 'wide.png', { type: 'image/png' }), 'wide.png');
+    const browser = manager.acquireThumbnail(entry.previewObjectUrl)!;
+    await flush();
+    expect(browser.value?.image).toBe(image);
+    let decoded = 0;
+    const library = new TextureLibrary();
+    library.replaceAll('root', [entry]);
+    const cache = new TextureMapCache(
+      new TextureMapPreviews((_blob, done) => {
+        decoded += 1;
+        setTimeout(() => done({ width: 1, height: 1 } as HTMLImageElement), 1000);
+      }),
+    );
+    cache.setLibrary(library);
+    const texture = cache.resolve('wide.png');
+    expect(texture.image).toBe(image);
+    expect(texture.image).not.toBe(getLoadingCheckerImage());
+    expect(decoded).toBe(0);
+    browser.release();
+  });
+
+  it('collaboration: a resident remote thumbnail is on the first frame too', async () => {
+    const image = { width: 256, height: 128, remote: true } as unknown as HTMLImageElement;
+    const remote: ImageManagerRemote = {
+      thumbnail: () => Promise.resolve({ ...THUMBNAIL, image }),
+      full: () => new Promise(() => undefined),
+      fetchedBytes: () => 0,
+    };
+    const entry = createTextureBrowserRemoteEntry('room/wide.png', 'wide.png', 1000, remote);
+    const browser = fixture.manager.acquireThumbnail(entry.previewObjectUrl)!;
+    await flush();
+    let decoded = 0;
+    const cache = new TextureMapCache(
+      new TextureMapPreviews((_blob, done) => {
+        decoded += 1;
+        setTimeout(() => done({ width: 1, height: 1 } as HTMLImageElement), 1000);
+      }),
+    );
+    const library = new TextureLibrary();
+    library.replaceAll('root', [entry]);
+    cache.setLibrary(library);
+    const texture = cache.resolve('room/wide.png');
+    expect(texture.image).toBe(image);
+    expect(texture.image).not.toBe(getLoadingCheckerImage());
+    expect(decoded).toBe(0);
+    browser.release();
+  });
+
   it('stand-alone: does not decode a file a second time just to make a preview', async () => {
     const entry = createTextureBrowserEntry(new File(['x'], 'stone.png', { type: 'image/png' }), 'stone.png');
     const cache = cacheCreate(entry);
@@ -154,7 +211,7 @@ describe('TextureMapCache progressive textures', () => {
   it('collaboration: the same path shows the fetched thumbnail, then the fetched full image', async () => {
     const fulls: ((blob: Blob | null) => void)[] = [];
     const remote: ImageManagerRemote = {
-      thumbnail: () => Promise.resolve(THUMBNAIL),
+      thumbnail: () => Promise.resolve({ ...THUMBNAIL }),
       full: () => new Promise((resolve) => fulls.push(resolve)),
       fetchedBytes: () => 0,
     };
