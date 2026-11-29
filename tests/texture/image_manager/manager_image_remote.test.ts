@@ -143,6 +143,51 @@ describe('ManagerImage room textures', () => {
     expect(f.manager.entriesInfo()[0]).toMatchObject({ residence: 'remote thumbnail', width: 512, height: 256 });
   });
 
+  it('lets a thumbnail fetch finish after the last handle is released, and a new claim shares it', async () => {
+    const f = remoteFixture();
+    const first = f.manager.acquireThumbnail('blob:wall')!;
+    const firstReady = first.ready;
+    first.release();
+    expect(f.thumbnails).toHaveLength(1);
+    expect(f.thumbnails[0]!.signal.aborted).toBe(false);
+    expect(f.manager.entriesInfo()[0]!.levels.thumbnail).toMatchObject({ users: 0, state: 'loading' });
+    const again = f.manager.acquireThumbnail('blob:wall')!;
+    expect(f.thumbnails).toHaveLength(1);
+    const thumbnail = {
+      blob: new Blob([new Uint8Array(64)]),
+      width: 256,
+      height: 128,
+      sourceWidth: 512,
+      sourceHeight: 256,
+    };
+    f.thumbnails[0]!.resolve(thumbnail);
+    await f.flush();
+    expect(await firstReady).toBe(thumbnail);
+    expect(again.value).toBe(thumbnail);
+  });
+
+  it('leaves an unused in-flight thumbnail running through cacheClear, then notifies the next claim', async () => {
+    const f = remoteFixture();
+    const first = f.manager.acquireThumbnail('blob:wall')!;
+    const firstReady = first.ready;
+    first.release();
+    expect(f.manager.cacheClear()).toEqual({ ramBytes: 0, vramBytes: 0 });
+    expect(f.thumbnails[0]!.signal.aborted).toBe(false);
+    expect(f.manager.entriesInfo()[0]!.levels.thumbnail.state).toBe('loading');
+    const thumbnail = {
+      blob: new Blob([new Uint8Array(64)]),
+      width: 256,
+      height: 128,
+      sourceWidth: 512,
+      sourceHeight: 256,
+    };
+    f.thumbnails[0]!.resolve(thumbnail);
+    await f.flush();
+    expect(await firstReady).toBe(thumbnail);
+    expect(f.manager.acquireThumbnail('blob:wall')!.value).toBe(thumbnail);
+    expect(f.thumbnails).toHaveLength(1);
+  });
+
   it('treats a full fetch that fails like a file that does not load', async () => {
     const f = remoteFixture();
     const handle = f.manager.acquireFull('blob:wall')!;

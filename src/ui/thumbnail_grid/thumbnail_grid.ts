@@ -69,6 +69,22 @@ export function thumbnailGridCacheInfo(): { count: number; bytes: number } {
   return { count: thumbnailGridCache.size, bytes };
 }
 
+/**
+ * Closes every resampled thumbnail and forgets them. Visible tiles keep what
+ * they already drew; the next draw loads again.
+ *
+ * @returns How many entries and pixel bytes were dropped.
+ */
+export function thumbnailGridCacheClear(): { count: number; bytes: number } {
+  const info = thumbnailGridCacheInfo();
+  thumbnailGridCache.forEach((pending) => {
+    void pending.then((bitmap) => bitmap?.close());
+  });
+  thumbnailGridCache.clear();
+  thumbnailGridCacheBytes.clear();
+  return info;
+}
+
 /** Ensures the shared thumbnail CSS exists. */
 export function thumbnailGridStylesEnsure(): void {
   if (typeof document === 'undefined' || document.getElementById(THUMBNAIL_GRID_STYLE_ID) !== null) return;
@@ -286,7 +302,11 @@ export class ThumbnailGrid {
         (bitmap) => {
           if (thumb.dataset['thumbnailDrawn'] !== key) return;
           thumbnailGridCanvasRelease(thumb);
-          if (bitmap === null) return;
+          if (bitmap === null) {
+            // Still waiting or a stale/cancelled decode: try again on the next draw.
+            delete thumb.dataset['thumbnailDrawn'];
+            return;
+          }
           const canvas = document.createElement('canvas');
           canvas.width = device;
           canvas.height = device;
@@ -359,15 +379,28 @@ function thumbnailGridBitmap(
   if (cached !== undefined) {
     thumbnailGridCache.delete(key);
     thumbnailGridCache.set(key, cached);
-    return cached;
+    // A cancelled or failed load is not kept: it was often a handle the virtual
+    // grid released while scrolling, and a later tile for the same image has a
+    // new handle that must be waited on.
+    return cached.then((bitmap) => {
+      if (bitmap !== null) return bitmap;
+      thumbnailGridCacheForget(key, cached);
+      if (handle === undefined || handle.released) return null;
+      return thumbnailGridBitmap(url, device, fit, source, handle);
+    });
   }
   const made = thumbnailGridBitmapFromThumbnail(handle, device, fit)
     .then((bitmap) => bitmap ?? thumbnailGridBitmapMake(url, device, fit, source))
     .then((bitmap) => bitmap ?? thumbnailGridBitmapFromThumbnail(handle, device, fit, true));
   thumbnailGridCache.set(key, made);
   void made.then((bitmap) => {
-    if (bitmap !== null && thumbnailGridCache.get(key) === made)
-      thumbnailGridCacheBytes.set(key, bitmap.width * bitmap.height * 4);
+    if (thumbnailGridCache.get(key) !== made) return;
+    if (bitmap === null) {
+      thumbnailGridCache.delete(key);
+      thumbnailGridCacheBytes.delete(key);
+      return;
+    }
+    thumbnailGridCacheBytes.set(key, bitmap.width * bitmap.height * 4);
   });
   while (thumbnailGridCache.size > THUMBNAIL_GRID_CACHE_SIZE) {
     const oldest = thumbnailGridCache.keys().next().value as string;
@@ -376,6 +409,18 @@ function thumbnailGridBitmap(
     thumbnailGridCacheBytes.delete(oldest);
   }
   return made;
+}
+
+/**
+ * Drops a cached decode when it is still the entry for that key.
+ *
+ * @param key Cache key.
+ * @param pending The promise to drop.
+ */
+function thumbnailGridCacheForget(key: string, pending: Promise<ImageBitmap | null>): void {
+  if (thumbnailGridCache.get(key) !== pending) return;
+  thumbnailGridCache.delete(key);
+  thumbnailGridCacheBytes.delete(key);
 }
 
 /**

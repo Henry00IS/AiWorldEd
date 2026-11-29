@@ -457,23 +457,26 @@ export class ManagerImage {
   }
 
   /**
-   * A level lost its last user: a remote fetch nobody waits for is cancelled,
-   * and a remote full image is dropped after a while unused (see
-   * {@link IMAGE_MANAGER_REMOTE_FULL_UNUSED_MS}).
+   * A level lost its last user: a remote full fetch nobody waits for is
+   * cancelled (it is large), and a remote full image is dropped after a while
+   * unused (see {@link IMAGE_MANAGER_REMOTE_FULL_UNUSED_MS}). A thumbnail fetch
+   * is left to finish: a virtual grid releases and reclaims tiles quickly, and
+   * the slot (the image, not a particular handle) still notifies whoever waits
+   * or claims it next.
    *
    * @param entry Entry.
    * @param full True for the full level, false for the thumbnail.
    */
   private slotUnused(entry: ImageManagerEntry, full: boolean): void {
-    const slot = full ? entry.full : entry.thumbnail;
-    const abort = slot.abort;
-    if (abort !== null && slot.state === 'loading') {
-      slot.abort = null;
-      if (full) this.slotSettle(entry.full, null, 'empty');
-      else this.slotSettle(entry.thumbnail, null, 'empty');
-      abort.abort();
+    if (full) {
+      const abort = entry.full.abort;
+      if (abort !== null && entry.full.state === 'loading') {
+        entry.full.abort = null;
+        this.slotSettle(entry.full, null, 'empty');
+        abort.abort();
+      }
+      if (entry.source?.remote !== undefined) this.sweepSchedule();
     }
-    if (full && entry.source?.remote !== undefined) this.sweepSchedule();
   }
 
   /**
