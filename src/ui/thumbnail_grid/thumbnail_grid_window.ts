@@ -1,3 +1,4 @@
+import { dragSourceRemove } from '@/ui/drag_source/drag_source_keeper.js';
 import { thumbnailGridTileRelease } from './thumbnail_grid.js';
 import {
   thumbnailGridRowsBuild,
@@ -469,7 +470,9 @@ export class ThumbnailGridWindow<T> {
    */
   private tileDrop(tile: HTMLElement): void {
     thumbnailGridTileRelease(tile);
-    tile.remove();
+    // The tile a drag started from stays (parked) until the drag ends: a native drag whose
+    // source leaves the document never ends cleanly.
+    dragSourceRemove(tile);
   }
 
   /**

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dragSourceBind, dragSourceEnd } from '@/ui/drag_source/drag_source_keeper.js';
 import {
   THUMBNAIL_GRID_THUMB_CLASS,
   thumbnailGridThumbCreate,
@@ -374,5 +375,61 @@ describe('thumbnailGridTileRelease', () => {
     const again = thumbnailGridThumbCreate('x', 'blob:b', 'cover');
     thumbnailGridTileRelease(again);
     expect(again.dataset['thumbnailUrl']).toBeUndefined();
+  });
+
+  describe('while a tile is being dragged', () => {
+    /**
+     * Starts a native drag from a built tile.
+     *
+     * @param grid Grid element.
+     * @param key Item key.
+     * @returns The tile.
+     */
+    function dragStart(grid: HTMLElement, key: string): HTMLElement {
+      const tile = grid.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
+      dragSourceBind(tile, () => undefined);
+      const event = new Event('dragstart', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { setData: () => undefined } });
+      tile.dispatchEvent(event);
+      return tile;
+    }
+
+    afterEach(() => dragSourceEnd());
+
+    it('keeps the dragged tile in the document when the items are replaced, then drops it on dragend', () => {
+      const { grid, win } = fixtureCreate(4);
+      win.itemsSet(itemsOf(100));
+      const tile = dragStart(grid, 'i2');
+      win.itemsSet(itemsOf(100)); // every tile is built again
+      expect(tile.isConnected).toBe(true);
+      expect(grid.contains(tile)).toBe(false);
+      expect(builtKeys(grid)).toContain('i2'); // the new tile of the same item
+      tile.dispatchEvent(new Event('dragend', { bubbles: true }));
+      expect(tile.isConnected).toBe(false);
+    });
+
+    it('keeps the dragged tile when it scrolls out of the built rows', () => {
+      const { grid, win, scrollTo } = fixtureCreate(4);
+      win.itemsSet(itemsOf(100));
+      const tile = dragStart(grid, 'i1');
+      scrollTo(10 + 108 * 10);
+      expect(grid.querySelector('[data-key="i1"]')).toBeNull();
+      expect(tile.isConnected).toBe(true);
+      dragSourceEnd();
+      expect(tile.isConnected).toBe(false);
+    });
+
+    it('keeps the dragged tile when the grid empties or loses its size', () => {
+      const { grid, win, columnsSet } = fixtureCreate(4);
+      win.itemsSet(itemsOf(20));
+      const tile = dragStart(grid, 'i0');
+      columnsSet(0);
+      expect(grid.querySelectorAll('[data-key]')).toHaveLength(0);
+      expect(tile.isConnected).toBe(true);
+      win.itemsSet([]);
+      expect(tile.isConnected).toBe(true);
+      dragSourceEnd();
+      expect(tile.isConnected).toBe(false);
+    });
   });
 });

@@ -1,3 +1,5 @@
+import { dragSourceBind } from '@/ui/drag_source/drag_source_keeper.js';
+
 /** MIME type of a project file path dragged from the project panel. */
 export const PANEL_PROJECT_PATH_DRAG_TYPE = 'application/x-aiworlded-project-path';
 
@@ -9,11 +11,9 @@ export const PANEL_PROJECT_PATH_DRAG_TYPE = 'application/x-aiworlded-project-pat
  * @param path Project path of the file.
  */
 export function panelProjectTileDragBind(tile: HTMLElement, path: string): void {
-  tile.draggable = true;
-  tile.addEventListener('dragstart', (event) => {
-    if (!event.dataTransfer) return;
-    event.dataTransfer.setData(PANEL_PROJECT_PATH_DRAG_TYPE, path);
-    event.dataTransfer.setData('text/plain', path);
-    event.dataTransfer.effectAllowed = 'copy';
+  dragSourceBind(tile, (transfer) => {
+    transfer.setData(PANEL_PROJECT_PATH_DRAG_TYPE, path);
+    transfer.setData('text/plain', path);
+    transfer.effectAllowed = 'copy';
   });
 }

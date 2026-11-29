@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { CommandStack } from '@/commands/command_stack.js';
 import { SolidModel, SOLID_TRIANGLE_SOURCES_USERDATA_KEY } from '@/solid/model/solid_model.js';
@@ -24,6 +24,7 @@ interface DropScene {
   statuses: string[];
   controller: ControllerTextureDrop;
   refuse: { value: boolean };
+  fail: { value: boolean };
 }
 
 /**
@@ -83,6 +84,28 @@ describe('texture drop onto a face', () => {
     expect(scene.statuses.at(-1)).toMatch(/face/i);
   });
 
+  it('accepts a texture drag on enter too, as WebKit asks on dragenter', () => {
+    const scene = sceneBuild(scenes);
+    expect(dragEvent(scene.element, 'dragenter', [TEXTURE_BROWSER_DRAG_TYPE], '').defaultPrevented).toBe(true);
+  });
+
+  it('never throws out of a drop that fails, and says so', () => {
+    const scene = sceneBuild(scenes);
+    scene.fail.value = true;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => textureDrop(scene.element, TEXTURE_ID)).not.toThrow();
+    error.mockRestore();
+    expect(scene.statuses.at(-1)).toMatch(/could not/i);
+  });
+
+  it('never throws out of a drag over', () => {
+    const scene = sceneBuild(scenes);
+    scene.fail.value = true;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => dragEvent(scene.element, 'dragover', [TEXTURE_BROWSER_DRAG_TYPE], '')).not.toThrow();
+    error.mockRestore();
+  });
+
   it('accepts texture drags over a viewport and ignores other drags', () => {
     const scene = sceneBuild(scenes);
     expect(dragEvent(scene.element, 'dragover', [TEXTURE_BROWSER_DRAG_TYPE], '').defaultPrevented).toBe(true);
@@ -118,18 +141,23 @@ function sceneBuild(scenes: DropScene[]): DropScene {
   const gated: THREE.Object3D[] = [];
   const statuses: string[] = [];
   const refuse = { value: false };
+  const fail = { value: false };
   const controller = new ControllerTextureDrop(document, {
     world,
-    viewports: () => [viewport],
+    viewports: () => {
+      if (fail.value) throw new Error('boom');
+      return [viewport];
+    },
     entry: (id) => ({ id, displayName: 'Bricks' }) as TextureBrowserEntry,
     assignment,
     gate: (object, apply) => {
+      if (fail.value) throw new Error('boom');
       gated.push(object);
       if (!refuse.value) apply();
     },
     status: (message) => statuses.push(message),
   });
-  const scene = { model, brush, stack, element, gated, statuses, controller, refuse };
+  const scene = { model, brush, stack, element, gated, statuses, controller, refuse, fail };
   scenes.push(scene);
   return scene;
 }

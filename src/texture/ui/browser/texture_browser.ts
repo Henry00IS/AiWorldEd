@@ -3,6 +3,7 @@ import { textCount } from '@/utils/utils_plural.js';
 import { PanelFloating } from '@/ui/floating_panel/panel_floating.js';
 import { styleFloatingPanelStatusBar } from '@/ui/floating_panel/panel_floating_status_bar.js';
 import { createFloatingPanelResizeGrip } from '@/ui/floating_panel/panel_floating_resize.js';
+import { dragSourceRescue } from '@/ui/drag_source/drag_source_keeper.js';
 import { textureBrowserTileDragBind } from '@/texture/ui/browser/texture_browser_drag.js';
 import { applyFloatingPanelToolChrome } from '@/ui/floating_panel/panel_floating_tool_chrome.js';
 import { styleFloatingPanelChromeButton } from '@/ui/floating_panel/panel_floating_title_bar.js';
@@ -709,6 +710,7 @@ export class TextureBrowser extends PanelFloating {
   /** Shows the empty-state message in the grid area. */
   private setEmptyState(): void {
     this.window?.itemsSet([]);
+    dragSourceRescue(this.gridElement);
     this.gridElement.replaceChildren();
     const empty = document.createElement('div');
     empty.dataset['gridMessage'] = 'true';

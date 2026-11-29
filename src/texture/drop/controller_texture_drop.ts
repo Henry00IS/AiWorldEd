@@ -35,7 +35,7 @@ export interface TextureDropDeps {
 export class ControllerTextureDrop {
   private readonly raycaster = new RaycasterFaceSelection();
   private readonly onDragOver = (event: Event) => this.dragOver(event as DragEvent);
-  private readonly onDrop = (event: Event) => this.drop(event as DragEvent);
+  private readonly onDrop = (event: Event) => this.dropSafely(event as DragEvent);
 
   /**
    * @param target Document or element that receives the drags.
@@ -45,26 +45,48 @@ export class ControllerTextureDrop {
     private readonly target: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
     private readonly deps: TextureDropDeps,
   ) {
+    target.addEventListener('dragenter', this.onDragOver);
     target.addEventListener('dragover', this.onDragOver);
     target.addEventListener('drop', this.onDrop);
   }
 
   /** Stops listening. */
   dispose(): void {
+    this.target.removeEventListener('dragenter', this.onDragOver);
     this.target.removeEventListener('dragover', this.onDragOver);
     this.target.removeEventListener('drop', this.onDrop);
     this.raycaster.dispose();
   }
 
   /**
-   * Accepts texture drags over a viewport.
+   * Accepts texture drags over a viewport (on enter and while over it). Never
+   * throws: a handler that throws leaves the drag without an answer.
    *
    * @param event Drag event.
    */
   private dragOver(event: DragEvent): void {
-    if (!textureBrowserDragHas(event.dataTransfer) || this.viewportAt(event) === null) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
+    try {
+      if (!textureBrowserDragHas(event.dataTransfer) || this.viewportAt(event) === null) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    } catch (error) {
+      console.error('Texture drag over failed', error);
+    }
+  }
+
+  /**
+   * Paints the dropped texture, reporting a failure instead of throwing out of
+   * the drop (the drag must always end cleanly).
+   *
+   * @param event Drop event.
+   */
+  private dropSafely(event: DragEvent): void {
+    try {
+      this.drop(event);
+    } catch (error) {
+      console.error('Texture drop failed', error);
+      this.deps.status('Could not drop the texture');
+    }
   }
 
   /**

@@ -7,6 +7,7 @@ import type { ProjectFileRecord, ProjectSnapshot } from '@/project/scan/project_
 import { projectSnapshotEmpty } from '@/project/scan/project_snapshot.js';
 import type { ProjectFileSystemWatchMode } from '@/project/fs/project_file_system.js';
 import { PANEL_PROJECT_CLASS, panelProjectStylesheetEnsure } from './panel_project_styles.js';
+import { dragSourceRescue } from '@/ui/drag_source/drag_source_keeper.js';
 import { PANEL_PROJECT_PATH_DRAG_TYPE, panelProjectTileDragBind } from './panel_project_drag.js';
 import { MenuContext, type MenuContextItem } from '@/ui/menu/menu_context.js';
 import { ThumbnailGrid, thumbnailGridThumbCreate, thumbnailGridThumbSet } from '@/ui/thumbnail_grid/thumbnail_grid.js';
@@ -567,6 +568,7 @@ export class PanelProject extends PanelFloating {
     const empty = panelProjectDiv('empty');
     empty.textContent = text;
     this.window?.itemsSet([]);
+    dragSourceRescue(this.grid);
     this.grid.replaceChildren(empty);
     this.scrollLayout();
     this.statusLabel.textContent = this.state.name === null ? 'No project open' : '0 files';

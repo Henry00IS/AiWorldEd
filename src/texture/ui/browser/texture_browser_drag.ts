@@ -1,3 +1,5 @@
+import { dragSourceBind } from '@/ui/drag_source/drag_source_keeper.js';
+
 /** Drag data type carrying the id of a texture dragged from the browser. */
 export const TEXTURE_BROWSER_DRAG_TYPE = 'application/x-aiworlded-texture-id';
 
@@ -8,11 +10,9 @@ export const TEXTURE_BROWSER_DRAG_TYPE = 'application/x-aiworlded-texture-id';
  * @param textureId Texture the tile shows.
  */
 export function textureBrowserTileDragBind(tile: HTMLElement, textureId: string): void {
-  tile.draggable = true;
-  tile.addEventListener('dragstart', (event) => {
-    if (event.dataTransfer === null) return;
-    event.dataTransfer.setData(TEXTURE_BROWSER_DRAG_TYPE, textureId);
-    event.dataTransfer.effectAllowed = 'copy';
+  dragSourceBind(tile, (transfer) => {
+    transfer.setData(TEXTURE_BROWSER_DRAG_TYPE, textureId);
+    transfer.effectAllowed = 'copy';
   });
 }
 
