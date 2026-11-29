@@ -119,15 +119,27 @@ async function historyCreate(overrides: Partial<ControllerProjectHistoryHost> = 
 }
 
 describe('ControllerProjectHistory', () => {
-  it('lists every save of the project, whatever level is open', async () => {
+  it('lists every save of the project, whatever level is open, newest first', async () => {
     const { history, first, second } = await historyCreate();
-    expect((await history.entries()).map((entry) => entry.id)).toEqual([first.id, second.id]);
+    expect((await history.entries()).map((entry) => entry.id)).toEqual([second.id, first.id]);
     expect(history.available()).toBe(true);
   });
 
+  it('hands the saves over day by day while the folders are scanned', async () => {
+    const { history, store, first, second } = await historyCreate();
+    const older = await store.add(levelRecord('maps/start.aiworld', TIME - 86_400_000, 1));
+    const seen: string[][] = [];
+    const entries = await history.entries((list) => seen.push(list.map((entry) => entry.id)));
+    expect(seen).toEqual([
+      [second.id, first.id],
+      [second.id, first.id, older.id],
+    ]);
+    expect(entries.map((entry) => entry.id)).toEqual(seen[1]);
+  });
+
   it('saves pending changes, then loads a level save', async () => {
-    const { history, host } = await historyCreate();
-    const [entry] = await history.entries();
+    const { history, host, first } = await historyCreate();
+    const entry = (await history.entries()).find((item) => item.id === first.id);
     const result = await history.restore(entry!);
     expect(host.autosave.flush).toHaveBeenCalled();
     expect(vi.mocked(host.restore).mock.calls[0]?.[0].objectCount).toBe(2);

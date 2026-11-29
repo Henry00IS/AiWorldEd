@@ -10,8 +10,9 @@ import type { ProjectFileSystem } from './project_file_system.js';
  *       Curves/
  *       .Local/
  *         History/          Level History of the levels and rooms
- *           index.json      every save: kind, star, time, level or room
- *           <day>/          <save>.json state and <save>.webp thumbnail
+ *           <day>/          each save's files: <id>-a.json (autosave),
+ *                           <id>.json (snapshot) or <id>-p.json (starred)
+ *                           state, <id>.info.json details, <id>.webp picture
  *         TextureCache/     embedded textures of saved states
  */
 export const PROJECT_EDITOR_DIRECTORY = 'AiWorldEd';

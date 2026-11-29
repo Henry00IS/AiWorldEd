@@ -156,10 +156,26 @@ export class DialogProjectHistory extends PanelFloating {
     return this.refreshing;
   }
 
-  /** Reads the saves once and redraws. */
+  /**
+   * Reads the saves once and redraws. The first reading shows the saves as the
+   * day folders are scanned, newest first; later ones redraw once complete so
+   * the selection does not jump.
+   */
   private async reload(): Promise<void> {
-    const entries = await this.source.entries();
+    const streaming = this.days.length === 0;
+    const entries = await this.source.entries((partial) => {
+      if (streaming && this.resolver !== null) this.listShow(partial);
+    });
     if (this.resolver === null) return;
+    this.listShow(entries);
+  }
+
+  /**
+   * Lists saves and redraws.
+   *
+   * @param entries Saves.
+   */
+  private listShow(entries: readonly ProjectHistoryEntry[]): void {
     this.days = projectHistoryDays(entries);
     this.selectionKeep();
     this.render();

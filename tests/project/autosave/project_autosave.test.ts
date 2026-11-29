@@ -61,7 +61,9 @@ async function advance(clock: { now: number }, milliseconds: number): Promise<vo
  * @returns Saves, oldest first.
  */
 async function savesOf(fileSystem: ProjectFileSystem): Promise<ProjectHistoryEntry[]> {
-  return (await projectHistoryStoreFor(fileSystem).entries()).sort((a, b) => a.time - b.time);
+  return (await projectHistoryStoreFor(fileSystem).entries()).sort(
+    (a, b) => a.time - b.time || a.id.localeCompare(b.id),
+  );
 }
 
 /**

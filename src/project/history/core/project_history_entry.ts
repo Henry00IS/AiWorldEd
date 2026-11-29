@@ -10,7 +10,10 @@ export type ProjectHistoryEntryKind = 'autosave' | 'snapshot';
 /** What a save holds: a level or a collaboration room. */
 export type ProjectHistoryEntrySource = 'level' | 'room';
 
-/** One save of the Level History. Its files sit in the folder of its day. */
+/**
+ * One save of the Level History, read from the files in the folder of its day.
+ * The kind and the star come from the state file's name.
+ */
 export interface ProjectHistoryEntry {
   id: string;
   /** Local day of the save ("2026-11-11"), also its folder name. */
@@ -44,6 +47,13 @@ export const PROJECT_HISTORY_AUTOSAVE_KEEP = 4;
 
 /** How long a snapshot that is not starred is kept. */
 export const PROJECT_HISTORY_SNAPSHOT_KEEP_MS = 14 * 86_400_000;
+
+/**
+ * A save whose state file changed this recently (for example a snapshot that
+ * was just unstarred) is not deleted by age, and a day folder holding such a
+ * file is not removed.
+ */
+export const PROJECT_HISTORY_RECENT_MS = 10 * 60_000;
 
 /** A change saved this long after the last snapshot becomes a snapshot. */
 export const PROJECT_HISTORY_SNAPSHOT_EVERY_MS = 30 * 60_000;
@@ -166,22 +176,40 @@ export function projectHistoryStar(entry: ProjectHistoryEntry, starred: boolean)
 }
 
 /**
- * Returns the saves the retention rules remove: autosaves beyond the newest
- * {@link PROJECT_HISTORY_AUTOSAVE_KEEP} of each level and room, and snapshots
- * older than {@link PROJECT_HISTORY_SNAPSHOT_KEEP_MS} that are not starred.
- * Starred saves always stay.
+ * Returns the saves the retention rules remove: every save of a day older than
+ * {@link PROJECT_HISTORY_SNAPSHOT_KEEP_MS} that holds no starred save (the whole
+ * day folder goes), snapshots older than that which are not starred, and
+ * autosaves beyond the newest {@link PROJECT_HISTORY_AUTOSAVE_KEEP} of each
+ * level and room. Starred saves always stay, and so does the rest of their day
+ * apart from expired snapshots. Nothing goes by age while its state file was
+ * changed in the last {@link PROJECT_HISTORY_RECENT_MS} (a snapshot that was
+ * just unstarred), and neither does the rest of its day.
  *
  * @param entries Saves.
  * @param now Current time.
+ * @param modified Tells when a save's state file was last changed, if known.
  * @returns Saves to remove.
  */
-export function projectHistoryPrune(entries: readonly ProjectHistoryEntry[], now: number): ProjectHistoryEntry[] {
+export function projectHistoryPrune(
+  entries: readonly ProjectHistoryEntry[],
+  now: number,
+  modified: (entry: ProjectHistoryEntry) => number | undefined = () => undefined,
+): ProjectHistoryEntry[] {
   const removed: ProjectHistoryEntry[] = [];
+  const recent = (entry: ProjectHistoryEntry) => {
+    const time = modified(entry);
+    return time !== undefined && now - time < PROJECT_HISTORY_RECENT_MS;
+  };
+  const keptDays = new Set(entries.filter((entry) => entry.starred || recent(entry)).map((entry) => entry.day));
   const autosaves = new Map<string, ProjectHistoryEntry[]>();
   for (const entry of entries) {
     if (entry.starred) continue;
+    if (!keptDays.has(entry.day) && projectHistoryDayExpired(entry.day, now)) {
+      removed.push(entry);
+      continue;
+    }
     if (entry.kind === 'snapshot') {
-      if (now - entry.time > PROJECT_HISTORY_SNAPSHOT_KEEP_MS) removed.push(entry);
+      if (now - entry.time > PROJECT_HISTORY_SNAPSHOT_KEEP_MS && !recent(entry)) removed.push(entry);
       continue;
     }
     const owner = projectHistoryOwner(entry);
@@ -190,6 +218,20 @@ export function projectHistoryPrune(entries: readonly ProjectHistoryEntry[], now
   for (const list of autosaves.values())
     removed.push(...list.sort((left, right) => right.time - left.time).slice(PROJECT_HISTORY_AUTOSAVE_KEEP));
   return removed;
+}
+
+/**
+ * Tells whether a whole day is past the retention: its last moment is more than
+ * {@link PROJECT_HISTORY_SNAPSHOT_KEEP_MS} ago.
+ *
+ * @param day Day key.
+ * @param now Current time.
+ * @returns True when the day folder may be emptied (unless it holds a star).
+ */
+export function projectHistoryDayExpired(day: string, now: number): boolean {
+  const [year, month, date] = day.split('-').map(Number);
+  const end = new Date(year ?? 1970, (month ?? 1) - 1, (date ?? 1) + 1).getTime();
+  return now - end > PROJECT_HISTORY_SNAPSHOT_KEEP_MS;
 }
 
 /**
@@ -232,23 +274,23 @@ export function projectHistoryDays(entries: readonly ProjectHistoryEntry[]): Pro
  * save made after midnight is named after the new day. Adds a counter while the
  * id is taken (also when a clock change repeats an hour).
  *
- * @param entries Saves.
+ * @param used Ids already taken.
  * @param time Time in milliseconds.
  * @returns Unused id.
  */
-export function projectHistoryIdCreate(entries: readonly ProjectHistoryEntry[], time: number): string {
+export function projectHistoryIdCreate(used: ReadonlySet<string>, time: number): string {
   const local = projectHistoryLocalTime(time);
   const stamp =
     `${local.year}${local.month}${local.date}-` +
     `${local.hours}${local.minutes}${local.seconds}-${local.milliseconds}`;
-  const used = new Set(entries.map((entry) => entry.id));
   let id = stamp;
   for (let counter = 2; used.has(id); counter += 1) id = `${stamp}-${counter}`;
   return id;
 }
 
 /**
- * Parses one save from the index; invalid ones read as null.
+ * Parses one save from the index.json of older versions; invalid ones read as
+ * null.
  *
  * @param value Untrusted value.
  * @returns Save, or null.
