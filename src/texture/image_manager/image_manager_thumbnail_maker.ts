@@ -1,3 +1,4 @@
+import { imageManagerThumbnailEncode } from './image_manager_thumbnail_encode.js';
 import type {
   ImageManagerThumbnailWorkerReply,
   ImageManagerThumbnailWorkerRequest,
@@ -137,7 +138,7 @@ async function imageManagerThumbnailMainThread(
         full.close();
       }
     }
-    const blob = await imageManagerCanvasEncode(bitmap);
+    const blob = await imageManagerThumbnailEncode(bitmap);
     if (blob === null) {
       bitmap.close();
       return null;
@@ -147,32 +148,6 @@ async function imageManagerThumbnailMainThread(
     bitmap?.close();
     return null;
   }
-}
-
-/**
- * Encodes pixels with a canvas: WebP, or PNG where WebP is not supported.
- *
- * @param bitmap Pixels.
- * @returns Encoded image, or null.
- */
-async function imageManagerCanvasEncode(bitmap: ImageBitmap): Promise<Blob | null> {
-  if (typeof OffscreenCanvas !== 'undefined') {
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
-    const webp = await canvas.convertToBlob({ type: 'image/webp', quality: 0.85 });
-    return webp.type === 'image/webp' ? webp : canvas.convertToBlob({ type: 'image/png' });
-  }
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  const context = canvas.getContext('2d');
-  if (context === null) return null;
-  context.drawImage(bitmap, 0, 0);
-  const encode = (type: string): Promise<Blob | null> =>
-    new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), type, 0.85));
-  const webp = await encode('image/webp');
-  return webp?.type === 'image/webp' ? webp : encode('image/png');
 }
 
 /**

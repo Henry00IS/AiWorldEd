@@ -1,3 +1,5 @@
+import { imageManagerThumbnailEncode } from './image_manager_thumbnail_encode.js';
+
 /**
  * Request to make one thumbnail: from a compressed file, or from pixels already
  * resized.
@@ -32,9 +34,6 @@ export interface ImageManagerThumbnailWorkerReply {
  * nothing).
  */
 const IMAGE_MANAGER_THUMBNAIL_WORKER_PX = 256;
-/** WebP quality of thumbnails. */
-const IMAGE_MANAGER_THUMBNAIL_WORKER_QUALITY = 0.85;
-
 /** The worker's own scope. */
 const imageManagerThumbnailWorkerScope = self as unknown as {
   onmessage: ((event: MessageEvent<ImageManagerThumbnailWorkerRequest>) => void) | null;
@@ -72,22 +71,19 @@ async function imageManagerThumbnailWorkerShrink(
 }
 
 /**
- * Encodes thumbnail pixels as WebP, or PNG where the browser cannot encode WebP
- * (it then returns another type). The bitmap is left open for the caller.
+ * Encodes thumbnail pixels: a straight-alpha PNG when the image is transparent,
+ * otherwise a canvas WebP. The bitmap is left open for the caller.
  *
  * @param bitmap Thumbnail pixels.
  * @returns Encoded image.
  */
 async function imageManagerThumbnailWorkerEncode(bitmap: ImageBitmap): Promise<Blob> {
-  try {
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
-    const webp = await canvas.convertToBlob({ type: 'image/webp', quality: IMAGE_MANAGER_THUMBNAIL_WORKER_QUALITY });
-    return webp.type === 'image/webp' ? webp : await canvas.convertToBlob({ type: 'image/png' });
-  } catch {
+  const blob = await imageManagerThumbnailEncode(bitmap);
+  if (blob === null) {
     bitmap.close();
     throw new Error('encode');
   }
+  return blob;
 }
 
 /**
