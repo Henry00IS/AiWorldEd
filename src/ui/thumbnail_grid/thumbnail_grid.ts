@@ -245,7 +245,7 @@ export class ThumbnailGrid {
     const grid = this.grid;
     const style = getComputedStyle(grid);
     const inner = grid.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-    if (!(inner > 0)) return;
+    if (!(inner > 0) || !grid.isConnected) return this.layoutHidden();
     const { minColumnPx, gapPx, tileChromePx } = this.options;
     const columns = Math.max(1, Math.floor((inner + gapPx) / (minColumnPx + gapPx)));
     const widest = Math.max(1, Math.floor((inner - gapPx * (columns - 1)) / columns));
@@ -260,6 +260,16 @@ export class ThumbnailGrid {
     this.columns = columns;
     this.layoutListeners.forEach((listener) => listener());
     this.draw();
+  }
+
+  /**
+   * The grid lost its size (hidden, closed or detached): it has no columns, and
+   * the listeners (the window) drop their tiles.
+   */
+  private layoutHidden(): void {
+    if (this.columns === 0) return;
+    this.columns = 0;
+    this.layoutListeners.forEach((listener) => listener());
   }
 
   /** Draws every thumbnail of the grid not yet drawn at the current size. */

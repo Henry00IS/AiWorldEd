@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { PanelDebugMenu } from '@/ui/debug_menu/panel_debug_menu.js';
 import { StoreAiCaptureDebug } from '@/ai/client/store_ai_capture_debug.js';
 import { ManagerImage } from '@/texture/image_manager/manager_image.js';
-import { debugMenuImagesCells } from '@/ui/debug_menu/debug_menu_images.js';
+import {
+  debugMenuImagesCells,
+  debugMenuImagesLevelStates,
+  debugMenuImagesPathShort,
+  debugMenuImagesState,
+} from '@/ui/debug_menu/debug_menu_images.js';
+import type { ImageManagerEntryInfo } from '@/texture/image_manager/image_manager_types.js';
 import { debugMenuMemorySections, type DebugMenuMemoryInput } from '@/ui/debug_menu/debug_menu_memory.js';
 import type { ImageManagerFullImage } from '@/texture/image_manager/image_manager_types.js';
 
@@ -56,11 +62,11 @@ describe('PanelDebugMenu', () => {
       'project',
       '#abcdef012345',
       '2048×1024',
-      '0 –',
+      '0',
       '1',
-      '0 –',
+      '0',
       '8.00 MiB',
-      'ready',
+      'full',
       '2 s ago',
     ]);
   });
@@ -96,5 +102,38 @@ describe('PanelDebugMenu', () => {
     expect(text).toContain('512 B');
     expect(text).not.toMatch(/\d (KB|MB|GB)\b/);
     expect(text).toContain('shared_workspace');
+  });
+
+  it('sums up what an image holds from its levels, never "ready" for an empty one', () => {
+    const level = (state: 'empty' | 'loading' | 'ready' | 'failed', bytes = 0, users = 0) => ({ users, state, bytes });
+    const row = (levels: Partial<ImageManagerEntryInfo['levels']>, extra: Partial<ImageManagerEntryInfo> = {}) =>
+      ({
+        sourced: true,
+        pooled: false,
+        levels: { thumbnail: level('empty'), full: level('empty'), gpu: level('empty'), ...levels },
+        ...extra,
+      }) as ImageManagerEntryInfo;
+    expect(debugMenuImagesState(row({}))).toBe('not loaded');
+    expect(debugMenuImagesState(row({ gpu: level('ready', 0) }))).toBe('not loaded');
+    expect(debugMenuImagesState(row({ full: level('loading') }))).toBe('loading');
+    expect(debugMenuImagesState(row({ thumbnail: level('ready', 2048, 1) }))).toBe('thumbnail');
+    expect(debugMenuImagesState(row({ thumbnail: level('ready', 2048) }, { pooled: true }))).toBe(
+      'thumbnail (in unused pool)',
+    );
+    expect(debugMenuImagesState(row({ thumbnail: level('ready', 10), full: level('ready', 99, 1) }))).toBe('full');
+    expect(debugMenuImagesState(row({ full: level('failed') }))).toBe('failed');
+    expect(debugMenuImagesState(row({}, { sourced: false }))).toBe('missing');
+    expect(debugMenuImagesLevelStates(row({ full: level('loading') }))).toBe(
+      'thumbnail: not loaded · full: loading · GPU: not loaded',
+    );
+  });
+
+  it('shows project paths, shortened from the left', () => {
+    expect(debugMenuImagesPathShort('/textures/decals/dirt.png')).toBe('/textures/decals/dirt.png');
+    const long = `/textures/${'very-long-folder/'.repeat(5)}dirt.png`;
+    const short = debugMenuImagesPathShort(long);
+    expect(short.startsWith('…')).toBe(true);
+    expect(short.endsWith('/dirt.png')).toBe(true);
+    expect([...short].length).toBe(48);
   });
 });

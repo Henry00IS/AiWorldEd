@@ -8,9 +8,6 @@ import {
 /** Rows built above and below the visible ones (as the outliner's overscan). */
 const THUMBNAIL_GRID_WINDOW_OVERSCAN_ROWS = 2;
 
-/** Most items built while the grid has no size yet (hidden, or not laid out). */
-const THUMBNAIL_GRID_WINDOW_UNMEASURED_LIMIT = 96;
-
 /** Row height assumed until a built tile can be measured. */
 const THUMBNAIL_GRID_WINDOW_TILE_ESTIMATE_PX = 120;
 
@@ -31,6 +28,11 @@ export interface ThumbnailGridWindowSource {
   gapPx(): number;
   /** Draws the thumbnails of the tiles that exist and are not drawn yet. */
   draw(): void;
+  /**
+   * Lays the columns out for the grid's current width (then calls the layout
+   * listeners).
+   */
+  layout?(): void;
   /** Calls a listener after each layout; returns the remover. */
   layoutListen(listener: () => void): () => void;
 }
@@ -61,6 +63,11 @@ export interface ThumbnailGridWindowAnchor {
  * that scrolls out is removed from the DOM and releases its image (see
  * thumbnailGridTileRelease); scrolling back builds it, and draws it, again.
  *
+ * While the grid has no size (hidden, its panel closed or another tab shown,
+ * not in the document) no tile exists: the window builds them once the grid is
+ * laid out with a size, and drops them all, letting go of their images, when it
+ * loses it again.
+ *
  * The tiles must be direct children of the grid and follow each other without
  * other children between them; anything else the owner puts in the grid (a
  * message) goes after them.
@@ -76,6 +83,7 @@ export class ThumbnailGridWindow<T> {
   private paddingTopPx = 0;
   private measureWanted = true;
   private geometryKnown = false;
+  private layingOut = false;
   private readonly mounted = new Map<number, HTMLElement>();
   private mountedFirst = 0;
   private mountedEnd = 0;
@@ -182,10 +190,21 @@ export class ThumbnailGridWindow<T> {
       this.unmountAll();
       return;
     }
+    // Shown before its first layout ran (no resize seen yet): lay it out now; that refreshes again.
+    if (this.source.columnCount() === 0 && !this.layingOut && this.grid.isConnected && this.grid.clientWidth > 0) {
+      this.layingOut = true;
+      try {
+        this.source.layout?.();
+      } finally {
+        this.layingOut = false;
+      }
+    }
     const columns = this.source.columnCount();
     const viewport = this.grid.clientHeight;
     this.geometryKnown = columns > 0 && viewport > 0;
-    if (!this.geometryKnown) return this.unmeasuredMount();
+    // Hidden, closed or detached: build nothing (no tile, so no thumbnail is claimed) until the
+    // grid has a size again; tiles of a grid that was shown are let go of.
+    if (!this.geometryKnown) return this.unmountAll();
     for (let pass = 0; pass < THUMBNAIL_GRID_WINDOW_PASSES; pass++) {
       if (this.measureWanted) this.paddingTopPx = parseFloat(getComputedStyle(this.grid).paddingTop) || 0;
       this.rowsEnsure(columns);
@@ -298,12 +317,6 @@ export class ThumbnailGridWindow<T> {
     this.unlistenLayout();
     this.grid.removeEventListener('scroll', this.scrolled);
     this.grid.removeEventListener('keydown', this.keyDown);
-  }
-
-  /** Builds the first items while the grid has no size, without spacers. */
-  private unmeasuredMount(): void {
-    this.measureWanted = true;
-    this.rangeApply(0, Math.min(this.items.length, THUMBNAIL_GRID_WINDOW_UNMEASURED_LIMIT), 0, 0);
   }
 
   /**

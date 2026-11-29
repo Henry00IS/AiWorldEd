@@ -46,6 +46,11 @@ export interface ImageManagerSource {
    * the same hash.
    */
   hash?: () => string | undefined;
+  /**
+   * Where the image is listed, for the Debug Menu: its path in the project
+   * ("/textures/decals/dirt.png") or the display name of an embedded texture.
+   */
+  path?: () => string;
 }
 
 /** A decoded full image. */
@@ -75,6 +80,8 @@ export interface ImageManagerEntryInfo {
   key: string;
   hash: string | undefined;
   name: string;
+  /** Project path ("/textures/dirt.png") or embedded display name, when known. */
+  path: string | undefined;
   origin: string;
   /** False once the library let go of the file (the entry ends when unused). */
   sourced: boolean;

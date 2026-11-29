@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTextureBrowserEntry, revokeTextureBrowserEntry } from '@/texture/library/texture_browser_entry.js';
+import {
+  createTextureBrowserEntry,
+  textureBrowserEntryPath,
+  revokeTextureBrowserEntry,
+} from '@/texture/library/texture_browser_entry.js';
 import { ensureObjectUrlApis } from './utils_object_url_test.js';
 
 describe('texture_browser_entry', () => {
@@ -31,5 +35,13 @@ describe('texture_browser_entry', () => {
     const entry = createTextureBrowserEntry(file, 'floor.jpg');
     revokeTextureBrowserEntry(entry);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:to-revoke');
+  });
+
+  it('lists project files by their path and embedded textures by their name', () => {
+    const file = createTextureBrowserEntry(new File(['x'], 'dirt.png'), 'textures\\decals/dirt.png');
+    expect(textureBrowserEntryPath(file)).toBe('/textures/decals/dirt.png');
+    const embedded = createTextureBrowserEntry(new File(['x'], 'a.png'), `embedded:${'a'.repeat(64)}.png`);
+    embedded.displayName = 'cardboard';
+    expect(textureBrowserEntryPath(embedded)).toBe('cardboard');
   });
 });

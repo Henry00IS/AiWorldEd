@@ -9,6 +9,7 @@ import type { StoreAiCaptureDebug } from '@/ai/client/store_ai_capture_debug.js'
 import { thumbnailGridCacheInfo } from '@/ui/thumbnail_grid/thumbnail_grid.js';
 import { bytesFormatBinary } from '@/utils/utils_bytes_format.js';
 import { debugMenuNote, debugMenuRow, debugMenuTable, type DebugMenuTab } from './debug_menu_tab.js';
+import { DebugMenuScroll } from './debug_menu_scroll.js';
 
 /** One section of the memory tab: a title and label / value / note rows. */
 export interface DebugMenuMemorySection {
@@ -32,6 +33,8 @@ export interface DebugMenuMemoryInput {
 export class DebugMenuMemory implements DebugMenuTab {
   readonly label = 'Memory';
   readonly element = document.createElement('div');
+  private readonly body = document.createElement('div');
+  private readonly scroll = new DebugMenuScroll(this.body, 10);
   private storage: DebugMenuMemoryInput['storage'] = null;
   private storagePending = false;
 
@@ -48,18 +51,23 @@ export class DebugMenuMemory implements DebugMenuTab {
     this.element.style.flex = '1';
     this.element.style.minHeight = '0';
     this.element.style.minWidth = '0';
-    this.element.style.overflow = 'auto';
-    this.element.style.padding = '6px 10px 10px';
+    this.element.style.display = 'flex';
+    this.element.style.flexDirection = 'column';
+    this.body.style.padding = '6px 10px 10px';
+    this.body.style.overflowX = 'auto';
+    this.element.appendChild(this.scroll.host);
   }
 
   /** Builds the figures. */
   show(): void {
+    this.scroll.bind();
     this.refresh();
   }
 
   /** Drops the figures. */
   hide(): void {
-    this.element.replaceChildren();
+    this.body.replaceChildren();
+    this.scroll.unbind();
   }
 
   /** Reads the figures again. */
@@ -92,7 +100,8 @@ export class DebugMenuMemory implements DebugMenuTab {
       });
       nodes.push(title, table);
     });
-    this.element.replaceChildren(...nodes);
+    this.body.replaceChildren(...nodes);
+    this.scroll.sync();
   }
 
   /** Nothing to stop. */

@@ -3,13 +3,14 @@ import type { ManagerImage } from '@/texture/image_manager/manager_image.js';
 import type { ImageManagerEntryInfo, ImageManagerLevel } from '@/texture/image_manager/image_manager_types.js';
 import { bytesFormatBinary } from '@/utils/utils_bytes_format.js';
 import { debugMenuNote, debugMenuRow, debugMenuTable, type DebugMenuTab } from './debug_menu_tab.js';
+import { DebugMenuScroll } from './debug_menu_scroll.js';
 
 /** Rows shown at most (the most recently used). */
 const DEBUG_MENU_IMAGES_MAX_ROWS = 400;
 
 /** Column titles. */
 const DEBUG_MENU_IMAGES_HEADERS = [
-  'Name',
+  'Path',
   'Source',
   'Key / hash',
   'Size',
@@ -30,6 +31,7 @@ export class DebugMenuImages implements DebugMenuTab {
   readonly element = document.createElement('div');
   private readonly summary = debugMenuNote('');
   private readonly tableHost = document.createElement('div');
+  private readonly scroll = new DebugMenuScroll(this.tableHost, 4);
 
   /**
    * Creates the tab.
@@ -48,20 +50,21 @@ export class DebugMenuImages implements DebugMenuTab {
     this.element.style.minWidth = '0';
     this.summary.style.padding = '8px 10px';
     this.summary.style.borderBottom = `1px solid ${ThemeCss.separatorColor}`;
-    this.tableHost.style.flex = '1';
-    this.tableHost.style.overflow = 'auto';
+    this.tableHost.style.overflowX = 'auto';
     this.tableHost.style.padding = '0 4px 8px';
-    this.element.append(this.summary, this.tableHost);
+    this.element.append(this.summary, this.scroll.host);
   }
 
   /** Builds the list. */
   show(): void {
+    this.scroll.bind();
     this.refresh();
   }
 
   /** Drops the list. */
   hide(): void {
     this.tableHost.replaceChildren();
+    this.scroll.unbind();
   }
 
   /** Rebuilds the list from the manager. */
@@ -71,19 +74,22 @@ export class DebugMenuImages implements DebugMenuTab {
     this.summary.textContent =
       `${rows.length} images · ${this.manager.liveHandles()} live handles · ` +
       `${levels('thumbnail')} thumbnails, ${levels('full')} full images, ${levels('gpu')} on the GPU · ` +
-      `${rows.filter((row) => row.pooled).length} in the unused pool. Users per level: thumbnail / full / GPU.`;
+      `${rows.filter((row) => row.pooled).length} in the unused pool. ` +
+      'Thumb, Full and GPU count the users of each level; State is what the image holds in memory ' +
+      '(hover a row for each level).';
     const { table, body } = debugMenuTable(DEBUG_MENU_IMAGES_HEADERS, DEBUG_MENU_IMAGES_NUMERIC);
     const now = this.now();
     rows.slice(0, DEBUG_MENU_IMAGES_MAX_ROWS).forEach((row) => {
       const cells = debugMenuImagesCells(row, now);
       const element = debugMenuRow(body, cells, DEBUG_MENU_IMAGES_NUMERIC);
-      element.title = `${row.key}${row.hash === undefined ? '' : `\nsha256 ${row.hash}`}`;
+      element.title = `${row.path ?? row.name}\n${debugMenuImagesLevelStates(row)}\n${row.key}${row.hash === undefined ? '' : `\nsha256 ${row.hash}`}`;
       if (!row.sourced) element.style.opacity = '0.6';
     });
     if (rows.length === 0) this.tableHost.replaceChildren(debugMenuNote('The image manager holds no images yet.'));
     else if (rows.length > DEBUG_MENU_IMAGES_MAX_ROWS)
       this.tableHost.replaceChildren(table, debugMenuNote(`…and ${rows.length - DEBUG_MENU_IMAGES_MAX_ROWS} more`));
     else this.tableHost.replaceChildren(table);
+    this.scroll.sync();
   }
 
   /** Nothing to stop. */
@@ -100,14 +106,10 @@ export class DebugMenuImages implements DebugMenuTab {
  * @returns Cell texts.
  */
 export function debugMenuImagesCells(row: ImageManagerEntryInfo, now: number): string[] {
-  const level = (name: ImageManagerLevel): string => {
-    const { users, state } = row.levels[name];
-    const mark = state === 'ready' ? '' : state === 'loading' ? ' …' : state === 'failed' ? ' ✕' : ' –';
-    return `${users}${mark}`;
-  };
+  const level = (name: ImageManagerLevel): string => String(row.levels[name].users);
   const bytes = row.levels.thumbnail.bytes + row.levels.full.bytes + row.levels.gpu.bytes;
   return [
-    row.name,
+    debugMenuImagesPathShort(row.path ?? row.name),
     row.origin,
     row.hash === undefined ? debugMenuImagesKeyShort(row.key) : `#${row.hash.slice(0, 12)}`,
     row.width > 0 ? `${row.width}×${row.height}` : '?',
@@ -120,19 +122,63 @@ export function debugMenuImagesCells(row: ImageManagerEntryInfo, now: number): s
   ];
 }
 
+/** Words for the state of a level. */
+const DEBUG_MENU_IMAGES_STATE_WORDS = { empty: 'not loaded', loading: 'loading', ready: 'loaded', failed: 'failed' };
+
+/** Names of the levels in the state column. */
+const DEBUG_MENU_IMAGES_LEVEL_NAMES: Record<ImageManagerLevel, string> = {
+  thumbnail: 'thumbnail',
+  full: 'full',
+  gpu: 'GPU',
+};
+
 /**
- * Sums up an image's state.
+ * Describes each level's state in words (the row's tooltip).
  *
  * @param row Image.
- * @returns Loading, ready, unused pool, empty or failed.
+ * @returns Text such as "thumbnail: loaded · full: loading · GPU: not loaded".
  */
-function debugMenuImagesState(row: ImageManagerEntryInfo): string {
-  const levels = Object.values(row.levels);
+export function debugMenuImagesLevelStates(row: ImageManagerEntryInfo): string {
+  return (Object.keys(DEBUG_MENU_IMAGES_LEVEL_NAMES) as ImageManagerLevel[])
+    .map((name) => `${DEBUG_MENU_IMAGES_LEVEL_NAMES[name]}: ${DEBUG_MENU_IMAGES_STATE_WORDS[row.levels[name].state]}`)
+    .join(' · ');
+}
+
+/**
+ * Sums up what an image holds in memory, from its levels: loading, full (a
+ * decoded image or GPU upload), thumbnail only, missing (its file is gone),
+ * failed or not loaded; held data nobody uses is marked as in the unused pool.
+ *
+ * @param row Image.
+ * @returns State text.
+ */
+export function debugMenuImagesState(row: ImageManagerEntryInfo): string {
+  const { thumbnail, full, gpu } = row.levels;
+  const levels = [thumbnail, full, gpu];
+  const pool = row.pooled ? ' (in unused pool)' : '';
   if (levels.some((level) => level.state === 'loading')) return 'loading';
-  if (row.pooled) return 'unused pool';
-  if (levels.some((level) => level.state === 'ready' && level.bytes > 0)) return 'ready';
+  if (full.bytes > 0 || gpu.bytes > 0) return `full${pool}`;
+  if (thumbnail.bytes > 0) return `thumbnail${pool}`;
+  if (!row.sourced) return 'missing';
   if (levels.some((level) => level.state === 'failed')) return 'failed';
-  return 'empty';
+  return 'not loaded';
+}
+
+/** Longest path shown in the name column (longer ones keep their end). */
+const DEBUG_MENU_IMAGES_PATH_MAX = 48;
+
+/**
+ * Shortens a path from the left, so its file name stays readable (the full path
+ * is in the row's tooltip).
+ *
+ * @param path Path or name.
+ * @returns Text such as "…/decals/dirt.png".
+ */
+export function debugMenuImagesPathShort(path: string): string {
+  const chars = [...path];
+  return chars.length <= DEBUG_MENU_IMAGES_PATH_MAX
+    ? path
+    : `…${chars.slice(chars.length - DEBUG_MENU_IMAGES_PATH_MAX + 1).join('')}`;
 }
 
 /**

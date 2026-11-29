@@ -1,5 +1,6 @@
 import { getImageManager } from '@/texture/image_manager/image_manager_shared.js';
 import type { ImageManagerSource } from '@/texture/image_manager/image_manager_types.js';
+import { textureEmbeddedIdIs } from '@/texture/embedded/texture_embedded_id.js';
 
 /** One texture listed in the texture browser grid. */
 export interface TextureBrowserEntry {
@@ -67,7 +68,21 @@ export function textureBrowserEntryImageSource(entry: TextureBrowserEntry, origi
     blob: entry.sourceFile,
     url: entry.previewObjectUrl,
     hash: () => entry.sha256,
+    path: () => textureBrowserEntryPath(entry),
   };
+}
+
+/**
+ * Returns where an entry is listed: its path relative to the project with a
+ * leading slash, or the display name of an embedded texture.
+ *
+ * @param entry Entry.
+ * @returns Path such as "/textures/decals/dirt.png".
+ */
+export function textureBrowserEntryPath(entry: TextureBrowserEntry): string {
+  if (textureEmbeddedIdIs(entry.id)) return entry.displayName;
+  const path = (entry.relativePath || entry.fileName).replace(/\\/g, '/');
+  return path.startsWith('/') ? path : `/${path}`;
 }
 
 /**

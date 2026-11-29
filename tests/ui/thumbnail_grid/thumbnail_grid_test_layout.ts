@@ -42,3 +42,16 @@ export function thumbnailGridTestLayoutInstall(layout: ThumbnailGridTestLayout):
     });
   };
 }
+
+/**
+ * Gives every element a client size, so thumbnail grids in jsdom (which has no
+ * layout) count as shown and build their tiles; a grid without a size builds
+ * none. Call `vi.restoreAllMocks()` afterwards.
+ *
+ * @param width Client width in CSS pixels.
+ * @param height Client height in CSS pixels.
+ */
+export function thumbnailGridTestSizeInstall(width = 800, height = 600): void {
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => height);
+}

@@ -279,6 +279,27 @@ export class PanelProject extends PanelFloating {
     this.gridRender();
   }
 
+  /**
+   * Shown: the grid has a size now, so it lays out and builds the tiles in
+   * view.
+   */
+  protected override onAfterShow(): void {
+    this.thumbnails?.layout();
+    this.window?.refresh();
+  }
+
+  /**
+   * Hides the browser; its grid has no size then, so every tile (and the
+   * thumbnail it holds) is let go of until it is shown again.
+   *
+   * @param force Passed on.
+   */
+  override hide(force: boolean = false): void {
+    super.hide(force);
+    this.thumbnails?.layout();
+    this.window?.refresh();
+  }
+
   /** Closes the tile menu and removes the panel. */
   override dispose(): void {
     this.menu?.dispose();

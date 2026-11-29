@@ -69,7 +69,7 @@ describe('ThumbnailGrid', () => {
     expect(thumb.dataset['thumbnailDrawn']).toBeUndefined();
   });
 
-  it('reports its columns and calls listeners after each layout', () => {
+  it('reports its columns, 0 once hidden, and calls listeners after each layout', () => {
     const grid = gridCreate(572);
     const thumbnails = new ThumbnailGrid(grid, { minColumnPx: 84, gapPx: 6, tileChromePx: 10 });
     expect(thumbnails.columnCount()).toBe(0);
@@ -78,9 +78,13 @@ describe('ThumbnailGrid', () => {
     const stop = thumbnails.layoutListen(() => seen.push(thumbnails.columnCount()));
     thumbnails.layout();
     expect(seen).toEqual([6]);
+    grid.style.display = 'none';
+    Object.defineProperty(grid, 'clientWidth', { configurable: true, get: () => 0 });
+    thumbnails.layout();
+    expect(seen).toEqual([6, 0]);
     stop();
     thumbnails.layout();
-    expect(seen).toEqual([6]);
+    expect(seen).toEqual([6, 0]);
     thumbnails.dispose();
   });
 

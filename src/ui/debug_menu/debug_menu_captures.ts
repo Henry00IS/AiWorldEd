@@ -9,6 +9,7 @@ import {
 } from '@/ai/client/store_ai_capture_debug.js';
 import { bytesFormatBinary } from '@/utils/utils_bytes_format.js';
 import { debugMenuNote, type DebugMenuTab } from './debug_menu_tab.js';
+import { DebugMenuScroll } from './debug_menu_scroll.js';
 
 /**
  * Debug Menu tab listing the AI view_capture images (newest first). The images
@@ -19,6 +20,7 @@ export class DebugMenuCaptures implements DebugMenuTab {
   readonly element = document.createElement('div');
   private readonly statusLabel = document.createElement('div');
   private readonly listHost = document.createElement('div');
+  private readonly scroll = new DebugMenuScroll(this.listHost, 10);
   private unsubscribe: (() => void) | null = null;
 
   /**
@@ -33,19 +35,18 @@ export class DebugMenuCaptures implements DebugMenuTab {
     this.element.style.minWidth = '0';
     this.element.style.flex = '1';
     this.element.appendChild(this.toolbarBuild());
-    this.listHost.style.flex = '1';
-    this.listHost.style.overflowY = 'auto';
     this.listHost.style.padding = '8px 10px 10px';
     this.listHost.style.display = 'flex';
     this.listHost.style.flexDirection = 'column';
     this.listHost.style.gap = '10px';
-    this.listHost.style.minHeight = '120px';
-    this.element.appendChild(this.listHost);
+    this.scroll.host.style.minHeight = '120px';
+    this.element.appendChild(this.scroll.host);
   }
 
   /** Builds the list and follows new captures. */
   show(): void {
     this.unsubscribe ??= this.store.subscribe(() => this.listBuild());
+    this.scroll.bind();
     this.listBuild();
   }
 
@@ -54,6 +55,7 @@ export class DebugMenuCaptures implements DebugMenuTab {
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.listClear();
+    this.scroll.unbind();
   }
 
   /** The list follows the store; nothing to poll. */
@@ -71,9 +73,10 @@ export class DebugMenuCaptures implements DebugMenuTab {
     const entries = this.store.list();
     if (entries.length === 0) {
       this.listHost.appendChild(debugMenuNote('No AI captures yet. Call view_capture from MCP to see images here.'));
-      return;
+      return this.scroll.sync();
     }
     entries.forEach((entry) => this.listHost.appendChild(debugMenuCaptureCard(entry)));
+    this.scroll.sync();
   }
 
   /** Removes the cards, unsetting their images first so their decodes can go. */

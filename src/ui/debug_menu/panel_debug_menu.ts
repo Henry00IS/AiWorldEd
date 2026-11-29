@@ -1,5 +1,6 @@
 import { PanelFloating } from '@/ui/floating_panel/panel_floating.js';
 import { applyFloatingPanelToolChrome } from '@/ui/floating_panel/panel_floating_tool_chrome.js';
+import { createFloatingPanelResizeGrip } from '@/ui/floating_panel/panel_floating_resize.js';
 import {
   applySettingsTabSelectedState,
   ensureSettingsDialogStyles,
@@ -13,6 +14,10 @@ import { DebugMenuCaptures } from './debug_menu_captures.js';
 import { DebugMenuImages } from './debug_menu_images.js';
 import { DebugMenuMemory } from './debug_menu_memory.js';
 import type { DebugMenuTab } from './debug_menu_tab.js';
+
+/** Smallest size the Debug Menu can be resized to, in CSS pixels. */
+const DEBUG_MENU_MIN_WIDTH_PX = 420;
+const DEBUG_MENU_MIN_HEIGHT_PX = 260;
 
 /** How often the visible tab refreshes while the menu is open. */
 const DEBUG_MENU_REFRESH_MS = 1000;
@@ -48,12 +53,15 @@ export class PanelDebugMenu extends PanelFloating {
     this.root.classList.add('editor-debug-menu-panel');
     applyFloatingPanelToolChrome(this.root, {
       width: 'min(780px, calc(100vw - 32px))',
-      maxHeight: '70vh',
+      height: '70vh',
+      minWidth: `${DEBUG_MENU_MIN_WIDTH_PX}px`,
+      minHeight: `${DEBUG_MENU_MIN_HEIGHT_PX}px`,
+      borderBox: true,
       borderRadiusPx: 8,
       boxShadow: '0 10px 28px rgba(0, 0, 0, calc(0.55 * var(--aiworlded-shadow-strength, 1)))',
       overflowHidden: true,
     });
-    this.root.style.height = '70vh';
+    this.root.style.resize = 'none';
     this.root.style.display = 'flex';
     this.root.style.flexDirection = 'column';
     this.root.appendChild(this.createStandardTitleBar({ titleText: 'Debug Menu' }).bar);
@@ -65,6 +73,15 @@ export class PanelDebugMenu extends PanelFloating {
     this.content.style.flexDirection = 'column';
     this.content.setAttribute('role', 'tabpanel');
     this.root.appendChild(this.content);
+    // The tool windows' orange southeast grip (chat, project browser); tabs fill the new size.
+    this.root.appendChild(
+      createFloatingPanelResizeGrip(this.root, {
+        minWidth: DEBUG_MENU_MIN_WIDTH_PX,
+        minHeight: DEBUG_MENU_MIN_HEIGHT_PX,
+        place: (left, top) => this.setTopLeftPosition(left, top),
+        done: () => this.clampToScreen(),
+      }),
+    );
   }
 
   /**

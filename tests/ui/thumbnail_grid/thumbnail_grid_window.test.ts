@@ -271,17 +271,25 @@ describe('ThumbnailGridWindow', () => {
     expect(builtKeys(grid)).toHaveLength(24);
   });
 
-  it('builds a bounded first batch without spacers while the grid has no size', () => {
+  it('builds nothing while the grid has no size, then builds the window once it has one', () => {
     const { grid, win, columnsSet } = fixtureCreate(0);
     win.itemsSet(itemsOf(500));
-    expect(builtKeys(grid)).toHaveLength(96);
+    expect(builtKeys(grid)).toHaveLength(0);
     expect(spacers(grid)).toEqual({ top: 0, bottom: 0 });
-    win.itemsSet(itemsOf(5));
-    expect(builtKeys(grid)).toHaveLength(5);
-    win.itemsSet(itemsOf(500));
     columnsSet(4);
     expect(builtKeys(grid)).toHaveLength(16);
     expect(spacers(grid).bottom).toBeGreaterThan(0);
+  });
+
+  it('drops every tile and its images when the grid is hidden again', () => {
+    const { grid, win, columnsSet } = fixtureCreate(4);
+    win.itemsSet(itemsOf(100));
+    expect(builtKeys(grid)).toHaveLength(16);
+    columnsSet(0);
+    expect(builtKeys(grid)).toHaveLength(0);
+    expect(win.mountedGet().size).toBe(0);
+    columnsSet(4);
+    expect(builtKeys(grid)).toHaveLength(16);
   });
 
   it('finds tiles and rows by key', () => {

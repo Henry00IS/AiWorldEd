@@ -98,6 +98,7 @@ export function imageManagerEntryInfo(entry: ImageManagerEntry, contexts: number
     key: entry.key,
     hash: entry.source?.hash?.(),
     name: entry.source?.name ?? '(file gone)',
+    path: entry.source?.path?.(),
     origin: entry.source?.origin ?? '',
     sourced: entry.source !== null,
     width: entry.width,
