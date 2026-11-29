@@ -39,7 +39,9 @@ describe('texture_browser_entry', () => {
 
   it('lists project files by their path and embedded textures by their name', () => {
     const file = createTextureBrowserEntry(new File(['x'], 'dirt.png'), 'textures\\decals/dirt.png');
-    expect(textureBrowserEntryPath(file)).toBe('/textures/decals/dirt.png');
+    expect(textureBrowserEntryPath(file)).toBe('textures/decals/dirt.png');
+    const rooted = createTextureBrowserEntry(new File(['x'], 'sky.png'), '/sky.png');
+    expect(textureBrowserEntryPath(rooted)).toBe('sky.png');
     const embedded = createTextureBrowserEntry(new File(['x'], 'a.png'), `embedded:${'a'.repeat(64)}.png`);
     embedded.displayName = 'cardboard';
     expect(textureBrowserEntryPath(embedded)).toBe('cardboard');

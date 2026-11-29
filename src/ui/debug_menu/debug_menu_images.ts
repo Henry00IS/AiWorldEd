@@ -67,6 +67,21 @@ export class DebugMenuImages implements DebugMenuTab {
     this.scroll.unbind();
   }
 
+  /**
+   * Status bar line: how many images the manager knows and their estimated
+   * bytes over all levels.
+   *
+   * @returns Text.
+   */
+  status(): string {
+    const rows = this.manager.entriesInfo();
+    const bytes = rows.reduce(
+      (sum, row) => sum + row.levels.thumbnail.bytes + row.levels.full.bytes + row.levels.gpu.bytes,
+      0,
+    );
+    return `${rows.length} image${rows.length === 1 ? '' : 's'} · ${bytesFormatBinary(bytes)} (est.)`;
+  }
+
   /** Rebuilds the list from the manager. */
   refresh(): void {
     const rows = this.manager.entriesInfo();

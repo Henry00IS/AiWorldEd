@@ -73,16 +73,15 @@ export function textureBrowserEntryImageSource(entry: TextureBrowserEntry, origi
 }
 
 /**
- * Returns where an entry is listed: its path relative to the project with a
- * leading slash, or the display name of an embedded texture.
+ * Returns where an entry is listed: its path relative to the project (forward
+ * slashes, no leading one), or the display name of an embedded texture.
  *
  * @param entry Entry.
- * @returns Path such as "/textures/decals/dirt.png".
+ * @returns Path such as "textures/decals/dirt.png".
  */
 export function textureBrowserEntryPath(entry: TextureBrowserEntry): string {
   if (textureEmbeddedIdIs(entry.id)) return entry.displayName;
-  const path = (entry.relativePath || entry.fileName).replace(/\\/g, '/');
-  return path.startsWith('/') ? path : `/${path}`;
+  return (entry.relativePath || entry.fileName).replace(/\\/g, '/').replace(/^\/+/, '');
 }
 
 /**

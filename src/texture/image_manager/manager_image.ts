@@ -2,6 +2,7 @@ import {
   IMAGE_MANAGER_RAM_BUDGET_BYTES,
   IMAGE_MANAGER_VRAM_BUDGET_BYTES,
   imageManagerRgbaBytes,
+  type ImageManagerCacheCleared,
   type ImageManagerEntryInfo,
   type ImageManagerFullImage,
   type ImageManagerGpuUpload,
@@ -307,6 +308,29 @@ export class ManagerImage {
   /** Drops every unused level now (as if all budgets were zero). */
   trim(): void {
     this.budgetsEnforce(0, 0);
+  }
+
+  /**
+   * Empties the unused pool now: GPU uploads nobody uses (disposed), then
+   * thumbnails and full images nobody uses, including full images that only
+   * backed those uploads, and thumbnails kept by hash. Anything with a user, a
+   * full image a used upload may read again, and loads in flight stay.
+   *
+   * @returns Bytes freed.
+   */
+  cacheClear(): ImageManagerCacheCleared {
+    const ram = (ledger: ImageManagerLedger): number =>
+      ledger.thumbnailBytes + ledger.thumbnailCacheBytes + ledger.fullBytes;
+    const before = this.ledger();
+    // GPU first: a full image becomes droppable once no upload may read it again.
+    this.vramEvict(before.gpuBytes, 0, before.contexts);
+    this.ramEvict(ram(this.ledger()), 0);
+    this.entries.forEach((entry) => this.entryEndIfUnused(entry));
+    const after = this.ledger();
+    return {
+      ramBytes: Math.max(0, ram(before) - ram(after)),
+      vramBytes: Math.max(0, before.gpuBytes - after.gpuBytes),
+    };
   }
 
   /** @internal Waits for a handle's level to load. */

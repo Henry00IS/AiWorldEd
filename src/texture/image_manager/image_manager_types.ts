@@ -48,7 +48,7 @@ export interface ImageManagerSource {
   hash?: () => string | undefined;
   /**
    * Where the image is listed, for the Debug Menu: its path in the project
-   * ("/textures/decals/dirt.png") or the display name of an embedded texture.
+   * ("textures/decals/dirt.png") or the display name of an embedded texture.
    */
   path?: () => string;
 }
@@ -80,7 +80,7 @@ export interface ImageManagerEntryInfo {
   key: string;
   hash: string | undefined;
   name: string;
-  /** Project path ("/textures/dirt.png") or embedded display name, when known. */
+  /** Project path ("textures/dirt.png") or embedded display name, when known. */
   path: string | undefined;
   origin: string;
   /** False once the library let go of the file (the entry ends when unused). */
@@ -91,6 +91,14 @@ export interface ImageManagerEntryInfo {
   /** True when it holds data but nobody uses it (it waits in the unused pool). */
   pooled: boolean;
   lastUsedMs: number;
+}
+
+/** What {@link ManagerImage.cacheClear} freed. */
+export interface ImageManagerCacheCleared {
+  /** Thumbnails and decoded full images, in bytes. */
+  ramBytes: number;
+  /** GPU uploads over all WebGL contexts, in bytes (estimated). */
+  vramBytes: number;
 }
 
 /** Byte ledger of the manager. All GPU figures are estimates. */

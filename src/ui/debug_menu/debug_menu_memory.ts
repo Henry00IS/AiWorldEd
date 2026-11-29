@@ -10,6 +10,10 @@ import { thumbnailGridCacheInfo } from '@/ui/thumbnail_grid/thumbnail_grid.js';
 import { bytesFormatBinary } from '@/utils/utils_bytes_format.js';
 import { debugMenuNote, debugMenuRow, debugMenuTable, type DebugMenuTab } from './debug_menu_tab.js';
 import { DebugMenuScroll } from './debug_menu_scroll.js';
+import { styleFloatingPanelChromeButton } from '@/ui/floating_panel/panel_floating_title_bar.js';
+
+/** How long the status bar says what Clear cache freed. */
+const DEBUG_MENU_MEMORY_CLEARED_MS = 8000;
 
 /** One section of the memory tab: a title and label / value / note rows. */
 export interface DebugMenuMemorySection {
@@ -37,6 +41,9 @@ export class DebugMenuMemory implements DebugMenuTab {
   private readonly scroll = new DebugMenuScroll(this.body, 10);
   private storage: DebugMenuMemoryInput['storage'] = null;
   private storagePending = false;
+  private readonly cache = document.createElement('div');
+  private readonly cacheNote = debugMenuNote('');
+  private cleared: { text: string; atMs: number } | null = null;
 
   /**
    * Creates the tab.
@@ -56,6 +63,7 @@ export class DebugMenuMemory implements DebugMenuTab {
     this.body.style.padding = '6px 10px 10px';
     this.body.style.overflowX = 'auto';
     this.element.appendChild(this.scroll.host);
+    this.cacheBuild();
   }
 
   /** Builds the figures. */
@@ -68,6 +76,19 @@ export class DebugMenuMemory implements DebugMenuTab {
   hide(): void {
     this.body.replaceChildren();
     this.scroll.unbind();
+  }
+
+  /**
+   * Status bar line: the image manager's RAM and VRAM totals.
+   *
+   * @returns Text.
+   */
+  status(): string {
+    if (this.cleared !== null && Date.now() - this.cleared.atMs < DEBUG_MENU_MEMORY_CLEARED_MS)
+      return this.cleared.text;
+    const ledger = this.manager.ledger();
+    const ram = ledger.thumbnailBytes + ledger.thumbnailCacheBytes + ledger.fullBytes;
+    return `RAM ${bytesFormatBinary(ram)} · VRAM ${bytesFormatBinary(ledger.gpuBytes)} (est.)`;
   }
 
   /** Reads the figures again. */
@@ -100,8 +121,50 @@ export class DebugMenuMemory implements DebugMenuTab {
       });
       nodes.push(title, table);
     });
+    nodes.push(this.cache);
     this.body.replaceChildren(...nodes);
     this.scroll.sync();
+  }
+
+  /**
+   * Empties the image manager's unused pool now and says what it freed.
+   *
+   * @returns Text such as "Freed 123.4 MiB RAM, 56.0 MiB VRAM".
+   */
+  cacheClear(): string {
+    const freed = this.manager.cacheClear();
+    const text = `Freed ${bytesFormatBinary(freed.ramBytes)} RAM, ${bytesFormatBinary(freed.vramBytes)} VRAM`;
+    this.cleared = { text, atMs: Date.now() };
+    this.cacheNote.textContent = `${text}.`;
+    this.refresh();
+    return text;
+  }
+
+  /** Builds the Cache category: the Clear cache button and what it freed last. */
+  private cacheBuild(): void {
+    const title = document.createElement('div');
+    title.textContent = 'Cache';
+    title.style.margin = '10px 0 4px';
+    title.style.fontSize = '11px';
+    title.style.fontWeight = '600';
+    title.style.color = ThemeCss.textColor;
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.alignItems = 'center';
+    row.style.gap = '8px';
+    row.style.padding = '2px 6px';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Clear cache';
+    button.title =
+      'Free every image nobody uses now: unused GPU textures, thumbnails and full images. Images in use and loads in progress stay.';
+    styleFloatingPanelChromeButton(button);
+    button.style.padding = '2px 8px';
+    button.style.fontSize = '12px';
+    button.addEventListener('click', () => void this.cacheClear());
+    this.cacheNote.textContent = 'Frees the unused pool now instead of waiting for the budget or the 30 s sweep.';
+    row.append(button, this.cacheNote);
+    this.cache.append(title, row);
   }
 
   /** Nothing to stop. */

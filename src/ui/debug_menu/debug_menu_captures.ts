@@ -61,6 +61,16 @@ export class DebugMenuCaptures implements DebugMenuTab {
   /** The list follows the store; nothing to poll. */
   refresh(): void {}
 
+  /**
+   * Status bar line: how many captures are kept and their size.
+   *
+   * @returns Text.
+   */
+  status(): string {
+    const count = this.store.count();
+    return `${count} capture${count === 1 ? '' : 's'} · ${bytesFormatBinary(this.store.bytes())}`;
+  }
+
   /** Stops following the store. */
   dispose(): void {
     this.hide();

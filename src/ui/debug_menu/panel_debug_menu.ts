@@ -1,6 +1,7 @@
 import { PanelFloating } from '@/ui/floating_panel/panel_floating.js';
 import { applyFloatingPanelToolChrome } from '@/ui/floating_panel/panel_floating_tool_chrome.js';
 import { createFloatingPanelResizeGrip } from '@/ui/floating_panel/panel_floating_resize.js';
+import { styleFloatingPanelStatusBar } from '@/ui/floating_panel/panel_floating_status_bar.js';
 import {
   applySettingsTabSelectedState,
   ensureSettingsDialogStyles,
@@ -31,6 +32,7 @@ export class PanelDebugMenu extends PanelFloating {
   private readonly tabs: DebugMenuTab[];
   private readonly tabButtons: HTMLButtonElement[] = [];
   private readonly content = document.createElement('div');
+  private readonly statusBar = document.createElement('div');
   private selected = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -73,6 +75,12 @@ export class PanelDebugMenu extends PanelFloating {
     this.content.style.flexDirection = 'column';
     this.content.setAttribute('role', 'tabpanel');
     this.root.appendChild(this.content);
+    // The texture browser's status line: the selected tab's figures, with the resize grip on it.
+    styleFloatingPanelStatusBar(this.statusBar);
+    this.statusBar.setAttribute('role', 'status');
+    // A button in a tab (Clear cache) shows its result at once.
+    this.content.addEventListener('click', () => this.statusSync());
+    this.root.appendChild(this.statusBar);
     // The tool windows' orange southeast grip (chat, project browser); tabs fill the new size.
     this.root.appendChild(
       createFloatingPanelResizeGrip(this.root, {
@@ -99,6 +107,7 @@ export class PanelDebugMenu extends PanelFloating {
     });
     this.content.replaceChildren(this.tabs[index]!.element);
     if (this.isOpen()) this.tabs[index]!.show();
+    this.statusSync();
   }
 
   /**
@@ -112,7 +121,14 @@ export class PanelDebugMenu extends PanelFloating {
 
   /** Refreshes the visible tab. */
   refresh(): void {
-    if (this.isOpen()) this.tabs[this.selected]!.refresh();
+    if (!this.isOpen()) return;
+    this.tabs[this.selected]!.refresh();
+    this.statusSync();
+  }
+
+  /** Shows the selected tab's line in the status bar. */
+  private statusSync(): void {
+    this.statusBar.textContent = this.tabs[this.selected]!.status();
   }
 
   /** Stops updating and drops every tab. */

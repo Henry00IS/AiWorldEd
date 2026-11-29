@@ -12,6 +12,8 @@ export interface DebugMenuTab {
   hide(): void;
   /** Called about once a second while visible. */
   refresh(): void;
+  /** One line for the window's status bar while the tab is selected. */
+  status(): string;
   /** Stops everything. */
   dispose(): void;
 }

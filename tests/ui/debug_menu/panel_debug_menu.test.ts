@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PanelDebugMenu } from '@/ui/debug_menu/panel_debug_menu.js';
 import { StoreAiCaptureDebug } from '@/ai/client/store_ai_capture_debug.js';
 import { ManagerImage } from '@/texture/image_manager/manager_image.js';
@@ -50,6 +50,52 @@ describe('PanelDebugMenu', () => {
     expect(root.textContent).toContain('MiB');
     panel.hide();
     expect(root.querySelector('table')).toBeNull();
+    panel.dispose();
+    host.remove();
+  });
+
+  it("puts the tool windows' status bar under the tabs, with the resize grip on it and the tab's figures", () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const panel = new PanelDebugMenu(host, null, new StoreAiCaptureDebug(), managerWithImage());
+    panel.show();
+    const root = panel.getRootElement();
+    const status = root.querySelector<HTMLElement>('[role="status"]');
+    const content = root.querySelector('[role="tabpanel"]');
+    expect(status?.previousElementSibling).toBe(content);
+    expect(status?.style.fontFamily).toBe('monospace');
+    expect(status?.textContent).toBe('0 captures · 0 B');
+    panel.tabSelect(1);
+    expect(status?.textContent).toBe('1 image · 8.00 MiB (est.)');
+    panel.tabSelect(2);
+    expect(status?.textContent).toMatch(/^RAM .+ · VRAM .+ \(est\.\)$/);
+    const grip = root.querySelector<HTMLElement>('[aria-label="Resize panel"]');
+    expect(grip?.parentElement).toBe(root);
+    root.getBoundingClientRect = () => new DOMRect(10, 10, 600, 400);
+    grip!.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 600, clientY: 400, bubbles: true }));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 700, clientY: 300 }));
+    window.dispatchEvent(new PointerEvent('pointerup', {}));
+    expect(root.style.width).toBe('700px');
+    expect(root.style.height).toBe('300px');
+    panel.dispose();
+    host.remove();
+  });
+
+  it('clears the cache from the Memory tab and says what was freed', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const manager = managerWithImage();
+    const clear = vi.spyOn(manager, 'cacheClear').mockReturnValue({ ramBytes: 3 * 1024 * 1024, vramBytes: 1024 });
+    const panel = new PanelDebugMenu(host, null, new StoreAiCaptureDebug(), manager);
+    panel.show();
+    panel.tabSelect(2);
+    const root = panel.getRootElement();
+    expect(root.textContent).toContain('Cache');
+    const button = [...root.querySelectorAll('button')].find((each) => each.textContent === 'Clear cache');
+    button!.click();
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('[role="status"]')?.textContent).toBe('Freed 3.00 MiB RAM, 1.00 KiB VRAM');
+    expect(root.textContent).toContain('Freed 3.00 MiB RAM, 1.00 KiB VRAM.');
     panel.dispose();
     host.remove();
   });
@@ -129,8 +175,8 @@ describe('PanelDebugMenu', () => {
   });
 
   it('shows project paths, shortened from the left', () => {
-    expect(debugMenuImagesPathShort('/textures/decals/dirt.png')).toBe('/textures/decals/dirt.png');
-    const long = `/textures/${'very-long-folder/'.repeat(5)}dirt.png`;
+    expect(debugMenuImagesPathShort('textures/decals/dirt.png')).toBe('textures/decals/dirt.png');
+    const long = `textures/${'very-long-folder/'.repeat(5)}dirt.png`;
     const short = debugMenuImagesPathShort(long);
     expect(short.startsWith('…')).toBe(true);
     expect(short.endsWith('/dirt.png')).toBe(true);

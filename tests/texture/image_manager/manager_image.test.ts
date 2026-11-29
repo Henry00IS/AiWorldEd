@@ -274,6 +274,62 @@ describe('ManagerImage', () => {
     expect(disposed).toEqual(['a']);
   });
 
+  it('clears the cache: every unused level goes, nothing in use or loading is touched', async () => {
+    const f = fixture({ contexts: 2 });
+    const images: Record<string, ReturnType<typeof bitmapFake>> = {};
+    const disposed: string[] = [];
+    const held: { release(): void }[] = [];
+    for (const url of ['a', 'b', 'c', 'd', 'e', 'f']) f.manager.sourceSet(f.source(url));
+    // a: shown on the GPU; b: was shown, nobody uses it now; c: a full image someone holds.
+    for (const url of ['a', 'b', 'c']) {
+      const full = f.manager.acquireFull(url)!;
+      images[url] = bitmapFake(64, 64);
+      f.fullPending.get(url)!(images[url]);
+      if (url === 'c') {
+        held.push(full);
+        continue;
+      }
+      const gpu = f.manager.acquireGpu(url, {}, { mipmaps: true, dispose: () => disposed.push(url) })!;
+      if (url === 'a') held.push(full, gpu);
+      else {
+        gpu.release();
+        full.release();
+      }
+    }
+    // d: a thumbnail a tile shows; e: a thumbnail nobody shows; f: a full image still loading.
+    const shown = f.manager.acquireThumbnail('d')!;
+    const unused = f.manager.acquireThumbnail('e')!;
+    f.thumbnailPending.splice(0).forEach((resolve) => resolve(f.thumbnail(500)));
+    await f.flush();
+    unused.release();
+    const loading = f.manager.acquireFull('f')!;
+    const level = (url: string) => f.manager.entriesInfo().find((row) => row.key === url)!.levels;
+    const before = f.manager.ledger();
+    const cleared = f.manager.cacheClear();
+    const after = f.manager.ledger();
+    expect(disposed).toEqual(['b']);
+    expect(images['b']!.closed).toBe(true);
+    expect(images['a']!.closed).toBe(false);
+    expect(images['c']!.closed).toBe(false);
+    expect(level('a').gpu.users).toBe(1);
+    expect(level('d').thumbnail).toMatchObject({ users: 1, state: 'ready' });
+    expect(level('e').thumbnail.state).toBe('empty');
+    expect(level('f').full.state).toBe('loading');
+    expect(cleared.vramBytes).toBe(imageManagerRgbaBytes(64, 64, true) * 2);
+    expect(cleared.vramBytes).toBe(before.gpuBytes - after.gpuBytes);
+    expect(cleared.ramBytes).toBe(
+      before.thumbnailBytes +
+        before.thumbnailCacheBytes +
+        before.fullBytes -
+        (after.thumbnailBytes + after.thumbnailCacheBytes + after.fullBytes),
+    );
+    expect(cleared.ramBytes).toBeGreaterThanOrEqual(64 * 64 * 4 + 500);
+    expect(f.manager.cacheClear()).toEqual({ ramBytes: 0, vramBytes: 0 });
+    held.forEach((handle) => handle.release());
+    shown.release();
+    loading.release();
+  });
+
   it('moves an image to a new URL with its levels', () => {
     const f = fixture();
     f.manager.sourceSet(f.source('a'));
