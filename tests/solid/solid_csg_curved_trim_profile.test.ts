@@ -6,6 +6,7 @@ import { SolidBrushInstance } from '@/solid/model/solid_brush_instance.js';
 import { SolidCsgCompiler } from '@/solid/algorithm/compile/solid_csg_compiler.js';
 import { SolidOperation } from '@/solid/types/solid_operation.js';
 import { solidCsgCoverageCheck, type SolidCsgCoverageBrush } from './solid_csg_coverage_oracle.js';
+import { solidCsgOpenEdgeLength } from './solid_csg_open_edge_oracle.js';
 import curvedTrimProfile from './fixtures/curved_trim_profile.json';
 
 /** One brush of the curved trim fixture, in model space. */
@@ -20,13 +21,6 @@ interface CurvedTrimBrush {
  * wedge beyond them, one per run of the trim.
  */
 const CURVED_TRIM_STRIP_BRUSHES = ['Solid Script.1DB', 'Solid Script.909', 'Solid Script.17F'];
-
-/**
- * Wedges at most 0.57 mm thick, thinner than the fat-plane band. Their whole
- * end cap lies within the band of both neighbours' coplanar caps, so the caps
- * (about 17 mm² each) count as covered: a known threshold limit, not checked.
- */
-const CURVED_TRIM_SUB_BAND_WEDGES = ['Solid Script.F51', 'Solid Script.EF5'];
 
 /** Coverage tolerance: the lost strips lie within 0.6 mm of the thin wedge. */
 const CURVED_TRIM_COVERAGE_TOLERANCE = 1e-5;
@@ -142,8 +136,16 @@ describe('CSG of a curved trim fanned out of thin wedges', () => {
     const report = compileAndCheck(trim);
     const brushOf = (face: string) => face.slice(0, face.lastIndexOf(':'));
     expect(report.missingFaces.filter((face) => CURVED_TRIM_STRIP_BRUSHES.includes(brushOf(face)))).toEqual([]);
-    expect(report.missingFaces.filter((face) => !CURVED_TRIM_SUB_BAND_WEDGES.includes(brushOf(face)))).toEqual([]);
+    expect(report.missingFaces).toEqual([]);
     expect(report.extraPolygons).toBe(0);
+  });
+
+  it('keeps the end caps of the wedges thinner than the fat-plane band, leaving no crack', () => {
+    const instances = trim.map(
+      ({ id, name, brush }) => new SolidBrushInstance(id, name, brush, SolidOperation.Additive),
+    );
+    const polygons = new SolidCsgCompiler().compile(instances, { forceFull: true });
+    expect(solidCsgOpenEdgeLength(polygons)).toBe(0);
   });
 
   it('keeps the curved face when only the wedge and its thin neighbour are present', () => {

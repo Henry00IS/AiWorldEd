@@ -9,6 +9,7 @@ import { SolidCsgCompiler } from '@/solid/algorithm/compile/solid_csg_compiler.j
 import { SolidOperation } from '@/solid/types/solid_operation.js';
 import { isSolidBrushMarkedNonConvex } from '@/edit/transform/brush_edit_convexity.js';
 import { solidCsgCoverageCheck } from './solid_csg_coverage_oracle.js';
+import { solidCsgOpenEdgeLength } from './solid_csg_open_edge_oracle.js';
 import revolvedBowlRim from './fixtures/revolved_bowl_rim.json';
 
 /** One brush of the revolved bowl fixture, in model space. */
@@ -23,15 +24,6 @@ interface RevolvedBowlBrush {
  * unique-normal check rejects although each wedge is convex.
  */
 const REVOLVED_BOWL_RIM_WEDGES = ['Solid Script.BD2', 'Solid Script.928', 'Solid Script.774'];
-
-/**
- * Side face of the fixture's edge wedge, on the cut between bowl sectors. With
- * the next sector left out it is exposed, and a 0.13 mm wide, 452 mm long
- * sliver of it between its nearly coplanar inner edges lies within the fat
- * plane band of the coplanar neighbour beside it: a known threshold limit, not
- * checked. In the whole bowl this face is hidden by the next sector.
- */
-const REVOLVED_BOWL_SUB_BAND_SLIVER_FACE = 'Solid Script.928:1';
 
 /** Coverage tolerance, in metres. */
 const REVOLVED_BOWL_COVERAGE_TOLERANCE = 1e-4;
@@ -81,11 +73,16 @@ describe('CSG of a revolved bowl whose rim wedges have nearly coplanar faces', (
     }
   });
 
-  it('covers every face of the rim wedges and their neighbours', () => {
+  it('covers every face of the rim wedges and their neighbours, the exposed sector cut included', () => {
     const named = brushes.map((brush) => ({ id: brush.id, name: brush.name, brush: brush.getModelSpaceBrush() }));
     const polygons = new SolidCsgCompiler().compile(brushes, { forceFull: true });
     const report = solidCsgCoverageCheck(named, polygons, REVOLVED_BOWL_COVERAGE_TOLERANCE);
-    expect(report.missingFaces.filter((face) => face !== REVOLVED_BOWL_SUB_BAND_SLIVER_FACE)).toEqual([]);
+    expect(report.missingFaces).toEqual([]);
     expect(report.extraPolygons).toBe(0);
+  });
+
+  it('leaves no crack along the inner bowl where a rim wedge meets the thin wedges above and below it', () => {
+    const polygons = new SolidCsgCompiler().compile(brushes, { forceFull: true });
+    expect(solidCsgOpenEdgeLength(polygons)).toBe(0);
   });
 });

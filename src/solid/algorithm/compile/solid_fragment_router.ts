@@ -20,6 +20,18 @@ const SOLID_FRAGMENT_ROUTER_NO_PEER = -3;
 const SOLID_FRAGMENT_ROUTER_PROBE_FRACTION = 0.5;
 
 /**
+ * Least distance, in metres, a fragment centroid must lie beyond a crossing
+ * peer plane for the fragment to count as wholly beyond it.
+ */
+const SOLID_FRAGMENT_ROUTER_BEYOND_CENTROID_DISTANCE = 1e-5;
+
+/**
+ * Distance, in metres, a fragment corner may lie inside a crossing peer plane
+ * and still count as touching it.
+ */
+const SOLID_FRAGMENT_ROUTER_TOUCH_TOLERANCE = 1e-7;
+
+/**
  * Routes fragment surface categories through per-subject routing tables
  * (compact hierarchy, touch locality, infinite inverted brush).
  */
@@ -178,7 +190,8 @@ export class SolidFragmentRouter {
    * Classifies the active fragment against a peer by its centroid. A centroid
    * inside or on the peer is overruled to Outside when the fragment reaches
    * clearly past a peer plane that crosses it through the centroid, because
-   * such a plane runs through the fragment instead of bounding it. A centroid
+   * such a plane runs through the fragment instead of bounding it, or when the
+   * fragment lies wholly beyond such a plane, only touching it. A centroid
    * aligned with a peer face is overruled to Outside when it lies along that
    * face's plane clearly beside the face: it only sits in the fat band of a
    * thin peer wedge, and no peer face covers it.
@@ -195,7 +208,7 @@ export class SolidFragmentRouter {
     for (const plane of brush.planes) {
       if (
         BrushMembership.isOnCrossingPlane(this.scratchCentroid, plane, normal) &&
-        this.activeFragmentReachesPastPlane(plane)
+        (this.activeFragmentReachesPastPlane(plane) || this.activeFragmentLiesBeyondPlane(plane))
       ) {
         return SurfaceCategory.Outside;
       }
@@ -231,6 +244,24 @@ export class SolidFragmentRouter {
       }
     }
     return false;
+  }
+
+  /**
+   * Returns true when the active fragment lies wholly on the outer side of a
+   * plane, touching it at most along an edge, with its centroid measurably
+   * beyond it. Within the fat band such a fragment would count as inside the
+   * peer, yet no part of it is.
+   *
+   * @param plane Plane to test.
+   * @returns True if the fragment lies beyond the plane.
+   */
+  private activeFragmentLiesBeyondPlane(plane: SolidPlane): boolean {
+    if (plane.signedDistance(this.scratchCentroid) <= SOLID_FRAGMENT_ROUTER_BEYOND_CENTROID_DISTANCE) {
+      return false;
+    }
+    return this.activeFragment.every(
+      (corner) => plane.signedDistance(corner) >= -SOLID_FRAGMENT_ROUTER_TOUCH_TOLERANCE,
+    );
   }
 
   /**
