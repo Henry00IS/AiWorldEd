@@ -7,6 +7,7 @@ import { getImageManager } from '@/texture/image_manager/image_manager_shared.js
 import type { TextureLibrary } from '@/texture/library/texture_library.js';
 import { textureLibraryContentFind } from '@/texture/library/texture_library_alias.js';
 import { textureEmbeddedIdParse, textureEmbeddedMime } from './texture_embedded_id.js';
+import { textureBlobResolve, textureRemoteBytesIs } from '@/texture/library/texture_remote_bytes.js';
 
 /** A texture that is not a project file: its bytes travel inside the level. */
 export interface TextureEmbedded {
@@ -80,8 +81,8 @@ export function textureEmbeddedRepoint(library: TextureLibrary, textures: readon
 export async function textureEmbeddedDetach(library: TextureLibrary, ids: Iterable<string>): Promise<void> {
   const textures = textureEmbeddedCollect(library, ids).found;
   const loaded = await Promise.all(
-    textures.map((texture) =>
-      texture.blob.arrayBuffer().then(
+    textures.map(async (texture) =>
+      (await textureBlobResolve(texture.blob)).arrayBuffer().then(
         (bytes) => ({ ...texture, blob: new Blob([bytes], { type: texture.blob.type }) }),
         () => null,
       ),
@@ -120,21 +121,24 @@ export function textureEmbeddedCollect(
 /**
  * Keeps the embedded textures whose bytes can still be read: a lazy slice of a
  * level file fails once that file was replaced or deleted outside the editor.
+ * Room textures whose file stays with the room owner are fetched from it.
  *
  * @param textures Embedded textures.
  * @returns The readable ones, in order.
  */
 export async function textureEmbeddedReadable(textures: readonly TextureEmbedded[]): Promise<TextureEmbedded[]> {
-  const readable = await Promise.all(
-    textures.map((texture) =>
-      texture.blob
+  const resolved = await Promise.all(
+    textures.map(async (texture) => {
+      const blob = await textureBlobResolve(texture.blob);
+      const readable = await blob
         .slice(0, 1)
         .arrayBuffer()
         .then(
-          () => true,
+          () => blob.size > 0 || !textureRemoteBytesIs(blob),
           () => false,
-        ),
-    ),
+        );
+      return readable ? { ...texture, blob } : null;
+    }),
   );
-  return textures.filter((_texture, index) => readable[index]);
+  return resolved.filter((texture): texture is TextureEmbedded => texture !== null);
 }

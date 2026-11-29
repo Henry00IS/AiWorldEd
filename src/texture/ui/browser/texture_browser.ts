@@ -647,7 +647,8 @@ export class TextureBrowser extends PanelFloating {
   }
 
   /**
-   * Creates a square preview: the shared thumbnail, drawn at device resolution.
+   * Creates a square preview: the shared thumbnail, drawn at device resolution
+   * with the whole image letterboxed inside it (never cropped).
    *
    * @param entry Texture entry with object URL.
    * @returns Thumbnail element.
@@ -656,7 +657,7 @@ export class TextureBrowser extends PanelFloating {
     const thumb = thumbnailGridThumbCreate(
       TEXTURE_BROWSER_THUMB_CLASS,
       entry.previewObjectUrl || null,
-      'cover',
+      'contain',
       entry.sourceFile.size > 0 ? entry.sourceFile : null,
     );
     thumb.dataset['previewThumb'] = 'true';

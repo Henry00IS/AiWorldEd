@@ -248,7 +248,7 @@ describe('TextureBrowser', () => {
     const thumb = host.querySelector('[data-preview-thumb="true"]') as HTMLElement;
     expect(thumb.classList.contains(TEXTURE_BROWSER_THUMB_CLASS)).toBe(true);
     expect(thumb.classList.contains(THUMBNAIL_GRID_THUMB_CLASS)).toBe(true);
-    expect(thumb.dataset['thumbnailFit']).toBe('cover');
+    expect(thumb.dataset['thumbnailFit']).toBe('contain');
   });
 
   it('should bring the texture browser above the UV editor when clicked', () => {

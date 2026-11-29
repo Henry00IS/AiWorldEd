@@ -6,7 +6,6 @@ import {
 } from './harness_collaboration_editor.js';
 import {
   HARNESS_RELAY_REQUIRED,
-  harnessRelayClient,
   harnessRelayClose,
   harnessRelayConverged,
   harnessRelayJoin,
@@ -18,6 +17,7 @@ import { createTextureBrowserEntry } from '@/texture/library/texture_browser_ent
 import { textureSourceBlocked } from '@/texture/library/texture_source_gate.js';
 import { readContentMeshTextureId, writeContentMeshTextureId } from '@/texture/uv/content_mesh_texture.js';
 import { isDefaultCheckerTextureId } from '@/texture/library/texture_id.js';
+import { textureBlobResolve } from '@/texture/library/texture_remote_bytes.js';
 
 let relayUp = false;
 
@@ -68,7 +68,8 @@ function folderOpen(client: HarnessCollaborationEditor, folder: string, files: R
 async function markOf(client: HarnessCollaborationEditor, id: string): Promise<number | null> {
   const entry = client.textures.getEntryById(id);
   if (entry === null) return null;
-  const bytes = new Uint8Array(await entry.sourceFile.arrayBuffer());
+  // A room texture's file stays with the owner until something needs its bytes.
+  const bytes = new Uint8Array(await (await textureBlobResolve(entry.sourceFile)).arrayBuffer());
   return bytes[bytes.length - 1] ?? null;
 }
 
@@ -160,13 +161,12 @@ describe.sequential('texture re-sync after the owner switches folders', () => {
   it('never applies old bytes still in flight and settles on the last of rapid switches', async ({ skip }) => {
     if (!relayUp) skip();
     const { owner, room } = await texturedRoom('Texture in flight', png(1, 6 * 1024 * 1024));
-    const bob = harnessRelayClient('Bob');
-    const joining = bob.runtime.join(room, '');
+    const bob = await harnessRelayJoin(room, 'Bob');
+    // Textures come when needed: reading the bytes fetches the large one from the owner.
+    void markOf(bob, 'stone.png');
     await harnessCollaborationUntil(() => streamsTo(owner, bob) > 0, 8000, 'large texture in flight');
     folderOpen(owner, 'second', { 'stone.png': png(2, 3 * 1024 * 1024), 'brick.png': png(7) });
     folderOpen(owner, 'third', { 'stone.png': png(3), 'brick.png': png(8) });
-    await joining;
-    await harnessCollaborationUntil(() => bob.runtime.state === 'room', 15000, 'Bob synced');
     await marksUntil([bob], 'stone.png', 3, 15000);
     await marksUntil([bob], 'brick.png', 8, 15000);
     await new Promise((resolve) => setTimeout(resolve, 2500));

@@ -620,12 +620,8 @@ export class PanelProject extends PanelFloating {
    * @returns Thumbnail element.
    */
   private thumbElement(record: ProjectFileRecord): HTMLElement {
-    // The texture browser's thumbnail: textures fill it, drawn curves fit inside.
-    const thumb = thumbnailGridThumbCreate(
-      `${PANEL_PROJECT_CLASS}-thumb`,
-      null,
-      record.kind === 'texture' ? 'cover' : 'contain',
-    );
+    // The texture browser's thumbnail: textures and drawn curves fit inside, never cropped.
+    const thumb = thumbnailGridThumbCreate(`${PANEL_PROJECT_CLASS}-thumb`, null, 'contain');
     thumb.dataset['kind'] = record.kind;
     this.thumbShow(thumb, record);
     return thumb;

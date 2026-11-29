@@ -5,9 +5,10 @@ import { getImageManager } from '@/texture/image_manager/image_manager_shared.js
 import type { ImageManagerHandle } from '@/texture/image_manager/manager_image.js';
 import type { ImageManagerFullImage } from '@/texture/image_manager/image_manager_types.js';
 import { getDebugCheckerTexture } from './factory_debug_texture.js';
-import { getMissingCheckerImage } from './factory_missing_texture.js';
+import { getLoadingCheckerImage, getMissingCheckerImage } from './factory_missing_texture.js';
 import { isDefaultCheckerTextureId } from './texture_id.js';
 import { TextureLibraryAlias } from './texture_library_alias.js';
+import { TextureMapPreviews } from './texture_map_preview.js';
 import {
   applyTextureFilterPolicy,
   createTextureFilterPolicy,
@@ -31,7 +32,13 @@ import {
  * ({@link materialBind}); once none do, the manager frees the upload
  * (texture.dispose()) after a while or when over the VRAM budget. The decoded
  * image stays while the texture shows it, as three.js reads it again after a
- * context loss and for every other window's renderer.
+ * context loss and for every other window's renderer. While a full image loads
+ * the texture shows the image's thumbnail when one is at hand (see
+ * {@link TextureMapPreviews}), whatever the full image is made from (a local
+ * file, embedded data or a room owner: the image manager hides that), and swaps
+ * in the full image when that level is ready. An image the manager says not to
+ * hold while idle (a room texture) is let go of once no material used it for a
+ * while, showing its thumbnail until a material binds it again.
  */
 export class TextureMapCache {
   private textures: Map<string, THREE.Texture>;
@@ -52,9 +59,21 @@ export class TextureMapCache {
   private readonly materialUsers = new Map<string, number>();
   /** Id of each cached texture. */
   private readonly textureIds = new WeakMap<THREE.Texture, string>();
+  /** Thumbnails shown while full images load. */
+  private readonly previews: TextureMapPreviews;
+  /**
+   * Ids that let go of their full image while no material used it (they show
+   * their thumbnail); it is claimed again when a material binds them.
+   */
+  private readonly dormant = new Set<string>();
 
-  /** Creates an empty texture map cache with best-quality default filters. */
-  constructor() {
+  /**
+   * Creates an empty texture map cache with best-quality default filters.
+   *
+   * @param previews Thumbnails shown while full images load.
+   */
+  constructor(previews: TextureMapPreviews = new TextureMapPreviews()) {
+    this.previews = previews;
     this.textures = new Map();
     this.sources = new Map();
     this.library = null;
@@ -235,9 +254,11 @@ export class TextureMapCache {
     const texture = this.textures.get(textureId);
     if (!texture) return;
     this.sources.set(textureId, entry);
+    this.dormant.delete(textureId);
     this.pendingHandles.get(textureId)?.release();
     this.pendingHandles.delete(textureId);
     if (entry === null || isDefaultCheckerTextureId(entry.id)) {
+      this.previews.release(textureId);
       textureImageSwap(texture, entry === null ? getMissingCheckerImage() : getDebugCheckerTexture().image);
       this.shownRelease(textureId);
       return;
@@ -246,20 +267,88 @@ export class TextureMapCache {
     if (!manager.has(entry.previewObjectUrl)) manager.sourceSet(textureBrowserEntryImageSource(entry, 'texture'));
     const handle = manager.acquireFull(entry.previewObjectUrl)!;
     this.pendingHandles.set(textureId, handle);
-    handle.onReady((image) => {
-      if (this.pendingHandles.get(textureId) !== handle) return;
-      this.pendingHandles.delete(textureId);
-      if (image === null) {
-        handle.release();
-        this.loadFailedListeners.forEach((listener) => listener(entry));
-        return;
+    handle.onReady((image) => this.fullArrived(textureId, texture, entry, handle, image));
+    if (this.pendingHandles.get(textureId) !== handle) return;
+    // Loading: orange until the thumbnail (then the full image) replaces it; a new image of a
+    // texture that already shows one keeps showing the old one meanwhile.
+    if (!this.shownHandles.has(textureId) && !this.previews.has(textureId))
+      textureImageSwap(texture, getLoadingCheckerImage());
+    this.previewShow(textureId, texture, entry);
+  }
+
+  /**
+   * Shows an id's full image once it loaded (in place of its thumbnail or
+   * whatever it showed before).
+   *
+   * @param textureId Texture id.
+   * @param texture Its texture.
+   * @param entry Library entry being shown.
+   * @param handle Full-image handle.
+   * @param image Loaded image, or null when it failed.
+   */
+  private fullArrived(
+    textureId: string,
+    texture: THREE.Texture,
+    entry: TextureBrowserEntry,
+    handle: ImageManagerHandle<ImageManagerFullImage>,
+    image: ImageManagerFullImage | null,
+  ): void {
+    if (this.pendingHandles.get(textureId) !== handle) return;
+    this.pendingHandles.delete(textureId);
+    if (image === null) {
+      handle.release();
+      // Only a texture whose image cannot be had shows the pink missing checker.
+      this.previews.release(textureId);
+      if (this.textures.get(textureId) === texture && this.sources.get(textureId) === entry) {
+        textureImageSwap(texture, getMissingCheckerImage());
+        this.shownRelease(textureId);
       }
-      if (this.textures.get(textureId) !== texture || this.sources.get(textureId) !== entry) return handle.release();
-      textureImageSwap(texture, image);
-      this.shownRelease(textureId);
-      this.shownHandles.set(textureId, handle);
-      this.gpuSync(textureId);
-    });
+      this.loadFailedListeners.forEach((listener) => listener(entry));
+      return;
+    }
+    if (this.textures.get(textureId) !== texture || this.sources.get(textureId) !== entry) return handle.release();
+    textureImageSwap(texture, image);
+    this.previews.release(textureId);
+    this.shownRelease(textureId);
+    this.shownHandles.set(textureId, handle);
+    this.gpuSync(textureId);
+  }
+
+  /**
+   * Shows an entry's thumbnail in an id's texture until its full image is shown
+   * (while it loads, or while a room texture's full image is dropped).
+   *
+   * @param textureId Texture id.
+   * @param texture Its texture.
+   * @param entry Library entry.
+   */
+  private previewShow(textureId: string, texture: THREE.Texture, entry: TextureBrowserEntry): void {
+    const wanted = (): boolean =>
+      this.textures.get(textureId) === texture &&
+      this.sources.get(textureId) === entry &&
+      (this.pendingHandles.has(textureId) || this.dormant.has(textureId));
+    this.previews.show(textureId, texture, entry.previewObjectUrl, wanted, (image) => textureImageSwap(texture, image));
+  }
+
+  /**
+   * A texture's GPU upload was freed and no material uses it: when the image
+   * manager says its full image should not be held while idle (a room texture
+   * fetched from the owner), it lets go of it too and shows the best level left
+   * (the thumbnail), so the image can be dropped and made again when a material
+   * binds the texture.
+   *
+   * @param textureId Texture id.
+   */
+  private gpuFreed(textureId: string): void {
+    const entry = this.sources.get(textureId);
+    const texture = this.textures.get(textureId);
+    const shown = this.shownHandles.get(textureId);
+    if (!texture || !entry || shown === undefined || !getImageManager().fullReleaseWhenIdle(shown.key)) return;
+    if ((this.materialUsers.get(textureId) ?? 0) > 0) return;
+    this.dormant.add(textureId);
+    textureImageSwap(texture, getLoadingCheckerImage());
+    this.shownRelease(textureId);
+    this.previewShow(textureId, texture, entry);
   }
 
   /**
@@ -288,7 +377,10 @@ export class TextureMapCache {
     if (url !== null && texture) {
       const handle = getImageManager().acquireGpu(url, texture, {
         mipmaps: textureMapCacheMipmapped(texture),
-        dispose: () => texture.dispose(),
+        dispose: () => {
+          texture.dispose();
+          queueMicrotask(() => this.gpuFreed(textureId));
+        },
       });
       if (handle !== null) this.gpuHandles.set(textureId, { url, handle });
       else this.gpuHandles.delete(textureId);
@@ -308,6 +400,7 @@ export class TextureMapCache {
     const id = this.textureIds.get(texture);
     if (id === undefined || this.textures.get(id) !== texture) return;
     this.materialUsers.set(id, (this.materialUsers.get(id) ?? 0) + 1);
+    if (this.dormant.has(id)) this.entryShow(id, this.sources.get(id) ?? null);
     this.gpuSync(id);
     const unbind = (): void => {
       material.removeEventListener('dispose', unbind);
@@ -342,6 +435,7 @@ export class TextureMapCache {
   /** Disposes all cached user textures. */
   dispose(): void {
     [...this.textures.keys()].forEach((id) => this.handlesRelease(id));
+    this.previews.clear();
     this.textures.forEach((texture) => texture.dispose());
     this.textures.clear();
     this.sources.clear();
@@ -353,6 +447,8 @@ export class TextureMapCache {
    * @param textureId Texture id.
    */
   private handlesRelease(textureId: string): void {
+    this.previews.release(textureId);
+    this.dormant.delete(textureId);
     this.pendingHandles.get(textureId)?.release();
     this.pendingHandles.delete(textureId);
     this.shownHandles.get(textureId)?.release();
@@ -431,13 +527,15 @@ function textureMapCacheMipmapped(texture: THREE.Texture): boolean {
 }
 
 /**
- * Builds a repeating sRGB texture showing the checker until a file loads.
+ * Builds a repeating sRGB texture showing the orange loading checker until a
+ * file (or its thumbnail) loads; the pink missing checker is kept for textures
+ * whose image cannot be had.
  *
  * @param filterPolicy Filter policy applied at creation time.
  * @returns Configured THREE.Texture.
  */
 function createTexturePlaceholder(filterPolicy: PolicyTextureFilter): THREE.Texture {
-  const texture = new THREE.Texture(getDebugCheckerTexture().image);
+  const texture = new THREE.Texture(getLoadingCheckerImage());
   configureUserTexture(texture, filterPolicy);
   texture.needsUpdate = true;
   return texture;

@@ -51,6 +51,8 @@ describe('texture revision notices', () => {
       generation: 3,
       ids: new Set(['a.png', 'b.png']),
       names: new Map(),
+      capabilities: new Set(),
+      sizes: new Map(),
     });
     expect(texturesCollaborationRevisionParse(bytes, 3)).toBeNull();
     expect(texturesCollaborationRevisionParse(bytes, 9)).toBeNull();

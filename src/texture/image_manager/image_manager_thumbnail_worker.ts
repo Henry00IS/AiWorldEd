@@ -26,12 +26,10 @@ export interface ImageManagerThumbnailWorkerReply {
 }
 
 /**
- * Short side of a thumbnail (as IMAGE_MANAGER_THUMBNAIL_PX; workers import
+ * Long side of a thumbnail (as IMAGE_MANAGER_THUMBNAIL_PX; workers import
  * nothing).
  */
 const IMAGE_MANAGER_THUMBNAIL_WORKER_PX = 256;
-/** Longest side of a thumbnail (as IMAGE_MANAGER_THUMBNAIL_LONG_PX). */
-const IMAGE_MANAGER_THUMBNAIL_WORKER_LONG_PX = 1024;
 /** WebP quality of thumbnails. */
 const IMAGE_MANAGER_THUMBNAIL_WORKER_QUALITY = 0.85;
 
@@ -54,11 +52,7 @@ async function imageManagerThumbnailWorkerShrink(
   const full = await createImageBitmap(blob);
   try {
     const { width, height } = full;
-    const scale = Math.min(
-      1,
-      IMAGE_MANAGER_THUMBNAIL_WORKER_PX / Math.max(1, Math.min(width, height)),
-      IMAGE_MANAGER_THUMBNAIL_WORKER_LONG_PX / Math.max(1, Math.max(width, height)),
-    );
+    const scale = Math.min(1, IMAGE_MANAGER_THUMBNAIL_WORKER_PX / Math.max(1, Math.max(width, height)));
     const bitmap = await createImageBitmap(full, {
       resizeWidth: Math.max(1, Math.round(width * scale)),
       resizeHeight: Math.max(1, Math.round(height * scale)),

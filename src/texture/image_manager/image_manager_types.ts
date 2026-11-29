@@ -20,13 +20,11 @@ export const IMAGE_MANAGER_RAM_BUDGET_BYTES = 1024 * 1024 * 1024;
 export const IMAGE_MANAGER_VRAM_BUDGET_BYTES = 2 * 1024 * 1024 * 1024;
 
 /**
- * Thumbnails are made with their short side this long (never larger than the
- * image).
+ * Thumbnails are made with their long side this long, keeping the aspect ratio
+ * (never larger than the image): the whole image fits, nothing is cropped, so a
+ * thumbnail can stand in for the full image on a surface with the same UVs.
  */
 export const IMAGE_MANAGER_THUMBNAIL_PX = 256;
-
-/** Thumbnails never get a longer side than this (very long images). */
-export const IMAGE_MANAGER_THUMBNAIL_LONG_PX = 1024;
 
 /** State of one level of an entry. */
 export type ImageManagerLevelState = 'empty' | 'loading' | 'ready' | 'failed';
@@ -51,7 +49,29 @@ export interface ImageManagerSource {
    * ("textures/decals/dirt.png") or the display name of an embedded texture.
    */
   path?: () => string;
+  /**
+   * Fetches the levels from elsewhere (a room owner) when the file is not on
+   * this machine: the blob is then empty, and the full image's bytes are only
+   * held while it decodes.
+   */
+  remote?: ImageManagerRemote;
 }
+
+/**
+ * Fetches an image's levels from elsewhere (a room owner). Each call may be
+ * aborted when nobody waits for it any more; it then resolves null.
+ */
+export interface ImageManagerRemote {
+  /** Fetches the thumbnail. */
+  thumbnail: (signal: AbortSignal) => Promise<ImageManagerThumbnail | null>;
+  /** Fetches the image file. */
+  full: (signal: AbortSignal) => Promise<Blob | null>;
+  /** Bytes fetched over the network for this image so far. */
+  fetchedBytes: () => number;
+}
+
+/** Where an image's data comes from, as the Debug Menu lists it. */
+export type ImageManagerResidence = 'local' | 'remote' | 'remote thumbnail' | 'remote full';
 
 /** A decoded full image. */
 export type ImageManagerFullImage = HTMLImageElement | ImageBitmap;
@@ -88,6 +108,13 @@ export interface ImageManagerEntryInfo {
   width: number;
   height: number;
   levels: Record<ImageManagerLevel, { users: number; state: ImageManagerLevelState; bytes: number }>;
+  /**
+   * Local file, or a room texture with no level, its thumbnail or its full
+   * image fetched.
+   */
+  residence: ImageManagerResidence;
+  /** Bytes fetched over the network for it (room textures). */
+  fetchedBytes: number;
   /** True when it holds data but nobody uses it (it waits in the unused pool). */
   pooled: boolean;
   lastUsedMs: number;
@@ -119,6 +146,8 @@ export interface ImageManagerLedger {
   ramBudgetBytes: number;
   vramBudgetBytes: number;
   evictions: number;
+  /** Bytes fetched over the network for the images listed now. */
+  fetchedBytes: number;
 }
 
 /**
@@ -135,19 +164,14 @@ export function imageManagerRgbaBytes(width: number, height: number, mipmaps = f
 }
 
 /**
- * Returns the size of a thumbnail: short side
- * {@link IMAGE_MANAGER_THUMBNAIL_PX}, long side at most
- * {@link IMAGE_MANAGER_THUMBNAIL_LONG_PX}, never enlarged.
+ * Returns the size of a thumbnail ('contain'): long side
+ * {@link IMAGE_MANAGER_THUMBNAIL_PX}, aspect ratio kept, never enlarged.
  *
  * @param width Image width.
  * @param height Image height.
  * @returns Thumbnail size.
  */
 export function imageManagerThumbnailSize(width: number, height: number): { width: number; height: number } {
-  const scale = Math.min(
-    1,
-    IMAGE_MANAGER_THUMBNAIL_PX / Math.max(1, Math.min(width, height)),
-    IMAGE_MANAGER_THUMBNAIL_LONG_PX / Math.max(1, Math.max(width, height)),
-  );
+  const scale = Math.min(1, IMAGE_MANAGER_THUMBNAIL_PX / Math.max(1, Math.max(width, height)));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }

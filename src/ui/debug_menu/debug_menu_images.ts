@@ -12,6 +12,8 @@ const DEBUG_MENU_IMAGES_MAX_ROWS = 400;
 const DEBUG_MENU_IMAGES_HEADERS = [
   'Path',
   'Source',
+  'Where',
+  'Fetched',
   'Key / hash',
   'Size',
   'Thumb',
@@ -23,7 +25,7 @@ const DEBUG_MENU_IMAGES_HEADERS = [
 ] as const;
 
 /** Right-aligned columns. */
-const DEBUG_MENU_IMAGES_NUMERIC = new Set([3, 4, 5, 6, 7, 9]);
+const DEBUG_MENU_IMAGES_NUMERIC = new Set([3, 5, 6, 7, 8, 9, 11]);
 
 /** Debug Menu tab listing every image the image manager knows, live. */
 export class DebugMenuImages implements DebugMenuTab {
@@ -89,7 +91,8 @@ export class DebugMenuImages implements DebugMenuTab {
     this.summary.textContent =
       `${rows.length} images · ${this.manager.liveHandles()} live handles · ` +
       `${levels('thumbnail')} thumbnails, ${levels('full')} full images, ${levels('gpu')} on the GPU · ` +
-      `${rows.filter((row) => row.pooled).length} in the unused pool. ` +
+      `${rows.filter((row) => row.pooled).length} in the unused pool · ` +
+      `${bytesFormatBinary(rows.reduce((sum, row) => sum + row.fetchedBytes, 0))} fetched from the room owner. ` +
       'Thumb, Full and GPU count the users of each level; State is what the image holds in memory ' +
       '(hover a row for each level).';
     const { table, body } = debugMenuTable(DEBUG_MENU_IMAGES_HEADERS, DEBUG_MENU_IMAGES_NUMERIC);
@@ -126,6 +129,8 @@ export function debugMenuImagesCells(row: ImageManagerEntryInfo, now: number): s
   return [
     debugMenuImagesPathShort(row.path ?? row.name),
     row.origin,
+    row.residence,
+    row.residence === 'local' ? '' : bytesFormatBinary(row.fetchedBytes),
     row.hash === undefined ? debugMenuImagesKeyShort(row.key) : `#${row.hash.slice(0, 12)}`,
     row.width > 0 ? `${row.width}×${row.height}` : '?',
     level('thumbnail'),

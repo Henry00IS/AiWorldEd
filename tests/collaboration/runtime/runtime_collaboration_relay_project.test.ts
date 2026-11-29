@@ -16,6 +16,7 @@ import { ControllerProject } from '@/project/controller/controller_project.js';
 import { ProjectFileSystemHandle } from '@/project/fs/project_file_system_handle.js';
 import { StoreProjectHandle } from '@/project/fs/store_project_handle.js';
 import { writeContentMeshTextureId } from '@/texture/uv/content_mesh_texture.js';
+import { textureBlobResolve } from '@/texture/library/texture_remote_bytes.js';
 
 let relayUp = false;
 const controllers: ControllerProject[] = [];
@@ -100,7 +101,8 @@ async function projectOpen(owner: HarnessCollaborationEditor, root: ProjectMockD
 async function markOf(client: HarnessCollaborationEditor, id: string): Promise<number | null> {
   const entry = client.textures.getEntryById(id);
   if (entry === null) return null;
-  const bytes = new Uint8Array(await entry.sourceFile.arrayBuffer());
+  // A room texture's file stays with the owner until something needs its bytes.
+  const bytes = new Uint8Array(await (await textureBlobResolve(entry.sourceFile)).arrayBuffer());
   return bytes[bytes.length - 1] ?? null;
 }
 

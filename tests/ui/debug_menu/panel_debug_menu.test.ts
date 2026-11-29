@@ -106,6 +106,8 @@ describe('PanelDebugMenu', () => {
     expect(debugMenuImagesCells(row, 12_000)).toEqual([
       'brick.png',
       'project',
+      'local',
+      '',
       '#abcdef012345',
       '2048×1024',
       '0',
@@ -132,14 +134,27 @@ describe('PanelDebugMenu', () => {
         ramBudgetBytes: 1024 ** 3,
         vramBudgetBytes: 2 * 1024 ** 3,
         evictions: 0,
+        fetchedBytes: 0,
       },
       renderers: [{ label: 'shared_workspace', textures: 3, geometries: 4, programs: 2 }],
       gridCache: { count: 1, bytes: 512 },
       captures: { count: 0, bytes: 0 },
       heap: { used: 50 * 1024 * 1024, total: 64 * 1024 * 1024, limit: 4 * 1024 ** 3 },
       storage: null,
+      network: {
+        thumbnails: 3,
+        thumbnailBytes: 48 * 1024,
+        fulls: 1,
+        fullBytes: 5 * 1024 * 1024,
+        cancels: 2,
+        failures: 0,
+        queued: 1,
+        inFlight: 2,
+      },
     };
     const text = JSON.stringify(debugMenuMemorySections(input));
+    expect(text).toContain('Room textures over the network');
+    expect(text).toContain('5.00 MiB');
     expect(text).toContain('1.50 KiB');
     expect(text).toContain('3.00 MiB');
     expect(text).toContain('8.00 MiB');
@@ -181,5 +196,28 @@ describe('PanelDebugMenu', () => {
     expect(short.startsWith('…')).toBe(true);
     expect(short.endsWith('/dirt.png')).toBe(true);
     expect([...short].length).toBe(48);
+  });
+
+  it('marks room textures with what was fetched from the owner', () => {
+    const manager = new ManagerImage({ now: () => 10_000, thumbnailMake: () => Promise.resolve(null) });
+    const thumbnail = {
+      blob: new Blob([new Uint8Array(2048)]),
+      width: 256,
+      height: 128,
+      sourceWidth: 2048,
+      sourceHeight: 1024,
+    };
+    manager.sourceSet({
+      name: 'remote.png',
+      origin: 'collaboration',
+      blob: new File([], 'remote.png'),
+      url: 'blob:x/remote',
+      remote: {
+        thumbnail: () => Promise.resolve(thumbnail),
+        full: () => Promise.resolve(null),
+        fetchedBytes: () => 2060,
+      },
+    });
+    expect(debugMenuImagesCells(manager.entriesInfo()[0]!, 12_000).slice(2, 4)).toEqual(['remote', '2.01 KiB']);
   });
 });

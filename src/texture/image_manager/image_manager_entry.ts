@@ -4,6 +4,7 @@ import type {
   ImageManagerGpuUpload,
   ImageManagerLevel,
   ImageManagerLevelState,
+  ImageManagerResidence,
   ImageManagerSource,
   ImageManagerThumbnail,
 } from './image_manager_types.js';
@@ -24,6 +25,8 @@ export interface ImageManagerSlot<T> {
   lastUsedMs: number;
   /** Called (synchronously) when a load finishes. */
   waiting: ((value: T | null) => void)[];
+  /** Aborts a remote fetch in flight. */
+  abort: AbortController | null;
 }
 
 /** One GPU upload and how many hold it. */
@@ -71,6 +74,7 @@ export function imageManagerEntryCreate(key: string, source: ImageManagerSource)
     bytes: 0,
     lastUsedMs: 0,
     waiting: [],
+    abort: null,
   });
   return { key, source, width: 0, height: 0, thumbnail: slot(), full: slot(), gpu: new Map() };
 }
@@ -95,6 +99,8 @@ export function imageManagerEntryInfo(entry: ImageManagerEntry, contexts: number
   };
   const holds = Object.values(levels).some((level) => level.bytes > 0);
   return {
+    residence: imageManagerEntryResidence(entry),
+    fetchedBytes: entry.source?.remote?.fetchedBytes() ?? 0,
     key: entry.key,
     hash: entry.source?.hash?.(),
     name: entry.source?.name ?? '(file gone)',
@@ -111,6 +117,18 @@ export function imageManagerEntryInfo(entry: ImageManagerEntry, contexts: number
       ...uploads.map((record) => record.lastUsedMs),
     ),
   };
+}
+
+/**
+ * Tells where an entry's data comes from.
+ *
+ * @param entry Entry.
+ * @returns Local, or the levels fetched from the room owner.
+ */
+export function imageManagerEntryResidence(entry: ImageManagerEntry): ImageManagerResidence {
+  if (entry.source?.remote === undefined) return 'local';
+  if (entry.full.state === 'ready') return 'remote full';
+  return entry.thumbnail.state === 'ready' ? 'remote thumbnail' : 'remote';
 }
 
 /**

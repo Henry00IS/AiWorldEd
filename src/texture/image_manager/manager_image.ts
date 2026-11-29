@@ -9,6 +9,7 @@ import {
   type ImageManagerLedger,
   type ImageManagerLevel,
   type ImageManagerLevelState,
+  type ImageManagerRemote,
   type ImageManagerSource,
   type ImageManagerThumbnail,
 } from './image_manager_types.js';
@@ -38,6 +39,12 @@ export { ImageManagerHandle } from './image_manager_handle.js';
  * VRAM budget.
  */
 export const IMAGE_MANAGER_GPU_UNUSED_MS = 30_000;
+
+/**
+ * Full images fetched from a room owner are dropped after this long unused (and
+ * fetched again when needed), not only when over the RAM budget.
+ */
+export const IMAGE_MANAGER_REMOTE_FULL_UNUSED_MS = 120_000;
 
 /**
  * Loads a full image; calls done once (synchronously from the load event, so
@@ -177,6 +184,41 @@ export class ManagerImage {
   }
 
   /**
+   * Tells whether an image's thumbnail can be had cheaply: made or being made,
+   * kept by content hash, or fetched from a room owner (where it is the cheap
+   * level). A local file's thumbnail not made yet would cost a decode of its
+   * own.
+   *
+   * @param url Object URL.
+   * @returns True when claiming the thumbnail costs little.
+   */
+  thumbnailAvailable(url: string): boolean {
+    const entry = this.entries.get(url);
+    if (entry === undefined) return false;
+    const state = entry.thumbnail.state;
+    if (state === 'ready' || state === 'loading') return true;
+    const source = entry.source;
+    if (source === null) return false;
+    const hash = source.hash?.();
+    if (hash !== undefined && this.thumbnailsByHash.has(hash)) return true;
+    return source.remote !== undefined && source.blob.size === 0 && state !== 'failed';
+  }
+
+  /**
+   * Tells whether holders of an image's full level should let go of it while
+   * they do not need it: its full image is dropped soon after and made again on
+   * the next claim (fetched again for a room texture). Where the bytes come
+   * from stays hidden here.
+   *
+   * @param url Object URL.
+   * @returns True when the full image should not be held while idle.
+   */
+  fullReleaseWhenIdle(url: string): boolean {
+    const source = this.entries.get(url)?.source;
+    return source?.remote !== undefined && source.blob.size === 0;
+  }
+
+  /**
    * Claims an image's thumbnail, made off the main thread on first use (from
    * the full image when it is loaded anyway, held only while the thumbnail is
    * made).
@@ -258,7 +300,9 @@ export class ManagerImage {
     let gpuBytesPerContext = 0;
     let pooledRamBytes = 0;
     let pooledGpuBytes = 0;
+    let fetchedBytes = 0;
     this.entries.forEach((entry) => {
+      fetchedBytes += entry.source?.remote?.fetchedBytes() ?? 0;
       thumbnailBytes += entry.thumbnail.bytes;
       fullBytes += entry.full.bytes;
       if (entry.thumbnail.users === 0) pooledRamBytes += entry.thumbnail.bytes;
@@ -283,6 +327,7 @@ export class ManagerImage {
       ramBudgetBytes: this.ramBudgetBytes,
       vramBudgetBytes: this.vramBudgetBytes,
       evictions: this.evictions,
+      fetchedBytes,
     };
   }
 
@@ -404,9 +449,30 @@ export class ManagerImage {
       const slot = record.level === 'thumbnail' ? entry.thumbnail : entry.full;
       slot.users = Math.max(0, slot.users - 1);
       slot.lastUsedMs = this.now();
+      if (slot.users === 0) this.slotUnused(entry, record.level === 'full');
     }
     this.budgetsEnforce();
     this.entryEndIfUnused(entry);
+  }
+
+  /**
+   * A level lost its last user: a remote fetch nobody waits for is cancelled,
+   * and a remote full image is dropped after a while unused (see
+   * {@link IMAGE_MANAGER_REMOTE_FULL_UNUSED_MS}).
+   *
+   * @param entry Entry.
+   * @param full True for the full level, false for the thumbnail.
+   */
+  private slotUnused(entry: ImageManagerEntry, full: boolean): void {
+    const slot = full ? entry.full : entry.thumbnail;
+    const abort = slot.abort;
+    if (abort !== null && slot.state === 'loading') {
+      slot.abort = null;
+      if (full) this.slotSettle(entry.full, null, 'empty');
+      else this.slotSettle(entry.thumbnail, null, 'empty');
+      abort.abort();
+    }
+    if (full && entry.source?.remote !== undefined) this.sweepSchedule();
   }
 
   /**
@@ -429,21 +495,61 @@ export class ManagerImage {
     const slot = entry.full;
     if (source === null) return this.slotSettle(slot, null, 'failed');
     slot.state = 'loading';
-    this.fullLoad(source, (image) => {
-      if (slot.state !== 'loading') {
-        if (image !== null) imageManagerFullFree(image);
-        return;
-      }
-      if (image !== null) {
-        entry.width = imageManagerFullWidth(image);
-        entry.height = imageManagerFullHeight(image);
-        slot.bytes = imageManagerRgbaBytes(entry.width, entry.height);
-      }
-      this.slotSettle(slot, image, image === null ? 'failed' : 'ready');
-      this.gpuMeasure(entry);
-      this.budgetsEnforce();
-      this.entryEndIfUnused(entry);
-    });
+    if (source.remote !== undefined && source.blob.size === 0) return this.fullStartRemote(entry, source.remote);
+    this.fullLoad(source, (image) => this.fullFinish(entry, image));
+  }
+
+  /**
+   * Fetches a remote image's file, decodes it and lets go of the file: only the
+   * decoded image is kept, and once that is dropped the file is fetched again
+   * on the next claim.
+   *
+   * @param entry Entry (its full level is loading).
+   * @param remote Where the file comes from.
+   */
+  private fullStartRemote(entry: ImageManagerEntry, remote: ImageManagerRemote): void {
+    const slot = entry.full;
+    const abort = new AbortController();
+    slot.abort = abort;
+    void remote
+      .full(abort.signal)
+      .catch(() => null)
+      .then((blob) => {
+        if (slot.abort !== abort) return;
+        slot.abort = null;
+        const source = entry.source;
+        if (slot.state !== 'loading') return;
+        if (blob === null || source === null || typeof URL.createObjectURL !== 'function')
+          return this.fullFinish(entry, null);
+        const url = URL.createObjectURL(blob);
+        this.fullLoad({ ...source, blob, url }, (image) => {
+          URL.revokeObjectURL(url);
+          this.fullFinish(entry, image);
+        });
+      });
+  }
+
+  /**
+   * Finishes loading a full image.
+   *
+   * @param entry Entry.
+   * @param image Decoded image, or null when it did not load.
+   */
+  private fullFinish(entry: ImageManagerEntry, image: ImageManagerFullImage | null): void {
+    const slot = entry.full;
+    if (slot.state !== 'loading') {
+      if (image !== null) imageManagerFullFree(image);
+      return;
+    }
+    if (image !== null) {
+      entry.width = imageManagerFullWidth(image);
+      entry.height = imageManagerFullHeight(image);
+      slot.bytes = imageManagerRgbaBytes(entry.width, entry.height);
+    }
+    this.slotSettle(slot, image, image === null ? 'failed' : 'ready');
+    this.gpuMeasure(entry);
+    this.budgetsEnforce();
+    this.entryEndIfUnused(entry);
   }
 
   /**
@@ -464,6 +570,7 @@ export class ManagerImage {
       return this.thumbnailSettle(entry, cached.thumbnail);
     }
     slot.state = 'loading';
+    if (source.remote !== undefined && source.blob.size === 0) return this.thumbnailStartRemote(entry, source.remote);
     const full = entry.full.state === 'ready' ? this.acquireFull(entry.key) : null;
     void this.thumbnailMake(source.blob, full?.value ?? null)
       .catch(() => null)
@@ -471,6 +578,30 @@ export class ManagerImage {
         full?.release();
         if (slot.state !== 'loading') return;
         const known = source.hash?.();
+        if (thumbnail !== null && known !== undefined)
+          this.thumbnailsByHash.set(known, { thumbnail, lastUsedMs: this.now() });
+        this.thumbnailSettle(entry, thumbnail);
+      });
+  }
+
+  /**
+   * Fetches a remote image's thumbnail.
+   *
+   * @param entry Entry (its thumbnail is loading).
+   * @param remote Where the thumbnail comes from.
+   */
+  private thumbnailStartRemote(entry: ImageManagerEntry, remote: ImageManagerRemote): void {
+    const slot = entry.thumbnail;
+    const abort = new AbortController();
+    slot.abort = abort;
+    void remote
+      .thumbnail(abort.signal)
+      .catch(() => null)
+      .then((thumbnail) => {
+        if (slot.abort !== abort) return;
+        slot.abort = null;
+        if (slot.state !== 'loading') return;
+        const known = entry.source?.hash?.();
         if (thumbnail !== null && known !== undefined)
           this.thumbnailsByHash.set(known, { thumbnail, lastUsedMs: this.now() });
         this.thumbnailSettle(entry, thumbnail);
@@ -551,7 +682,10 @@ export class ManagerImage {
     }, IMAGE_MANAGER_GPU_UNUSED_MS);
   }
 
-  /** Frees GPU uploads unused for {@link IMAGE_MANAGER_GPU_UNUSED_MS}. */
+  /**
+   * Frees GPU uploads unused for {@link IMAGE_MANAGER_GPU_UNUSED_MS} and drops
+   * remote full images unused for {@link IMAGE_MANAGER_REMOTE_FULL_UNUSED_MS}.
+   */
   gpuSweep(): void {
     const cutoff = this.now() - IMAGE_MANAGER_GPU_UNUSED_MS;
     let pending = false;
@@ -562,8 +696,30 @@ export class ManagerImage {
         else pending = true;
       }),
     );
+    if (this.remoteFullSweep()) pending = true;
     this.entries.forEach((entry) => this.entryEndIfUnused(entry));
     if (pending) this.sweepSchedule();
+  }
+
+  /**
+   * Drops remote full images nobody used for a while (fetched again when
+   * claimed).
+   *
+   * @returns True when some are not old enough yet.
+   */
+  private remoteFullSweep(): boolean {
+    const cutoff = this.now() - IMAGE_MANAGER_REMOTE_FULL_UNUSED_MS;
+    let pending = false;
+    this.entries.forEach((entry) => {
+      const full = entry.full;
+      if (entry.source?.remote === undefined || full.users > 0 || full.state !== 'ready') return;
+      if (full.lastUsedMs > cutoff || entry.gpu.size > 0) pending = true;
+      else {
+        this.fullDrop(entry);
+        this.evictions += 1;
+      }
+    });
+    return pending;
   }
 
   /**
@@ -701,6 +857,9 @@ export class ManagerImage {
     if (entry.thumbnail.users > 0 || entry.full.users > 0) return;
     if ([...entry.gpu.values()].some((record) => record.users > 0)) return;
     entry.gpu.forEach((record, token) => this.gpuFree(entry, token, record));
+    [entry.full.abort, entry.thumbnail.abort].forEach((abort) => abort?.abort());
+    entry.full.abort = null;
+    entry.thumbnail.abort = null;
     if (entry.full.state === 'loading') entry.full.state = 'empty';
     if (entry.thumbnail.state === 'loading') entry.thumbnail.state = 'empty';
     this.fullDrop(entry);

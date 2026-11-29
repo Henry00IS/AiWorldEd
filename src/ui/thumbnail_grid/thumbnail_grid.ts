@@ -361,9 +361,9 @@ function thumbnailGridBitmap(
     thumbnailGridCache.set(key, cached);
     return cached;
   }
-  const made = thumbnailGridBitmapFromThumbnail(handle, device, fit).then(
-    (bitmap) => bitmap ?? thumbnailGridBitmapMake(url, device, fit, source),
-  );
+  const made = thumbnailGridBitmapFromThumbnail(handle, device, fit)
+    .then((bitmap) => bitmap ?? thumbnailGridBitmapMake(url, device, fit, source))
+    .then((bitmap) => bitmap ?? thumbnailGridBitmapFromThumbnail(handle, device, fit, true));
   thumbnailGridCache.set(key, made);
   void made.then((bitmap) => {
     if (bitmap !== null && thumbnailGridCache.get(key) === made)
@@ -381,16 +381,20 @@ function thumbnailGridBitmap(
 /**
  * Draws from the image manager's small thumbnail when it has enough pixels for
  * the square (or is the whole image), so the full file is not decoded again.
+ * When the full image cannot be decoded here (a room texture whose file stays
+ * with the room owner) the thumbnail is drawn whatever its size.
  *
  * @param handle Thumbnail handle, when the manager knows the image.
  * @param device Square side in device pixels.
  * @param fit How the image fills it.
+ * @param anySize Draws a thumbnail smaller than the square too.
  * @returns Bitmap, or null to decode the full image instead.
  */
 async function thumbnailGridBitmapFromThumbnail(
   handle: ImageManagerHandle<ImageManagerThumbnail> | undefined,
   device: number,
   fit: ThumbnailGridFit,
+  anySize = false,
 ): Promise<ImageBitmap | null> {
   if (handle === undefined || typeof createImageBitmap !== 'function') return null;
   const thumbnail = await handle.ready;
@@ -398,7 +402,7 @@ async function thumbnailGridBitmapFromThumbnail(
   const whole = thumbnail.width >= thumbnail.sourceWidth && thumbnail.height >= thumbnail.sourceHeight;
   const side =
     fit === 'cover' ? Math.min(thumbnail.width, thumbnail.height) : Math.max(thumbnail.width, thumbnail.height);
-  if (!whole && side < device) return null;
+  if (!whole && side < device && !anySize) return null;
   return thumbnailGridBitmapMake('', device, fit, thumbnail.blob);
 }
 

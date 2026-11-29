@@ -23,6 +23,18 @@ import {
   texturesCollaborationRevisionParse,
   texturesCollaborationStampSame,
 } from '@/collaboration/session/revision_collaboration_textures.js';
+import {
+  TEXTURES_COLLABORATION_CANCEL_PREFIX,
+  TEXTURES_COLLABORATION_ON_DEMAND_CAPABILITY,
+  TEXTURES_COLLABORATION_THUMBNAIL_PREFIX,
+  TexturesCollaborationDemand,
+  texturesCollaborationOnDemandEnabled,
+  type TexturesCollaborationDemandStats,
+} from '@/collaboration/session/demand_collaboration_textures.js';
+import {
+  TexturesCollaborationRemoteEntries,
+  texturesCollaborationThumbnailPrepare,
+} from '@/collaboration/session/remote_collaboration_textures.js';
 
 /** Concurrent asset streams the owner sends to one member. */
 export const TEXTURES_COLLABORATION_STREAMS_PER_MEMBER = 4;
@@ -37,10 +49,19 @@ const TEXTURES_COLLABORATION_NAME_MAXIMUM = 512;
  * download leaves room under the relay's message rate for edits and locks.
  */
 export const TEXTURES_COLLABORATION_STREAMS_TOTAL = 8;
-/** Asset requests one member may repeat for the same texture. */
-export const TEXTURES_COLLABORATION_REPEATS_PER_MEMBER = 3;
-/** Distinct textures one member may request from the owner. */
-export const TEXTURES_COLLABORATION_DISTINCT_PER_MEMBER = 4096;
+/**
+ * Asset requests one member may repeat for the same texture (or thumbnail)
+ * within {@link TEXTURES_COLLABORATION_REPEATS_WINDOW_MS}: a member fetching on
+ * demand drops unused textures and fetches them again later.
+ */
+export const TEXTURES_COLLABORATION_REPEATS_PER_MEMBER = 8;
+/** Window after which a member's request counts start over. */
+export const TEXTURES_COLLABORATION_REPEATS_WINDOW_MS = 10 * 60_000;
+/**
+ * Distinct names (textures and their thumbnails) one member may request from
+ * the owner per window.
+ */
+export const TEXTURES_COLLABORATION_DISTINCT_PER_MEMBER = 3 * 4096;
 /** Largest revision notice a member parses. */
 const TEXTURES_COLLABORATION_REVISION_BYTES_MAXIMUM = 4 * 1024 * 1024;
 
@@ -116,6 +137,9 @@ export class TexturesCollaborationSession {
   private readonly queue: TexturesCollaborationServe[];
   private readonly reading: Map<number, number>;
   private readonly requestCounts: Map<number, Map<string, number>>;
+  private readonly requestCountsSince: Map<number, number>;
+  private readonly demand: TexturesCollaborationDemand;
+  private readonly remote: TexturesCollaborationRemoteEntries;
   private readonly publisher: TexturesCollaborationPublisher;
   private readonly index: TexturesCollaborationIndexPublisher;
   private readonly prefetch: TexturesCollaborationPrefetch;
@@ -148,6 +172,8 @@ export class TexturesCollaborationSession {
     this.queue = [];
     this.reading = new Map();
     this.requestCounts = new Map();
+    this.requestCountsSince = new Map();
+    this.demand = new TexturesCollaborationDemand((message) => transport.send(message));
     this.refetch = new Set();
     this.revisionPending = new Set();
     this.revisionAfter = 0;
@@ -162,6 +188,7 @@ export class TexturesCollaborationSession {
       (to, changed, generation) => this.revisionDeliver(to, changed, generation),
     );
     [this.index, this.prefetch] = this.indexCreate();
+    this.remote = new TexturesCollaborationRemoteEntries(this.demand, libraryGet, (id) => this.prefetch.nameOf(id));
     this.indexAfter = 0;
   }
 
@@ -183,6 +210,7 @@ export class TexturesCollaborationSession {
         getTextureMapCache().forget(ids);
         this.revised(ids);
       },
+      (ids) => this.remoteList(ids),
     );
     return [index, prefetch];
   }
@@ -202,6 +230,25 @@ export class TexturesCollaborationSession {
    */
   prefetchStart(): void {
     this.prefetch.start();
+  }
+
+  /**
+   * Returns what this member fetched from the owner on demand.
+   *
+   * @returns Counts and bytes.
+   */
+  demandStats(): TexturesCollaborationDemandStats {
+    return this.demand.statsGet();
+  }
+
+  /**
+   * Lists textures of an on-demand owner without fetching them (member).
+   *
+   * @param ids Texture ids.
+   */
+  private remoteList(ids: Iterable<string>): void {
+    const listed = this.remote.list(ids);
+    if (listed.size > 0) this.arrived(listed);
   }
 
   /**
@@ -241,7 +288,9 @@ export class TexturesCollaborationSession {
   }
 
   /**
-   * Requests every texture the states reference that the library lacks.
+   * Requests every texture the states reference that the library lacks. From an
+   * on-demand owner they are only listed (resolving at once): each is fetched
+   * when a surface or the texture browser shows it.
    *
    * @param states Node states.
    * @returns Resolves when all requested textures arrived, failed or timed out.
@@ -252,6 +301,10 @@ export class TexturesCollaborationSession {
     const ids = new Set<string>();
     states.forEach((state) => texturesCollaborationCollect(state.data, ids));
     const missing = [...ids].filter((id) => library.getEntryById(id) === null);
+    if (this.prefetch.isOnDemand()) {
+      this.remoteList(missing);
+      return Promise.resolve();
+    }
     return Promise.all(missing.map((id) => this.request(id))).then(() => undefined);
   }
 
@@ -265,6 +318,7 @@ export class TexturesCollaborationSession {
   received(incoming: StreamCollaborationIncoming): void {
     if (incoming.name === TEXTURES_COLLABORATION_REVISION_NAME) return this.revisionReceived(incoming.bytes);
     if (incoming.name === TEXTURES_COLLABORATION_INDEX_NAME) return this.indexReceived(incoming.bytes);
+    if (this.demand.received(incoming.name, incoming.bytes) && !this.waiters.has(incoming.name)) return;
     if (!this.waiters.has(incoming.name)) return;
     if (this.refetch.delete(incoming.name)) return this.transport.send({ t: 'asset.request', name: incoming.name });
     const library = this.libraryGet();
@@ -289,6 +343,7 @@ export class TexturesCollaborationSession {
    * @param name Texture id.
    */
   settle(name: string): void {
+    this.demand.missing(name);
     if (this.refetch.delete(name)) return this.transport.send({ t: 'asset.request', name });
     const list = this.waiters.get(name);
     this.waiters.delete(name);
@@ -302,9 +357,32 @@ export class TexturesCollaborationSession {
    * @param name Texture id.
    */
   serveQueue(to: number, name: string): void {
+    if (name.startsWith(TEXTURES_COLLABORATION_CANCEL_PREFIX))
+      return this.serveCancel(to, name.slice(TEXTURES_COLLABORATION_CANCEL_PREFIX.length));
     if (!this.serveAdmit(to, name)) return;
-    this.queue.push({ to, name });
+    const thumbnail = name.startsWith(TEXTURES_COLLABORATION_THUMBNAIL_PREFIX);
+    // Thumbnails are small and shown in lists: they go before whole files.
+    const at = thumbnail
+      ? this.queue.findIndex((item) => !item.name.startsWith(TEXTURES_COLLABORATION_THUMBNAIL_PREFIX))
+      : -1;
+    if (at < 0) this.queue.push({ to, name });
+    else this.queue.splice(at, 0, { to, name });
     this.servePump();
+  }
+
+  /**
+   * Withdraws a member's request: dropped from the queue, or its stream aborted
+   * (owner side).
+   *
+   * @param to Member.
+   * @param name Asset name the member asked for.
+   */
+  private serveCancel(to: number, name: string): void {
+    for (let index = this.queue.length - 1; index >= 0; index--) {
+      const item = this.queue[index];
+      if (item?.to === to && item.name === name) this.queue.splice(index, 1);
+    }
+    if (this.sender.abortWhere((info) => info.to === to && info.name === name, 'cancelled') > 0) this.servePump();
   }
 
   /**
@@ -317,6 +395,11 @@ export class TexturesCollaborationSession {
    * @returns True when the request should be queued.
    */
   private serveAdmit(to: number, name: string): boolean {
+    const since = this.requestCountsSince.get(to);
+    if (since === undefined || Date.now() - since > TEXTURES_COLLABORATION_REPEATS_WINDOW_MS) {
+      this.requestCounts.delete(to);
+      this.requestCountsSince.set(to, Date.now());
+    }
     const counts = this.requestCounts.get(to) ?? new Map<string, number>();
     const count = counts.get(name) ?? 0;
     if (count >= TEXTURES_COLLABORATION_REPEATS_PER_MEMBER) return false;
@@ -370,6 +453,7 @@ export class TexturesCollaborationSession {
    */
   forgetMember(to: number): void {
     this.requestCounts.delete(to);
+    this.requestCountsSince.delete(to);
     this.publisher.forgetMember(to);
     this.index.forgetMember(to);
     for (let index = this.queue.length - 1; index >= 0; index--) {
@@ -381,6 +465,8 @@ export class TexturesCollaborationSession {
   clear(): void {
     this.queue.length = 0;
     this.requestCounts.clear();
+    this.requestCountsSince.clear();
+    this.demand.clear();
     this.publisher.clear();
     this.index.clear();
     this.prefetch.clear();
@@ -425,6 +511,7 @@ export class TexturesCollaborationSession {
    * @param item Queued request.
    */
   private async serve(item: TexturesCollaborationServe): Promise<void> {
+    if (item.name.startsWith(TEXTURES_COLLABORATION_THUMBNAIL_PREFIX)) return this.serveThumbnail(item);
     const stamp = this.publisher.stamp();
     const entry = stamp.library === null ? null : textureLibraryContentFind(stamp.library, item.name);
     if (entry === null) return this.serveMissing(item);
@@ -438,6 +525,33 @@ export class TexturesCollaborationSession {
       this.publisher.hashes.remember(entry, prepared.tag);
       this.publisher.servedRecord(item.to, item.name, prepared.tag);
       this.sender.start(item.to, 'asset', prepared.bytes, item.name, mime, prepared.tag);
+    }
+    this.servePump();
+  }
+
+  /**
+   * Streams a library file's thumbnail to a member (made once by the owner's
+   * image manager and shared), tagged with the file's content hash so a
+   * revision of the file reaches members that only saw its thumbnail.
+   *
+   * @param item Queued request (a thumbnail name).
+   */
+  private async serveThumbnail(item: TexturesCollaborationServe): Promise<void> {
+    const id = item.name.slice(TEXTURES_COLLABORATION_THUMBNAIL_PREFIX.length);
+    const stamp = this.publisher.stamp();
+    const entry = stamp.library === null ? null : textureLibraryContentFind(stamp.library, id);
+    if (entry === null) return this.serveMissing(item);
+    this.reading.set(item.to, (this.reading.get(item.to) ?? 0) + 1);
+    const [prepared, tag] = await Promise.all([
+      texturesCollaborationThumbnailPrepare(entry),
+      this.publisher.hashes.of(entry, this.transport.limits.assetBytes),
+    ]);
+    this.reading.set(item.to, (this.reading.get(item.to) ?? 1) - 1);
+    if (!texturesCollaborationStampSame(stamp, this.publisher.stamp())) this.queue.unshift(item);
+    else if (prepared === null || tag === null) return this.serveMissing(item);
+    else {
+      this.publisher.servedRecord(item.to, id, tag);
+      this.sender.start(item.to, 'asset', prepared.bytes, item.name, prepared.mime, tag);
     }
     this.servePump();
   }
@@ -460,7 +574,7 @@ export class TexturesCollaborationSession {
    * @param item Queued request.
    */
   private serveMissing(item: TexturesCollaborationServe): void {
-    this.publisher.servedRecord(item.to, item.name, null);
+    this.publisher.servedRecord(item.to, texturesCollaborationServedId(item.name), null);
     this.transport.send({ t: 'asset.missing', to: item.to, name: item.name });
     this.servePump();
   }
@@ -483,12 +597,14 @@ export class TexturesCollaborationSession {
       'application/json',
     );
     const counts = this.requestCounts.get(to);
-    ids.forEach((id) => counts?.delete(id));
-    this.sender.abortWhere(
-      (info) =>
-        info.to === to && info.name !== undefined && changed.has(info.name) && info.tag !== changed.get(info.name),
-      'texture_revised',
-    );
+    ids.forEach((id) => {
+      counts?.delete(id);
+      counts?.delete(`${TEXTURES_COLLABORATION_THUMBNAIL_PREFIX}${id}`);
+    });
+    this.sender.abortWhere((info) => {
+      const id = info.name === undefined ? undefined : texturesCollaborationServedId(info.name);
+      return info.to === to && id !== undefined && changed.has(id) && info.tag !== changed.get(id);
+    }, 'texture_revised');
   }
 
   /**
@@ -502,7 +618,10 @@ export class TexturesCollaborationSession {
     const notice = texturesCollaborationRevisionParse(bytes, this.indexAfter);
     if (notice === null) return;
     this.indexAfter = notice.generation;
-    this.prefetch.indexApply(notice.ids, notice.names);
+    const onDemand =
+      notice.capabilities.has(TEXTURES_COLLABORATION_ON_DEMAND_CAPABILITY) && texturesCollaborationOnDemandEnabled();
+    this.remote.sizesSet(notice.sizes);
+    this.prefetch.indexApply(notice.ids, notice.names, onDemand);
   }
 
   /**
@@ -532,13 +651,29 @@ export class TexturesCollaborationSession {
     this.revisionAt = Date.now();
     const ids = new Set(this.revisionPending);
     this.revisionPending.clear();
+    const onDemand = this.prefetch.isOnDemand();
+    if (onDemand) this.demand.invalidate(ids);
     this.libraryGet()?.entriesRemove(ids);
     getTextureMapCache().forget(ids);
     const used = this.referenced();
     ids.forEach((id) => {
       if (this.waiters.has(id)) this.refetch.add(id);
-      else if (used.has(id)) void this.request(id);
+      else if (used.has(id) && !onDemand) void this.request(id);
     });
+    // On demand, the new content is listed again and fetched when shown.
+    if (onDemand) this.remote.list([...ids].filter((id) => this.prefetch.offeredIds()?.has(id) ?? used.has(id)));
     this.revised(ids);
   }
+}
+
+/**
+ * Returns the texture id an asset name serves (a thumbnail's texture).
+ *
+ * @param name Asset name.
+ * @returns Texture id.
+ */
+function texturesCollaborationServedId(name: string): string {
+  return name.startsWith(TEXTURES_COLLABORATION_THUMBNAIL_PREFIX)
+    ? name.slice(TEXTURES_COLLABORATION_THUMBNAIL_PREFIX.length)
+    : name;
 }

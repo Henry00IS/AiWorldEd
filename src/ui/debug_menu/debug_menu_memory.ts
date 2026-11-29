@@ -10,6 +10,10 @@ import { thumbnailGridCacheInfo } from '@/ui/thumbnail_grid/thumbnail_grid.js';
 import { bytesFormatBinary } from '@/utils/utils_bytes_format.js';
 import { debugMenuNote, debugMenuRow, debugMenuTable, type DebugMenuTab } from './debug_menu_tab.js';
 import { DebugMenuScroll } from './debug_menu_scroll.js';
+import {
+  imageManagerNetworkStats,
+  type ImageManagerNetworkStats,
+} from '@/texture/image_manager/image_manager_network_stats.js';
 import { styleFloatingPanelChromeButton } from '@/ui/floating_panel/panel_floating_title_bar.js';
 
 /** How long the status bar says what Clear cache freed. */
@@ -31,6 +35,8 @@ export interface DebugMenuMemoryInput {
   heap: { used: number; total: number; limit: number } | null;
   /** Navigator.storage.estimate(), when available. */
   storage: { usage: number; quota: number } | null;
+  /** Room textures fetched on demand, after a room was joined. */
+  network?: ImageManagerNetworkStats | null;
 }
 
 /** Debug Menu tab with best-effort RAM and VRAM figures. */
@@ -222,6 +228,7 @@ export function debugMenuMemoryGather(
         ? null
         : { used: memory.usedJSHeapSize, total: memory.totalJSHeapSize, limit: memory.jsHeapSizeLimit },
     storage,
+    network: imageManagerNetworkStats(),
   };
 }
 
@@ -247,8 +254,28 @@ export function debugMenuMemorySections(input: DebugMenuMemoryInput): DebugMenuM
         ['AI view_capture images', bytesFormatBinary(input.captures.bytes), `${input.captures.count} kept`],
       ],
     },
+    ...(input.network ? [debugMenuMemoryNetwork(input.network)] : []),
     debugMenuMemoryBrowser(input.heap, input.storage),
   ];
+}
+
+/**
+ * The section of room textures fetched from the owner on demand.
+ *
+ * @param stats Fetch counts and bytes.
+ * @returns Section.
+ */
+function debugMenuMemoryNetwork(stats: ImageManagerNetworkStats): DebugMenuMemorySection {
+  return {
+    title: 'Room textures over the network',
+    rows: [
+      ['Thumbnails fetched', bytesFormatBinary(stats.thumbnailBytes), `${stats.thumbnails} fetches`],
+      ['Full textures fetched', bytesFormatBinary(stats.fullBytes), `${stats.fulls} fetches`],
+      ['Total fetched', bytesFormatBinary(stats.thumbnailBytes + stats.fullBytes), ''],
+      ['Requests', `${stats.inFlight} in flight, ${stats.queued} queued`, ''],
+      ['Withdrawn / failed', `${stats.cancels} / ${stats.failures}`, 'no longer needed / missing or timed out'],
+    ],
+  };
 }
 
 /**

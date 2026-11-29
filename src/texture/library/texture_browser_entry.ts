@@ -1,6 +1,7 @@
 import { getImageManager } from '@/texture/image_manager/image_manager_shared.js';
-import type { ImageManagerSource } from '@/texture/image_manager/image_manager_types.js';
+import type { ImageManagerRemote, ImageManagerSource } from '@/texture/image_manager/image_manager_types.js';
 import { textureEmbeddedIdIs } from '@/texture/embedded/texture_embedded_id.js';
+import { textureRemoteBytesRegister } from './texture_remote_bytes.js';
 
 /** One texture listed in the texture browser grid. */
 export interface TextureBrowserEntry {
@@ -25,6 +26,11 @@ export interface TextureBrowserEntry {
    * in AiWorldEd/.Local): a store id with this hash shows this file.
    */
   sha256?: string;
+  /**
+   * Fetches the image from the room owner: set for room textures whose file
+   * stays with the owner (sourceFile is then an empty placeholder).
+   */
+  remote?: ImageManagerRemote;
 }
 
 /**
@@ -55,6 +61,47 @@ export function createTextureBrowserEntry(file: File, relativePath: string, orig
 }
 
 /**
+ * Creates a browser entry for a texture whose file stays with the room owner:
+ * it lists at once, and its thumbnail and full image are fetched when shown.
+ *
+ * @param id Texture id.
+ * @param fileName File name.
+ * @param byteSize Size of the owner's file, when known.
+ * @param remote Fetches the levels from the owner.
+ * @returns Entry with an empty placeholder file and a live object URL.
+ */
+export function createTextureBrowserRemoteEntry(
+  id: string,
+  fileName: string,
+  byteSize: number,
+  remote: ImageManagerRemote,
+): TextureBrowserEntry {
+  const file = new File([], fileName);
+  let kept: Blob | null = null;
+  // Bytes someone needed as a file (saving a level that embeds them, an export) are kept, so
+  // the next save, and showing the texture, reuse them instead of fetching them again.
+  const keep = async (): Promise<Blob | null> => (kept ??= await remote.full(new AbortController().signal));
+  const held: ImageManagerRemote = {
+    ...remote,
+    full: (signal) => (kept === null ? remote.full(signal) : Promise.resolve(kept)),
+  };
+  const entry: TextureBrowserEntry = {
+    id,
+    displayName: stripExtension(fileName),
+    fileName,
+    relativePath: id,
+    previewObjectUrl: URL.createObjectURL(file),
+    mimeType: 'application/octet-stream',
+    byteSize,
+    sourceFile: file,
+    remote: held,
+  };
+  textureRemoteBytesRegister(file, keep);
+  getImageManager().sourceSet(textureBrowserEntryImageSource(entry, 'collaboration'));
+  return entry;
+}
+
+/**
  * Describes an entry's image for the image manager.
  *
  * @param entry Entry.
@@ -69,6 +116,7 @@ export function textureBrowserEntryImageSource(entry: TextureBrowserEntry, origi
     url: entry.previewObjectUrl,
     hash: () => entry.sha256,
     path: () => textureBrowserEntryPath(entry),
+    ...(entry.remote === undefined ? {} : { remote: entry.remote }),
   };
 }
 

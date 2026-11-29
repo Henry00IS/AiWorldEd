@@ -349,9 +349,10 @@ describe('ManagerImage', () => {
     expect(f.manager.acquireGpu('nope', {}, { mipmaps: false, dispose: () => {} })).toBeNull();
   });
 
-  it('sizes thumbnails by their short side, never enlarged', () => {
-    expect(imageManagerThumbnailSize(1024, 512)).toEqual({ width: 512, height: 256 });
+  it('sizes thumbnails to contain: long side 256, aspect kept, never enlarged', () => {
+    expect(imageManagerThumbnailSize(1024, 512)).toEqual({ width: 256, height: 128 });
     expect(imageManagerThumbnailSize(100, 50)).toEqual({ width: 100, height: 50 });
-    expect(imageManagerThumbnailSize(8192, 64)).toEqual({ width: 1024, height: 8 });
+    expect(imageManagerThumbnailSize(8192, 64)).toEqual({ width: 256, height: 2 });
+    expect(imageManagerThumbnailSize(255, 1021)).toEqual({ width: 64, height: 256 });
   });
 });
