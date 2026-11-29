@@ -7,9 +7,11 @@ import type { ProjectFileRecord, ProjectSnapshot } from '@/project/scan/project_
 import { projectSnapshotEmpty } from '@/project/scan/project_snapshot.js';
 import type { ProjectFileSystemWatchMode } from '@/project/fs/project_file_system.js';
 import { PANEL_PROJECT_CLASS, panelProjectStylesheetEnsure } from './panel_project_styles.js';
+import { dragSourceRescue } from '@/ui/drag_source/drag_source_keeper.js';
 import { PANEL_PROJECT_PATH_DRAG_TYPE, panelProjectTileDragBind } from './panel_project_drag.js';
 import { MenuContext, type MenuContextItem } from '@/ui/menu/menu_context.js';
 import { ThumbnailGrid, thumbnailGridThumbCreate, thumbnailGridThumbSet } from '@/ui/thumbnail_grid/thumbnail_grid.js';
+import { ThumbnailGridWindow } from '@/ui/thumbnail_grid/thumbnail_grid_window.js';
 import {
   VIRTUAL_LIST_SCROLLBAR_BIND_SCROLLER_CLASS,
   virtualListScrollbarBind,
@@ -90,6 +92,12 @@ export interface PanelProjectHandlers {
   onClose: () => void;
   onActivate: (record: ProjectFileRecord) => void;
   thumbnail: (record: ProjectFileRecord) => string | null;
+  /**
+   * The file behind a tile's preview URL, when known: its preview is then
+   * decoded straight from the file, and no decoded copy of the full image stays
+   * in the browser.
+   */
+  thumbnailSource?: (record: ProjectFileRecord) => Blob | null;
   /** Context menu items of a tile; none means no menu. */
   menu?: (record: ProjectFileRecord) => MenuContextItem[];
   /**
@@ -99,6 +107,12 @@ export interface PanelProjectHandlers {
   folderDropAccepts?: (folder: string) => boolean;
   /** Handles a tile dropped onto a folder row that takes it. */
   folderDrop?: (folder: string, path: string) => void;
+}
+
+/** What the grid lists: a subfolder tile or a file tile. */
+interface PanelProjectGridItem {
+  folder: PanelProjectFolderRow | null;
+  record: ProjectFileRecord | null;
 }
 
 /**
@@ -123,6 +137,7 @@ export class PanelProject extends PanelFloating {
   private readonly scrollbars: { scroller: HTMLElement; binding: VirtualListScrollbarBinding; padding: number }[] = [];
   private scrollObserver: ResizeObserver | null = null;
   private thumbnails: ThumbnailGrid | null = null;
+  private window: ThumbnailGridWindow<PanelProjectGridItem> | null = null;
   private readonly statusLabel: HTMLElement;
   private state: PanelProjectState;
   private folder: string;
@@ -197,6 +212,7 @@ export class PanelProject extends PanelFloating {
 
   /** Fills in thumbnails that finished loading since the last render. */
   thumbnailsRefresh(): void {
+    // Only tiles in view exist; the others pick up their preview when they are built.
     this.grid.querySelectorAll<HTMLElement>('[data-file-path]').forEach((tile) => {
       const record = this.state.snapshot.files.get(tile.dataset['filePath'] ?? '');
       const thumb = tile.firstElementChild as HTMLElement | null;
@@ -264,11 +280,34 @@ export class PanelProject extends PanelFloating {
     this.gridRender();
   }
 
+  /**
+   * Shown: the grid has a size now, so it lays out and builds the tiles in
+   * view.
+   */
+  protected override onAfterShow(): void {
+    this.thumbnails?.layout();
+    this.window?.refresh();
+  }
+
+  /**
+   * Hides the browser; its grid has no size then, so every tile (and the
+   * thumbnail it holds) is let go of until it is shown again.
+   *
+   * @param force Passed on.
+   */
+  override hide(force: boolean = false): void {
+    super.hide(force);
+    this.thumbnails?.layout();
+    this.window?.refresh();
+  }
+
   /** Closes the tile menu and removes the panel. */
   override dispose(): void {
     this.menu?.dispose();
     this.menu = null;
     this.scrollObserver?.disconnect();
+    this.window?.dispose();
+    this.window = null;
     this.thumbnails?.dispose();
     this.tree.dispose();
     this.scrollbars.forEach(({ binding }) => binding.dispose());
@@ -331,6 +370,11 @@ export class PanelProject extends PanelFloating {
       minColumnPx: PANEL_PROJECT_TILE_MIN_PX,
       gapPx: PANEL_PROJECT_TILE_GAP_PX,
       tileChromePx: PANEL_PROJECT_TILE_CHROME_PX,
+    });
+    // Only the tiles in or near view exist; the rest is blank space of the same height.
+    this.window = new ThumbnailGridWindow(this.grid, this.thumbnails, {
+      key: (item) => (item.folder !== null ? `folder:${item.folder.path}` : `file:${item.record!.path}`),
+      create: (item) => (item.folder !== null ? this.folderTileElement(item.folder) : this.tileElement(item.record!)),
     });
   }
 
@@ -439,9 +483,13 @@ export class PanelProject extends PanelFloating {
     if (list.total === 0 && folders.length === 0)
       return this.gridEmpty(panelProjectNoFilesText(this.state, this.folder, query));
     const scroll = this.grid.scrollTop;
-    const folderTiles = folders.map((row) => this.folderTileElement(row));
-    this.grid.replaceChildren(...folderTiles, ...list.files.map((record) => this.tileElement(record)));
+    this.grid.querySelectorAll(`:scope > .${PANEL_PROJECT_CLASS}-empty`).forEach((message) => message.remove());
+    this.window?.itemsSet([
+      ...folders.map((folder): PanelProjectGridItem => ({ folder, record: null })),
+      ...list.files.map((record): PanelProjectGridItem => ({ folder: null, record })),
+    ]);
     this.grid.scrollTop = scroll;
+    this.window?.refresh();
     this.scrollLayout();
     this.thumbnails?.draw();
     this.statusLabel.textContent = this.gridStatusText(folders.length, list.total, list.files.length);
@@ -519,6 +567,8 @@ export class PanelProject extends PanelFloating {
   private gridEmpty(text: string): void {
     const empty = panelProjectDiv('empty');
     empty.textContent = text;
+    this.window?.itemsSet([]);
+    dragSourceRescue(this.grid);
     this.grid.replaceChildren(empty);
     this.scrollLayout();
     this.statusLabel.textContent = this.state.name === null ? 'No project open' : '0 files';
@@ -572,12 +622,8 @@ export class PanelProject extends PanelFloating {
    * @returns Thumbnail element.
    */
   private thumbElement(record: ProjectFileRecord): HTMLElement {
-    // The texture browser's thumbnail: textures fill it, drawn curves fit inside.
-    const thumb = thumbnailGridThumbCreate(
-      `${PANEL_PROJECT_CLASS}-thumb`,
-      null,
-      record.kind === 'texture' ? 'cover' : 'contain',
-    );
+    // The texture browser's thumbnail: textures and drawn curves fit inside, never cropped.
+    const thumb = thumbnailGridThumbCreate(`${PANEL_PROJECT_CLASS}-thumb`, null, 'contain');
     thumb.dataset['kind'] = record.kind;
     this.thumbShow(thumb, record);
     return thumb;
@@ -592,7 +638,7 @@ export class PanelProject extends PanelFloating {
    */
   private thumbShow(thumb: HTMLElement, record: ProjectFileRecord): void {
     const url = PANEL_PROJECT_PREVIEW_KINDS.has(record.kind) ? this.handlers.thumbnail(record) : null;
-    thumbnailGridThumbSet(thumb, url || null);
+    thumbnailGridThumbSet(thumb, url || null, url ? (this.handlers.thumbnailSource?.(record) ?? null) : null);
     if (url) {
       if (thumb.firstChild?.nodeType === Node.TEXT_NODE) thumb.firstChild.remove();
     } else thumb.textContent = PANEL_PROJECT_KIND_LABELS[record.kind] ?? '…';

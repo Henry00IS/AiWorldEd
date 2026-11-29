@@ -1,3 +1,8 @@
+import { getImageManager } from '@/texture/image_manager/image_manager_shared.js';
+import type { ImageManagerRemote, ImageManagerSource } from '@/texture/image_manager/image_manager_types.js';
+import { textureEmbeddedIdIs } from '@/texture/embedded/texture_embedded_id.js';
+import { textureRemoteBytesRegister } from './texture_remote_bytes.js';
+
 /** One texture listed in the texture browser grid. */
 export interface TextureBrowserEntry {
   /** Stable unique id for selection (usually relative path). */
@@ -21,18 +26,27 @@ export interface TextureBrowserEntry {
    * in AiWorldEd/.Local): a store id with this hash shows this file.
    */
   sha256?: string;
+  /**
+   * Fetches the image from the room owner: set for room textures whose file
+   * stays with the owner (sourceFile is then an empty placeholder).
+   */
+  remote?: ImageManagerRemote;
 }
 
 /**
  * Creates a browser entry from a File and relative path.
  *
+ * And registers its image with the image manager (keyed by the object URL).
+ *
  * @param file Browser File from the folder scan.
  * @param relativePath Path relative to the opened root folder.
+ * @param origin Where it comes from, shown in the Debug Menu (folder, project,
+ *   embedded, collaboration).
  * @returns Texture browser entry with a live object URL.
  */
-export function createTextureBrowserEntry(file: File, relativePath: string): TextureBrowserEntry {
+export function createTextureBrowserEntry(file: File, relativePath: string, origin = 'folder'): TextureBrowserEntry {
   const previewObjectUrl = URL.createObjectURL(file);
-  return {
+  const entry: TextureBrowserEntry = {
     id: relativePath,
     displayName: stripExtension(file.name),
     fileName: file.name,
@@ -42,14 +56,90 @@ export function createTextureBrowserEntry(file: File, relativePath: string): Tex
     byteSize: file.size,
     sourceFile: file,
   };
+  getImageManager().sourceSet(textureBrowserEntryImageSource(entry, origin));
+  return entry;
 }
 
 /**
- * Releases the object URL held by an entry.
+ * Creates a browser entry for a texture whose file stays with the room owner:
+ * it lists at once, and its thumbnail and full image are fetched when shown.
+ *
+ * @param id Texture id.
+ * @param fileName File name.
+ * @param byteSize Size of the owner's file, when known.
+ * @param remote Fetches the levels from the owner.
+ * @returns Entry with an empty placeholder file and a live object URL.
+ */
+export function createTextureBrowserRemoteEntry(
+  id: string,
+  fileName: string,
+  byteSize: number,
+  remote: ImageManagerRemote,
+): TextureBrowserEntry {
+  const file = new File([], fileName);
+  let kept: Blob | null = null;
+  // Bytes someone needed as a file (saving a level that embeds them, an export) are kept, so
+  // the next save, and showing the texture, reuse them instead of fetching them again.
+  const keep = async (): Promise<Blob | null> => (kept ??= await remote.full(new AbortController().signal));
+  const held: ImageManagerRemote = {
+    ...remote,
+    full: (signal) => (kept === null ? remote.full(signal) : Promise.resolve(kept)),
+  };
+  const entry: TextureBrowserEntry = {
+    id,
+    displayName: stripExtension(fileName),
+    fileName,
+    relativePath: id,
+    previewObjectUrl: URL.createObjectURL(file),
+    mimeType: 'application/octet-stream',
+    byteSize,
+    sourceFile: file,
+    remote: held,
+  };
+  textureRemoteBytesRegister(file, keep);
+  getImageManager().sourceSet(textureBrowserEntryImageSource(entry, 'collaboration'));
+  return entry;
+}
+
+/**
+ * Describes an entry's image for the image manager.
+ *
+ * @param entry Entry.
+ * @param origin Where it comes from.
+ * @returns Image source (name, file and hash follow the entry).
+ */
+export function textureBrowserEntryImageSource(entry: TextureBrowserEntry, origin: string): ImageManagerSource {
+  return {
+    name: entry.fileName,
+    origin,
+    blob: entry.sourceFile,
+    url: entry.previewObjectUrl,
+    hash: () => entry.sha256,
+    path: () => textureBrowserEntryPath(entry),
+    ...(entry.remote === undefined ? {} : { remote: entry.remote }),
+  };
+}
+
+/**
+ * Returns where an entry is listed: its path relative to the project (forward
+ * slashes, no leading one), or the display name of an embedded texture.
+ *
+ * @param entry Entry.
+ * @returns Path such as "textures/decals/dirt.png".
+ */
+export function textureBrowserEntryPath(entry: TextureBrowserEntry): string {
+  if (textureEmbeddedIdIs(entry.id)) return entry.displayName;
+  return (entry.relativePath || entry.fileName).replace(/\\/g, '/').replace(/^\/+/, '');
+}
+
+/**
+ * Releases the object URL held by an entry; the image manager lets go of its
+ * image once nothing uses it any more.
  *
  * @param entry Entry whose preview URL should be revoked.
  */
 export function revokeTextureBrowserEntry(entry: TextureBrowserEntry): void {
+  getImageManager().sourceRemove(entry.previewObjectUrl);
   URL.revokeObjectURL(entry.previewObjectUrl);
 }
 

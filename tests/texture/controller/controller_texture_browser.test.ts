@@ -7,8 +7,11 @@ import { textureSourceGateSet } from '@/texture/library/texture_source_gate.js';
 import { getTextureMapCache } from '@/texture/library/texture_map_cache.js';
 import * as THREE from 'three';
 import { mockObjectUrlApis } from '../../texture/library/utils_object_url_test.js';
+import { thumbnailGridTestSizeInstall } from '../../ui/thumbnail_grid/thumbnail_grid_test_layout.js';
 
 describe('TextureBrowserController', () => {
+  beforeEach(() => thumbnailGridTestSizeInstall());
+  afterEach(() => vi.restoreAllMocks());
   let host: HTMLElement;
   let browser: TextureBrowser;
   let library: TextureLibrary;

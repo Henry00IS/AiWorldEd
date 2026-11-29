@@ -18,8 +18,11 @@ import {
 import { FloatingPanelStack } from '@/ui/floating_panel/panel_floating_stack.js';
 import { TextureBrowserEntry } from '@/texture/library/texture_browser_entry.js';
 import { UvEditor } from '@/texture/ui/uv/uv_editor.js';
+import { thumbnailGridTestSizeInstall } from '../../../ui/thumbnail_grid/thumbnail_grid_test_layout.js';
 
 describe('TextureBrowser', () => {
+  beforeEach(() => thumbnailGridTestSizeInstall());
+  afterEach(() => vi.restoreAllMocks());
   let host: HTMLElement;
   let onOpenProject: ReturnType<typeof vi.fn<() => void>>;
   let onSelectTexture: ReturnType<typeof vi.fn<(entryId: string) => void>>;
@@ -245,7 +248,7 @@ describe('TextureBrowser', () => {
     const thumb = host.querySelector('[data-preview-thumb="true"]') as HTMLElement;
     expect(thumb.classList.contains(TEXTURE_BROWSER_THUMB_CLASS)).toBe(true);
     expect(thumb.classList.contains(THUMBNAIL_GRID_THUMB_CLASS)).toBe(true);
-    expect(thumb.dataset['thumbnailFit']).toBe('cover');
+    expect(thumb.dataset['thumbnailFit']).toBe('contain');
   });
 
   it('should bring the texture browser above the UV editor when clicked', () => {
@@ -280,14 +283,37 @@ describe('TextureBrowser', () => {
      */
     const entriesOf = (ids: readonly string[]): TextureBrowserEntry[] => ids.map((id) => createEntry(id, id, ''));
 
-    /** Lays the grid out as one 100 px row per child, scrolled by scrollTop. */
+    /**
+     * Tops of the grid's children in its content, laid out as one column of 100
+     * px rows (92 px tiles and the 8 px gap) with the window's spacers.
+     *
+     * @returns Top of each child, and the content height.
+     */
+    const contentLayout = (): { tops: Map<Element, number>; heightPx: number } => {
+      const tops = new Map<Element, number>();
+      let top = 0;
+      for (const child of browser.getGridElement().children) {
+        tops.set(child, top);
+        const spacer = (child as HTMLElement).dataset['height'];
+        top += spacer === undefined ? 100 : Number(spacer) + 8;
+      }
+      return { tops, heightPx: Math.max(0, top - 8) };
+    };
+
+    /**
+     * Shows the browser with its grid laid out as one 100 px row per tile,
+     * scrolled by scrollTop.
+     */
     const layoutFake = (): void => {
       const grid = browser.getGridElement();
+      // One narrow column in a 300 px viewport (a hidden grid builds no tile).
+      thumbnailGridTestSizeInstall(120, 300);
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
         if (this === grid) return new DOMRect(0, 0, 400, 300);
-        const index = [...grid.children].indexOf(this);
-        return new DOMRect(0, index * 100 - grid.scrollTop, 100, 100);
+        const top = contentLayout().tops.get(this);
+        return top === undefined ? new DOMRect(0, 0, 0, 0) : new DOMRect(0, top - grid.scrollTop, 100, 92);
       });
+      browser.show();
     };
 
     afterEach(() => vi.restoreAllMocks());
@@ -326,7 +352,7 @@ describe('TextureBrowser', () => {
       // A browser-like grid: 100 px rows, a 300 px viewport, scrollTop clamped to the content and
       // a scroll event after every change of the offset (user or clamp).
       let offset = 0;
-      const range = (): number => Math.max(0, grid.children.length * 100 - 300);
+      const range = (): number => Math.max(0, contentLayout().heightPx - 300);
       Object.defineProperty(grid, 'scrollTop', {
         configurable: true,
         get: () => Math.min(offset, range()),
@@ -343,7 +369,7 @@ describe('TextureBrowser', () => {
       const userTop = grid.scrollTop;
       for (let toggle = 0; toggle < 6; toggle++) {
         browser.setEntries(entriesOf(project), null, 'game');
-        expect(grid.scrollTop).toBe(1700); // clamped: the list got shorter
+        expect(grid.scrollTop).toBe(1692); // clamped: the list got shorter (20 rows, no gap after the last)
         grid.dispatchEvent(new Event('scroll'));
         browser.setEntries(entriesOf([...project, ...imported]), null, 'game');
         expect(grid.scrollTop).toBe(userTop);

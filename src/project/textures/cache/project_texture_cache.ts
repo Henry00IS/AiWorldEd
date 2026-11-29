@@ -17,6 +17,7 @@ import {
 } from '@/texture/embedded/texture_embedded_library.js';
 import type { TextureLibrary } from '@/texture/library/texture_library.js';
 import { sha256Hex } from '@/utils/utils_sha256.js';
+import { textureBlobResolve } from '@/texture/library/texture_remote_bytes.js';
 
 /**
  * Lists the embedded texture ids a level, autosave or snapshot uses.
@@ -121,7 +122,8 @@ async function projectTextureCacheNames(fileSystem: ProjectFileSystem): Promise<
  */
 async function projectTextureCacheWrite(fileSystem: ProjectFileSystem, texture: TextureEmbedded): Promise<void> {
   const parts = textureEmbeddedIdParse(texture.id)!;
-  const bytes = new Uint8Array(await texture.blob.arrayBuffer());
+  const bytes = new Uint8Array(await (await textureBlobResolve(texture.blob)).arrayBuffer());
+  if (bytes.byteLength === 0) return;
   await fileSystem.fileWrite(projectTextureCacheNamePath(parts.hash), JSON.stringify({ name: texture.name }));
   await fileSystem.fileWrite(projectTextureCacheImagePath(parts.hash, parts.extension), new Blob([bytes]));
 }

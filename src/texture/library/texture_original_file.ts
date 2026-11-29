@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { getTextureMapCache } from './texture_map_cache.js';
 import { textureImageExtension } from './texture_image_sniff.js';
+import { textureBlobResolve } from './texture_remote_bytes.js';
 
 /** A texture's image file exactly as it was loaded. */
 export interface TextureOriginalFile {
@@ -24,9 +25,10 @@ export async function textureOriginalFile(
   lookup: (id: string) => Blob | null = (id) => getTextureMapCache().getLibrary()?.getEntryById(id)?.sourceFile ?? null,
 ): Promise<TextureOriginalFile | null> {
   if (!texture.name) return null;
-  const blob = lookup(texture.name);
-  if (blob === null) return null;
+  const found = lookup(texture.name);
+  if (found === null) return null;
   try {
+    const blob = await textureBlobResolve(found);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const extension = textureImageExtension(bytes);
     return extension === null ? null : { blob: new Blob([bytes], { type: blob.type }), extension };

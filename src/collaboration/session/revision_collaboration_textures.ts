@@ -30,7 +30,25 @@ export interface TexturesCollaborationRevision {
   generation: number;
   ids: Set<string>;
   names: Map<string, string>;
+  /**
+   * Features the owner announced in its texture index ("thumb": on-demand
+   * thumbnails and textures); empty from older owners.
+   */
+  capabilities: Set<string>;
+  /** File size per id the texture index listed (newer owners). */
+  sizes: Map<string, number>;
 }
+
+/** Extra fields of a texture index notice (newer owners). */
+export interface TexturesCollaborationIndexExtras {
+  /** Features the owner serves. */
+  capabilities: readonly string[];
+  /** File size per id. */
+  sizes: ReadonlyMap<string, number>;
+}
+
+/** Longest capability list a member reads. */
+const TEXTURES_COLLABORATION_CAPABILITIES_MAXIMUM = 16;
 
 /**
  * Returns the stamp of a library.
@@ -100,15 +118,23 @@ export class TexturesCollaborationHashes {
  * @param ids Texture ids whose content changed or vanished (or every offered
  *   one).
  * @param names Display names per id (texture index only).
+ * @param extras Capabilities and sizes (texture index of newer owners only).
  * @returns JSON bytes.
  */
 export function texturesCollaborationRevisionEncode(
   generation: number,
   ids: readonly string[],
   names: ReadonlyMap<string, string> = new Map(),
+  extras: TexturesCollaborationIndexExtras | null = null,
 ): Uint8Array {
-  const notice =
-    names.size > 0 ? { v: 1, g: generation, ids, n: Object.fromEntries(names) } : { v: 1, g: generation, ids };
+  const notice = {
+    v: 1,
+    g: generation,
+    ids,
+    ...(names.size > 0 ? { n: Object.fromEntries(names) } : {}),
+    // Older members read only v, g, ids and n, so these extend the index for newer ones.
+    ...(extras === null ? {} : { c: extras.capabilities, s: Object.fromEntries(extras.sizes) }),
+  };
   return new TextEncoder().encode(JSON.stringify(notice));
 }
 
@@ -147,7 +173,7 @@ export function texturesCollaborationRevisionParse(
   } catch {
     return null;
   }
-  const notice = value as { v?: unknown; g?: unknown; ids?: unknown; n?: unknown } | null;
+  const notice = value as { v?: unknown; g?: unknown; ids?: unknown; n?: unknown; c?: unknown; s?: unknown } | null;
   if (notice?.v !== 1 || !Number.isSafeInteger(notice.g) || (notice.g as number) <= after) return null;
   if (!Array.isArray(notice.ids) || notice.ids.length > TEXTURES_COLLABORATION_REVISION_IDS_MAXIMUM) return null;
   const ids = new Set<string>();
@@ -155,7 +181,45 @@ export function texturesCollaborationRevisionParse(
     if (typeof id !== 'string' || id === '' || id.length > TEXTURES_COLLABORATION_REVISION_ID_MAXIMUM) return null;
     ids.add(id);
   }
-  return { generation: notice.g as number, ids, names: texturesCollaborationNamesParse(notice.n, ids) };
+  return {
+    generation: notice.g as number,
+    ids,
+    names: texturesCollaborationNamesParse(notice.n, ids),
+    capabilities: texturesCollaborationCapabilitiesParse(notice.c),
+    sizes: texturesCollaborationSizesParse(notice.s, ids),
+  };
+}
+
+/**
+ * Reads the capabilities of a texture index; anything unusable is dropped.
+ *
+ * @param value Received list.
+ * @returns Capabilities.
+ */
+function texturesCollaborationCapabilitiesParse(value: unknown): Set<string> {
+  const capabilities = new Set<string>();
+  if (!Array.isArray(value)) return capabilities;
+  (value as unknown[]).slice(0, TEXTURES_COLLABORATION_CAPABILITIES_MAXIMUM).forEach((item) => {
+    if (typeof item === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(item)) capabilities.add(item);
+  });
+  return capabilities;
+}
+
+/**
+ * Reads the file sizes of a texture index; sizes of unlisted ids and invalid
+ * sizes are dropped.
+ *
+ * @param value Received sizes object.
+ * @param ids Listed ids.
+ * @returns Size per id.
+ */
+function texturesCollaborationSizesParse(value: unknown, ids: ReadonlySet<string>): Map<string, number> {
+  const sizes = new Map<string, number>();
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return sizes;
+  for (const [id, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (ids.has(id) && typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) sizes.set(id, raw);
+  }
+  return sizes;
 }
 
 /**

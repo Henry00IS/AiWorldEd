@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { createTextureBrowserEntry } from '@/texture/library/texture_browser_entry.js';
 import { textureSourceBlocked, textureSourceGateSet } from '@/texture/library/texture_source_gate.js';
 import {
@@ -24,6 +24,7 @@ import { curveFileWrite } from '@/curve/model/curve_file.js';
 import { curveFromPolyline } from '@/curve/model/curve_model.js';
 import { ProjectMockDirectoryHandle } from '../fs/project_mock_directory_handle.js';
 import type { SceneFileHandle } from '@/io/scene_file/scene_file_session.js';
+import { thumbnailGridTestSizeInstall } from '../../ui/thumbnail_grid/thumbnail_grid_test_layout.js';
 
 /**
  * Builds the editor controller over a mock project.
@@ -51,6 +52,8 @@ async function settle(ms = 0): Promise<void> {
 }
 
 describe('ControllerProjectEditor', () => {
+  beforeEach(() => thumbnailGridTestSizeInstall());
+  afterEach(() => vi.restoreAllMocks());
   afterEach(() => {
     textureSourceGateSet(null);
     document.body.replaceChildren();
@@ -131,6 +134,7 @@ describe('ControllerProjectEditor', () => {
     const sceneSet = vi.spyOn(autosave, 'sceneSet');
     host.sceneLoad.mockImplementation(() => (editor.sceneLoaded(), true));
     await editor.openOrReopen();
+    editor.panel.show(); // a hidden project browser builds no tile
     editor.panel.folderSelect('maps');
     editor.panel
       .getRootElement()

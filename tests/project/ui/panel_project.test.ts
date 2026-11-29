@@ -1,11 +1,12 @@
 import { THUMBNAIL_GRID_THUMB_CLASS } from '@/ui/thumbnail_grid/thumbnail_grid.js';
 import { VIRTUAL_LIST_SCROLLBAR_BIND_SCROLLER_CLASS } from '@/ui/virtual_list/virtual_list_scrollbar_bind.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { PanelProject, type PanelProjectHandlers, type PanelProjectState } from '@/project/ui/panel_project.js';
 import { projectSnapshotEmpty } from '@/project/scan/project_snapshot.js';
 import { panelProjectSnapshotOf } from './panel_project_test_utils.js';
 import { PANEL_PROJECT_PATH_DRAG_TYPE } from '@/project/ui/panel_project_drag.js';
 import { PANEL_PROJECT_VIRTUAL_CURVES } from '@/project/ui/panel_project_view.js';
+import { thumbnailGridTestSizeInstall } from '../../ui/thumbnail_grid/thumbnail_grid_test_layout.js';
 
 /**
  * Builds a project panel with spy handlers.
@@ -45,6 +46,8 @@ function openState(paths: readonly string[]): PanelProjectState {
 }
 
 describe('PanelProject', () => {
+  beforeEach(() => thumbnailGridTestSizeInstall());
+  afterEach(() => vi.restoreAllMocks());
   afterEach(() => document.body.replaceChildren());
 
   it('offers to open a folder when no project is open', () => {

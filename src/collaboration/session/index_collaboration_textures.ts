@@ -7,6 +7,10 @@ import {
   texturesCollaborationNameClean,
   texturesCollaborationRevisionEncode,
 } from '@/collaboration/session/revision_collaboration_textures.js';
+import {
+  TEXTURES_COLLABORATION_ON_DEMAND_CAPABILITY,
+  texturesCollaborationOnDemandEnabled,
+} from '@/collaboration/session/demand_collaboration_textures.js';
 
 /**
  * Asset name of a texture index notice: every texture the owner offers. Like
@@ -30,6 +34,7 @@ export class TexturesCollaborationIndexPublisher {
   private readonly libraryGet: () => TextureLibrary | null;
   private readonly limit: () => number;
   private readonly deliver: TexturesCollaborationIndexDeliver;
+  private readonly onDemand: () => boolean;
   private readonly members: Set<number>;
   private observed: string;
   private generation: number;
@@ -42,12 +47,16 @@ export class TexturesCollaborationIndexPublisher {
    * @param libraryGet Returns the owner's texture library.
    * @param limit Returns the largest asset the relay accepts.
    * @param deliver Sends a notice to one member.
+   * @param onDemand Tells whether to announce on-demand thumbnails and
+   *   textures.
    */
   constructor(
     libraryGet: () => TextureLibrary | null,
     limit: () => number,
     deliver: TexturesCollaborationIndexDeliver,
+    onDemand: () => boolean = texturesCollaborationOnDemandEnabled,
   ) {
+    this.onDemand = onDemand;
     this.libraryGet = libraryGet;
     this.limit = limit;
     this.deliver = deliver;
@@ -117,7 +126,8 @@ export class TexturesCollaborationIndexPublisher {
   /**
    * Encodes the ids of every sendable texture, capped at the notice limit, with
    * the names embedded textures were imported under (their ids are content
-   * hashes).
+   * hashes), and, when on-demand textures are on, that capability and each
+   * file's size.
    *
    * @param generation Notice generation.
    * @returns Notice bytes.
@@ -133,10 +143,17 @@ export class TexturesCollaborationIndexPublisher {
       const name = textureEmbeddedIdIs(entry.id) ? texturesCollaborationNameClean(entry.displayName) : null;
       if (name !== null) names.set(entry.id, name);
     });
+    const extras = this.onDemand()
+      ? {
+          capabilities: [TEXTURES_COLLABORATION_ON_DEMAND_CAPABILITY],
+          sizes: new Map(entries.map((entry) => [entry.id, entry.sourceFile.size])),
+        }
+      : null;
     return texturesCollaborationRevisionEncode(
       generation,
       entries.map((entry) => entry.id),
       names,
+      extras,
     );
   }
 }
@@ -145,7 +162,8 @@ export class TexturesCollaborationIndexPublisher {
  * Member side of the texture index: keeps the library in line with what the
  * owner offers, dropping textures the owner no longer has and downloading new
  * ones a few at a time in the background, after the room scene synchronized, so
- * every owner texture becomes available for use.
+ * every owner texture becomes available for use. An owner that serves textures
+ * on demand has its new textures only listed (they are fetched when shown).
  */
 export class TexturesCollaborationPrefetch {
   private readonly libraryGet: () => TextureLibrary | null;
@@ -156,6 +174,8 @@ export class TexturesCollaborationPrefetch {
   private queue: string[];
   private running: number;
   private ready: boolean;
+  private onDemand: boolean;
+  private readonly listed: (ids: readonly string[]) => void;
 
   /**
    * Creates the prefetch.
@@ -163,12 +183,17 @@ export class TexturesCollaborationPrefetch {
    * @param libraryGet Returns the member's texture library.
    * @param request Downloads one texture; resolves when it arrived or failed.
    * @param removed Rebuilds nodes using textures the owner removed.
+   * @param listed Lists offered textures the library lacks without downloading
+   *   them (on-demand owners).
    */
   constructor(
     libraryGet: () => TextureLibrary | null,
     request: (id: string) => Promise<void>,
     removed: (ids: ReadonlySet<string>) => void,
+    listed: (ids: readonly string[]) => void = () => undefined,
   ) {
+    this.onDemand = false;
+    this.listed = listed;
     this.libraryGet = libraryGet;
     this.request = request;
     this.removed = removed;
@@ -190,6 +215,15 @@ export class TexturesCollaborationPrefetch {
   }
 
   /**
+   * Tells whether the owner serves textures on demand.
+   *
+   * @returns True after an index announcing it.
+   */
+  isOnDemand(): boolean {
+    return this.onDemand;
+  }
+
+  /**
    * Returns the textures the owner offers.
    *
    * @returns Texture ids, or null before the first index arrived.
@@ -203,8 +237,15 @@ export class TexturesCollaborationPrefetch {
    *
    * @param ids Every texture the owner offers.
    * @param names Owner display names per id (already cleaned).
+   * @param onDemand True when the owner serves textures on demand: missing ones
+   *   are only listed, and fetched when shown.
    */
-  indexApply(ids: ReadonlySet<string>, names: ReadonlyMap<string, string> = this.names): void {
+  indexApply(
+    ids: ReadonlySet<string>,
+    names: ReadonlyMap<string, string> = this.names,
+    onDemand: boolean = this.onDemand,
+  ): void {
+    this.onDemand = onDemand;
     this.offered = new Set(ids);
     this.names = names;
     const library = this.libraryGet();
@@ -224,7 +265,13 @@ export class TexturesCollaborationPrefetch {
         .filter((id) => !isDefaultCheckerTextureId(id) && !ids.has(id)),
     );
     if (gone.size > 0 && library.entriesRemove(gone) > 0) this.removed(gone);
-    this.queue = [...ids].filter((id) => library.getEntryById(id) === null);
+    const missing = [...ids].filter((id) => library.getEntryById(id) === null);
+    if (onDemand) {
+      this.queue = [];
+      if (missing.length > 0) this.listed(missing);
+      return;
+    }
+    this.queue = missing;
     this.pump();
   }
 
@@ -240,6 +287,7 @@ export class TexturesCollaborationPrefetch {
     this.names = new Map();
     this.queue = [];
     this.ready = false;
+    this.onDemand = false;
   }
 
   /** Starts downloads while slots are free. */
