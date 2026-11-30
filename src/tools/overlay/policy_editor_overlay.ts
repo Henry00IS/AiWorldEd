@@ -11,11 +11,13 @@ export type ListenerPolicyEditorOverlay = () => void;
  */
 export class PolicyEditorOverlay {
   private readonly enablers: Map<EditorOverlayId, Set<string>>;
+  private readonly suppressions: Set<string>;
   private readonly listeners: ListenerPolicyEditorOverlay[];
 
   /** Creates an empty policy (all overlays denied until enabled). */
   constructor() {
     this.enablers = new Map();
+    this.suppressions = new Set();
     this.listeners = [];
   }
 
@@ -55,12 +57,42 @@ export class PolicyEditorOverlay {
   }
 
   /**
-   * Returns whether the overlay may be shown (at least one enable reason).
+   * Suppresses all editor overlays until {@link releaseSuppress} clears every
+   * active suppression key.
+   *
+   * @param reasonKey Stable session id (e.g. `play_mode`).
+   */
+  suppress(reasonKey: string): void {
+    if (this.suppressions.has(reasonKey)) {
+      return;
+    }
+    this.suppressions.add(reasonKey);
+    this.notifyListeners();
+  }
+
+  /**
+   * Releases a global overlay suppression key.
+   *
+   * @param reasonKey Reason previously passed to {@link suppress}.
+   */
+  releaseSuppress(reasonKey: string): void {
+    if (!this.suppressions.delete(reasonKey)) {
+      return;
+    }
+    this.notifyListeners();
+  }
+
+  /**
+   * Returns whether the overlay may be shown (at least one enable reason and no
+   * active suppression).
    *
    * @param overlayId Overlay to query.
    * @returns True when a tool has opted into the overlay.
    */
   isAllowed(overlayId: EditorOverlayId): boolean {
+    if (this.suppressions.size > 0) {
+      return false;
+    }
     const reasons = this.enablers.get(overlayId);
     return !!reasons && reasons.size > 0;
   }

@@ -16,7 +16,11 @@ import {
   modifierStackMeshesIdleOwned,
 } from '@/modifier/stack/evaluate/modifier_stack_compile.js';
 import { modifierStackReplacedIds } from '@/modifier/stack/evaluate/modifier_stack_reshape.js';
-import { modifierStackStatusReset } from '@/modifier/stack/evaluate/modifier_stack_status.js';
+import {
+  modifierStackStatusRead,
+  modifierStackStatusReset,
+  modifierStackStatusWrite,
+} from '@/modifier/stack/evaluate/modifier_stack_status.js';
 import { MODIFIER_STACK_KIND_BEVEL } from '@/modifier/volume/modifier_volume_record.js';
 import { modifierStackHelpersRefresh } from '@/modifier/stack/helpers/modifier_stack_helpers.js';
 import { ModifierBevelAffectedSet } from './modifier_bevel_affected_set.js';
@@ -50,6 +54,17 @@ export function modifierBevelRefreshScene(sceneRoot: THREE.Object3D): void {
   const active = modifierVolumesActive(sceneRoot);
   const derives = modifierStackNodesActive(sceneRoot).some(modifierBevelVolumeDerives);
   for (const model of SolidModelRegistry.collectUnder(sceneRoot)) modifierBevelRefreshModel(model, active, derives);
+  for (const volume of active) {
+    if (modifierStackStatusRead(volume)) continue;
+    const settings = ModifierVolume.read(volume);
+    modifierStackStatusWrite(volume, '', {
+      captured: 0,
+      derived: 0,
+      skipped: 0,
+      unbevelled: 0,
+      steps: settings.modifiers.map(() => ({ outputs: 0, error: '' })),
+    });
+  }
   modifierStackHelpersRefresh(all);
 }
 

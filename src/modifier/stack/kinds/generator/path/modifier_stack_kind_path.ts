@@ -22,7 +22,7 @@ import {
 
 /** Hover text of the path row. */
 const MODIFIER_STACK_PATH_HINT =
-  'The path, drawn and edited in the scene with Edit or the Generator tool; scripts follow it by this object’s name. As text, like an .aipath file: {"points": [[x, y, z], ...], "segments": [{"kind": "Straight"}, ...], "closed": false}, in metres from the object’s centre';
+  'The path, drawn and edited in the scene with Edit; scripts follow it by this object’s name. As text, like an .aipath file: {"points": [[x, y, z], ...], "segments": [{"kind": "Straight"}, ...], "closed": false}, in metres from the object’s centre';
 
 /** Key assistants write a Path object's path under, as text. */
 const MODIFIER_STACK_PATH_TEXT_KEY = 'path';
@@ -36,8 +36,7 @@ export class ModifierStackKindPath extends ModifierStackKind {
   readonly id = MODIFIER_STACK_PATH_KIND;
   readonly label = 'Path';
   readonly category = 'generate' as const;
-  readonly description =
-    'A path in the scene that scripts can follow by name. Click Edit, or use the Path tool, to draw and shape it.';
+  readonly description = 'A path in the scene that scripts can follow by name. Click Edit to draw and shape it.';
   readonly fields: readonly ModifierStackField[] = [
     {
       key: MODIFIER_STACK_PATH_TEXT_KEY,

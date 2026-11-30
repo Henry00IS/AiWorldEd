@@ -40,8 +40,8 @@ export function toolInstructionForEditorTool(toolId: EditorToolId): ToolInstruct
 }
 
 /**
- * Instruction of the Generator highlight shown while an object's widgets are
- * edited.
+ * Instruction of the Generator mode shown in the status bar while an object's
+ * widgets are edited.
  */
 export const TOOL_INSTRUCTION_GENERATOR: ToolInstruction = {
   title: 'Generator',

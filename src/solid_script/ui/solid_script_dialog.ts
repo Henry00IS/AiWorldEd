@@ -51,6 +51,15 @@ function solidScriptDialogOptions(over: boolean, movable: boolean): FloatingPane
 export abstract class SolidScriptDialog extends PanelFloating {
   /** Open dialogs, the topmost last. */
   private static readonly opened: SolidScriptDialog[] = [];
+
+  /**
+   * Returns whether any SolidScript dialog is currently open on the page.
+   *
+   * @returns True when at least one dialog is mounted.
+   */
+  static hasOpen(): boolean {
+    return SolidScriptDialog.opened.some((dialog) => dialog.root.isConnected);
+  }
   /** True once the page sends keys and the clipboard through the guard. */
   private static guarding = false;
   /** Main button. */

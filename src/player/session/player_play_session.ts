@@ -48,6 +48,7 @@ export interface PlayerPlaySessionHost {
   ballSystem: PlayerBallSystem;
   getPerspectiveViewports: () => readonly Viewport3D[];
   showStatusMessage: (message: string) => void;
+  onPlayModeChanged?: (isPlaying: boolean) => void;
 }
 
 /** Play-mode pose shared with collaborators. */
@@ -234,6 +235,7 @@ export class PlayerPlaySession {
     this.showToys(viewport);
     this.hint = null;
     this.hintUpdate();
+    this.host.onPlayModeChanged?.(true);
     return true;
   }
 
@@ -362,6 +364,7 @@ export class PlayerPlaySession {
     this.activeViewport = null;
     this.activeCamera = null;
     this.cameraSnapshot = null;
+    this.host.onPlayModeChanged?.(false);
     this.host.showStatusMessage('Exited play mode');
   }
 
