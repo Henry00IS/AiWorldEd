@@ -100,7 +100,6 @@ export function panelPropertiesContainerStyle(container: HTMLElement): void {
   const palette = getActiveUiThemePalette();
   container.classList.add('editor-properties-panel');
   Object.assign(container.style, { display: 'flex', flexDirection: 'column', overflow: 'hidden' });
-  Object.assign(container.style, { width: '200px', minWidth: '200px', userSelect: 'none' });
+  Object.assign(container.style, { flex: '1', minWidth: '0', minHeight: '0', userSelect: 'none' });
   container.style.background = palette.propertiesPanelBackground;
-  container.style.borderLeft = `2px solid ${palette.panelBorderColor}`;
 }

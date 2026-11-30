@@ -4,10 +4,9 @@ import { MenuContext, MenuContextItem } from '@/ui/menu/menu_context.js';
 import { SelectionRowsRules } from '@/selection/rows/selection_rows_rules.js';
 import { OutlinerPaintSelectionState } from './outliner_paint_selection_state.js';
 import { OutlinerTree } from './outliner_tree.js';
+import { outlinerSelectionApply } from './outliner_selection_apply.js';
 import type { OutlinerDropPlacement } from './outliner_drop_placement.js';
-import { collectMeshesUnder } from '@/utils/utils_hierarchy.js';
 import { collapseToHierarchyRoots } from '@/utils/hierarchy_selection.js';
-import { SolidModel } from '@/solid/model/solid_model.js';
 import type { OutlinerRemoteHolderResolver } from '@/outliner/ui/outliner_item.js';
 import { getActiveUiThemePalette } from '@/ui/theme/theme_ui_palette.js';
 
@@ -154,6 +153,7 @@ export class PanelOutliner {
   private remoteHolderResolver: OutlinerRemoteHolderResolver | null = null;
   private editGate: OutlinerEditGate | null = null;
   private moveGate: OutlinerMoveGate | null = null;
+  private readonly selectionChangedListener = (): void => this.onMeshSelectionChanged();
 
   /**
    * Creates a new outliner panel bound to a selection manager and scene root.
@@ -183,7 +183,7 @@ export class PanelOutliner {
     this.applyContainerStyles();
     this.createTree();
     container.appendChild(this.container);
-    this.selectionManager.onSelectionChanged(() => this.onMeshSelectionChanged());
+    this.selectionManager.onSelectionChanged(this.selectionChangedListener);
   }
 
   /**
@@ -359,9 +359,22 @@ export class PanelOutliner {
     this.tree.updateSelectionStates(this.selectionManager.getSelectedObjects(), this.hierarchySelection);
   }
 
+  /**
+   * Shows the current selection: rebuilds the tree, takes the inspected rows as
+   * the outliner selection and scrolls to the last one. Used when a new
+   * Outliner pane opens mid-session.
+   */
+  syncFromSelection(): void {
+    if (this.isDisposed) return;
+    this.hierarchySelection = new Set(this.selectionManager.getInspectorObjects());
+    this.refresh();
+    this.revealLastSelectionInTree();
+  }
+
   /** Disposes the panel and removes it from the DOM. */
   dispose(): void {
     this.isDisposed = true;
+    this.selectionManager.offSelectionChanged(this.selectionChangedListener);
     if (this.MenuContext) {
       this.MenuContext.dispose();
       this.MenuContext = null;
@@ -390,12 +403,9 @@ export class PanelOutliner {
     this.container.style.flexDirection = 'column';
     this.container.style.overflow = 'hidden';
     this.container.style.background = palette.outlinerBackground;
-    this.container.style.borderLeft = `2px solid ${palette.panelBorderColor}`;
-    this.container.style.width = '220px';
-    this.container.style.minWidth = '220px';
-    this.container.style.alignSelf = 'stretch';
+    this.container.style.flex = '1';
+    this.container.style.minWidth = '0';
     this.container.style.minHeight = '0';
-    this.container.style.flexShrink = '0';
     this.container.style.userSelect = 'none';
   }
 
@@ -643,42 +653,13 @@ export class PanelOutliner {
 
   /**
    * Pushes mesh selection derived from hierarchy selection into
-   * SelectionManager. Solid model roots select their result mesh only (not
-   * every brush) so the solid can be transformed as a unit; inspector objects
-   * keep the hierarchy root.
+   * SelectionManager.
    *
    * @returns False when the selection manager refused the change (Edit Mode
    *   lock or a collaborator holding one of the objects).
    */
   private syncMeshSelectionFromHierarchy(): boolean {
-    const meshes: THREE.Mesh[] = [];
-    const inspectorObjects: THREE.Object3D[] = [];
-    this.hierarchySelection.forEach((object) => {
-      inspectorObjects.push(object);
-      if (SolidModel.isSolidModelObject(object)) {
-        this.appendSolidModelSelectionProxy(object, meshes);
-        return;
-      }
-      collectMeshesUnder(object).forEach((mesh) => {
-        if (SolidModel.isResultMesh(mesh)) return;
-        if (!meshes.includes(mesh)) meshes.push(mesh);
-      });
-    });
-    return this.selectionManager.setSelection(meshes, inspectorObjects);
-  }
-
-  /**
-   * Adds the solid model result mesh as the viewport selection proxy.
-   *
-   * @param solidRoot Solid model root group.
-   * @param meshes Mesh selection accumulator.
-   */
-  private appendSolidModelSelectionProxy(solidRoot: THREE.Object3D, meshes: THREE.Mesh[]): void {
-    const model = SolidModel.fromObject(solidRoot);
-    const resultMesh = model?.getResultMesh();
-    if (resultMesh && !meshes.includes(resultMesh)) {
-      meshes.push(resultMesh);
-    }
+    return outlinerSelectionApply(this.selectionManager, this.hierarchySelection);
   }
 
   /**

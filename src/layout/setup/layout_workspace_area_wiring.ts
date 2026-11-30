@@ -1,5 +1,7 @@
 import type { ViewportEditor } from '@/viewports/core/viewport_editor.js';
 import type { ViewportKind } from '@/viewports/core/viewport_kind.js';
+import { isAreaPanelKind, type AreaPaneKind, type AreaPanelKind } from '@/layout/area/area_pane_kind.js';
+import { createAreaLeafPayload } from '@/layout/area/area_editor_type.js';
 import { WorkspaceSwitcherBar } from '@/ui/workspace/workspace_switcher_bar.js';
 import type { WorkspaceDefinition } from '@/layout/workspace/workspace_definition.js';
 import { ControllerWorkspace } from '@/layout/workspace/controller_workspace.js';
@@ -8,7 +10,12 @@ import { AreaLayoutInteraction } from '@/layout/area/area_layout_interaction.js'
 import type { ControllerAreaLayout } from '@/layout/area/controller_area_layout.js';
 import type { ViewportRegistry } from '@/layout/viewport/viewport_registry.js';
 import type { ViewportPane } from '@/layout/viewport/viewport_pane.js';
-import { syncActivePanesFromVisibleLayout, wireReplacedPane, wireToolbarForPane } from './layout_viewport_chrome.js';
+import {
+  syncActivePanesFromVisibleLayout,
+  wirePanelPaneToolbar,
+  wireReplacedPane,
+  wireToolbarForPane,
+} from './layout_viewport_chrome.js';
 import { areEditorStorageWritesSuppressed } from '@/settings/storage/clear_editor_storage.js';
 
 /**
@@ -48,6 +55,7 @@ export function wireWorkspaceSystem(host: WorkspaceAreaWiringHost): void {
     host.getAreaLayoutController(),
     host.getViewportRegistry(),
     createStructureCallbacks(host),
+    host.getViewportChromeHost().viewportPaneLayout.getPanelPanes(),
   );
   host.setWorkspaceController(controller);
   host.getWorkspaceSwitcherBar()?.dispose();
@@ -154,14 +162,56 @@ export function wireAreaLayoutInteraction(host: WorkspaceAreaWiringHost): void {
 }
 
 /**
- * Creates a registry pane for a newly split area and attaches chrome.
+ * Creates a pane for a newly added area and attaches chrome: a 3D viewport in
+ * the viewport registry, or an Outliner / Inspector in the panel registry.
  *
  * @param host Layout wiring host.
  * @param areaId New area id.
  * @param container Pane host element.
- * @param viewportKind Viewport kind to create.
+ * @param kind 3D view or panel kind to create.
  */
 export function handleAreaLayoutAreaAdded(
+  host: WorkspaceAreaWiringHost,
+  areaId: string,
+  container: HTMLElement,
+  kind: AreaPaneKind,
+): void {
+  if (isAreaPanelKind(kind)) {
+    panelPaneAdd(host, areaId, container, kind);
+    return;
+  }
+  viewportPaneAdd(host, areaId, container, kind);
+}
+
+/**
+ * Opens an Outliner or Inspector pane in an area and wires its title bar.
+ *
+ * @param host Layout wiring host.
+ * @param areaId Area id.
+ * @param container Pane host element.
+ * @param kind Panel kind.
+ */
+function panelPaneAdd(
+  host: WorkspaceAreaWiringHost,
+  areaId: string,
+  container: HTMLElement,
+  kind: AreaPanelKind,
+): void {
+  const chromeHost = host.getViewportChromeHost();
+  const panelPanes = chromeHost.viewportPaneLayout.getPanelPanes();
+  if (panelPanes.getPaneById(areaId)?.getKind() === kind) return;
+  wirePanelPaneToolbar(chromeHost, panelPanes.addPane(areaId, container, kind));
+}
+
+/**
+ * Creates a 3D viewport pane in an area and attaches chrome.
+ *
+ * @param host Layout wiring host.
+ * @param areaId Area id.
+ * @param container Pane host element.
+ * @param viewportKind Viewport kind to create.
+ */
+function viewportPaneAdd(
   host: WorkspaceAreaWiringHost,
   areaId: string,
   container: HTMLElement,
@@ -175,13 +225,15 @@ export function handleAreaLayoutAreaAdded(
 }
 
 /**
- * Removes a registry pane when an area is joined or detached.
+ * Removes the pane of an area that was joined, detached or switched to another
+ * kind.
  *
  * @param host Layout wiring host.
  * @param areaId Removed area id.
  */
 export function handleAreaLayoutAreaRemoved(host: WorkspaceAreaWiringHost, areaId: string): void {
   host.getViewportRegistry().removePane(areaId);
+  host.getViewportChromeHost().viewportPaneLayout.getPanelPanes().removePane(areaId);
 }
 
 /**
@@ -205,19 +257,66 @@ export function handleAreaLayoutStructureChanged(host: WorkspaceAreaWiringHost):
 }
 
 /**
- * Replaces the live viewport kind when a workspace layout carries a different
- * kind for an existing area id (e.g. dual layout with TOP after a previous
- * FRONT).
+ * Replaces the live pane kind when a workspace layout carries a different kind
+ * for an existing area id (e.g. dual layout with TOP after a previous FRONT, or
+ * an Outliner where a 3D view was).
  *
  * @param host Layout wiring host.
  * @param areaId Area / pane id.
- * @param viewportKind Kind from the applied layout.
+ * @param kind Kind from the applied layout.
  */
 export function handleAreaLayoutAreaKindChanged(
   host: WorkspaceAreaWiringHost,
   areaId: string,
-  viewportKind: ViewportKind,
+  kind: AreaPaneKind,
 ): void {
+  const pane = host.getViewportRegistry().getPaneById(areaId);
+  if (!pane || isAreaPanelKind(kind)) {
+    areaPaneRecreate(host, areaId, kind);
+    return;
+  }
+  viewportPaneKindReplace(host, areaId, kind);
+}
+
+/**
+ * Switches an area to another kind on user request (type menu), keeping its
+ * place in the layout, then rewires and saves the workspace.
+ *
+ * @param host Layout wiring host.
+ * @param areaId Area id.
+ * @param kind New 3D view or panel kind.
+ */
+export function areaPaneKindReplace(host: WorkspaceAreaWiringHost, areaId: string, kind: AreaPaneKind): void {
+  if (!host.getAreaLayoutController().setAreaPaneKind(areaId, kind)) return;
+  areaPaneRecreate(host, areaId, kind);
+  handleAreaLayoutStructureChanged(host);
+}
+
+/**
+ * Closes whatever an area shows and opens a pane of another kind in a fresh
+ * container, so no chrome of the old kind stays behind.
+ *
+ * @param host Layout wiring host.
+ * @param areaId Area id.
+ * @param kind New kind.
+ */
+function areaPaneRecreate(host: WorkspaceAreaWiringHost, areaId: string, kind: AreaPaneKind): void {
+  handleAreaLayoutAreaRemoved(host, areaId);
+  const controller = host.getAreaLayoutController();
+  controller.getLayoutDom().removeContainer(areaId);
+  const container = controller.getLayoutDom().ensureContainer(createAreaLeafPayload(areaId, kind));
+  controller.apply();
+  handleAreaLayoutAreaAdded(host, areaId, container, kind);
+}
+
+/**
+ * Swaps the 3D view kind of an existing viewport pane in place.
+ *
+ * @param host Layout wiring host.
+ * @param areaId Area / pane id.
+ * @param viewportKind New viewport kind.
+ */
+function viewportPaneKindReplace(host: WorkspaceAreaWiringHost, areaId: string, viewportKind: ViewportKind): void {
   const pane = host.getViewportRegistry().getPaneById(areaId);
   if (!pane || pane.getKind() === viewportKind) return;
   const created = host.getViewportRegistry().replaceKind(areaId, viewportKind);
@@ -233,11 +332,10 @@ export function handleAreaLayoutAreaKindChanged(
  */
 function createStructureCallbacks(host: WorkspaceAreaWiringHost) {
   return {
-    onAreaAdded: (areaId: string, container: HTMLElement, viewportKind: ViewportKind) =>
-      handleAreaLayoutAreaAdded(host, areaId, container, viewportKind),
+    onAreaAdded: (areaId: string, container: HTMLElement, kind: AreaPaneKind) =>
+      handleAreaLayoutAreaAdded(host, areaId, container, kind),
     onAreaRemoved: (areaId: string) => handleAreaLayoutAreaRemoved(host, areaId),
-    onAreaKindChanged: (areaId: string, viewportKind: ViewportKind) =>
-      handleAreaLayoutAreaKindChanged(host, areaId, viewportKind),
+    onAreaKindChanged: (areaId: string, kind: AreaPaneKind) => handleAreaLayoutAreaKindChanged(host, areaId, kind),
     onStructureChanged: () => handleAreaLayoutStructureChanged(host),
   };
 }

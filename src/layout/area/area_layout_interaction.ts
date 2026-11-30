@@ -3,17 +3,19 @@ import type { AreaLeafPlacement } from './area_leaf_placement.js';
 import { AreaCornerGesture, type AreaCornerGestureHost, type AreaCornerGestureResult } from './area_corner_gesture.js';
 import { AreaSplitterOverlay } from './area_splitter_overlay.js';
 import type { ViewportKind } from '@/viewports/core/viewport_kind.js';
+import type { AreaPaneKind } from './area_pane_kind.js';
+import { areaLeafPayloadKind } from './area_editor_type.js';
 
 /** Host that applies structural layout mutations to the viewport registry. */
 export interface AreaLayoutInteractionHost {
   /**
-   * Creates a viewport for a newly split area.
+   * Creates a pane for a newly split area.
    *
    * @param areaId New area id.
    * @param container Pane host element.
-   * @param viewportKind Kind to create.
+   * @param kind 3D view or panel kind to create.
    */
-  onAreaAdded(areaId: string, container: HTMLElement, viewportKind: ViewportKind): void;
+  onAreaAdded(areaId: string, container: HTMLElement, kind: AreaPaneKind): void;
 
   /**
    * Removes a viewport when an area is joined away or detached.
@@ -119,10 +121,11 @@ export class AreaLayoutInteraction implements AreaCornerGestureHost {
   ): void {
     if (this.controller.isMaximized()) return;
     const newPayload = this.controller.splitArea(areaId, direction, ratio);
-    if (!newPayload || !newPayload.viewportKind) return;
+    const kind = newPayload ? areaLeafPayloadKind(newPayload) : null;
+    if (!newPayload || !kind) return;
     const container = this.controller.getLayoutDom().getContainer(newPayload.areaId);
     if (!container) return;
-    this.host.onAreaAdded(newPayload.areaId, container, newPayload.viewportKind);
+    this.host.onAreaAdded(newPayload.areaId, container, kind);
     this.controller.apply({ pruneMissing: true });
     this.host.onStructureChanged();
   }

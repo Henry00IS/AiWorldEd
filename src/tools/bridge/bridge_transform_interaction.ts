@@ -13,7 +13,7 @@ import {
   restoreGridSnapUserPreference,
 } from '@/transform/snap/grid_snap_shift_precision.js';
 import { ManagerInput } from '@/input/manager_input.js';
-import { PanelProperties } from '@/ui/properties/panel_properties.js';
+import { PanelPropertiesGroup } from '@/ui/properties/panel_properties_group.js';
 import { filterUnlockedObjects } from '@/utils/object_lock.js';
 import { resolveTransformTargets } from '@/selection/object/resolve_transform_targets.js';
 import { WindowPointerDragSession } from '@/utils/session_window_pointer_drag.js';
@@ -36,7 +36,7 @@ export interface DependenciesBridgeTransformInteraction {
   transformExecutor: TransformExecutor;
   gridSnap: GridSnap;
   inputManager: ManagerInput;
-  propertiesPanel: PanelProperties;
+  propertiesPanel: PanelPropertiesGroup;
   worldObject: THREE.Group;
   getUserSnapEnabled: () => boolean;
   /** Returns true when gizmo handles should follow object-local axes. */

@@ -4,7 +4,8 @@ import { ToolbarIcons } from '@/ui/toolbar/toolbar_icons.js';
 import { PanelMenu } from '@/ui/menu/panel_menu.js';
 import { appendMenuDropdownCaret } from '@/ui/menu/menu_dropdown_caret.js';
 import { MenuOutsidePointerClose } from '@/ui/menu/menu_outside_pointer_close.js';
-import { ViewportKind, getViewportKindDisplayLabel } from '@/viewports/core/viewport_kind.js';
+import { VIEWPORT_KIND_MENU_ORDER, ViewportKind } from '@/viewports/core/viewport_kind.js';
+import { getAreaPaneKindDisplayLabel, type AreaPaneKind } from '@/layout/area/area_pane_kind.js';
 import { buildViewportTypeMenuEntries } from './viewport_type_menu.js';
 import { UiStackLayers } from '@/ui/stack/ui_stack_layers.js';
 import { getActiveUiThemePalette } from '@/ui/theme/theme_ui_palette.js';
@@ -35,9 +36,10 @@ export class ViewportToolbar {
   private onProjectedGridToggle: ((visible: boolean) => void) | null;
   private onFit: (() => void) | null;
   private onToggleMaximize: (() => void) | null;
-  private onViewportKindChange: ((kind: ViewportKind) => void) | null;
+  private onViewportKindChange: ((kind: AreaPaneKind) => void) | null;
   private currentMode: ShadingMode;
-  private currentKind: ViewportKind;
+  private currentKind: AreaPaneKind;
+  private typeMenuKinds: readonly AreaPaneKind[];
   private contentWireframesActive: boolean;
   private meshWireframesActive: boolean;
   private projectedGridActive: boolean;
@@ -69,6 +71,7 @@ export class ViewportToolbar {
     this.onViewportKindChange = null;
     this.currentMode = initialMode;
     this.currentKind = ViewportKind.PERSPECTIVE;
+    this.typeMenuKinds = VIEWPORT_KIND_MENU_ORDER;
     this.contentWireframesActive = true;
     this.meshWireframesActive = false;
     this.projectedGridActive = true;
@@ -157,23 +160,43 @@ export class ViewportToolbar {
   }
 
   /**
-   * Registers the callback invoked when the user picks a viewport type.
+   * Registers the callback invoked when the user picks a type in the menu.
    *
    * @param callback Kind change handler.
    */
-  setOnViewportKindChange(callback: (kind: ViewportKind) => void): void {
+  setOnViewportKindChange(callback: (kind: AreaPaneKind) => void): void {
     this.onViewportKindChange = callback;
   }
 
   /**
-   * Updates the type menu selection and title label for a viewport kind.
+   * Updates the type menu selection and title label for a pane kind.
    *
-   * @param kind Active viewport kind.
+   * @param kind Active pane kind.
    */
-  setViewportKind(kind: ViewportKind): void {
+  setViewportKind(kind: AreaPaneKind): void {
     this.currentKind = kind;
-    this.setTitle(getViewportKindDisplayLabel(kind));
+    this.setTitle(getAreaPaneKindDisplayLabel(kind));
     this.rebuildTypeMenu();
+  }
+
+  /**
+   * Sets which kinds the type menu offers (3D views only by default).
+   *
+   * @param kinds Kinds in menu order.
+   */
+  setTypeMenuKinds(kinds: readonly AreaPaneKind[]): void {
+    this.typeMenuKinds = kinds;
+    this.rebuildTypeMenu();
+  }
+
+  /**
+   * Keeps only the type menu and the maximize button, for panes that show a
+   * panel instead of a 3D view.
+   */
+  layoutControlsOnlyApply(): void {
+    this.buttonRow.style.display = 'none';
+    this.maximizeButton.style.marginLeft = 'auto';
+    this.container.appendChild(this.maximizeButton);
   }
 
   /**
@@ -489,10 +512,14 @@ export class ViewportToolbar {
       this.typeMenuPanel.getElement().remove();
       this.typeMenuPanel = null;
     }
-    const entries = buildViewportTypeMenuEntries(this.currentKind, (kind) => {
-      this.closeTypeMenu();
-      this.onViewportKindChange?.(kind);
-    });
+    const entries = buildViewportTypeMenuEntries(
+      this.currentKind,
+      (kind) => {
+        this.closeTypeMenu();
+        this.onViewportKindChange?.(kind);
+      },
+      this.typeMenuKinds,
+    );
     this.typeMenuPanel = new PanelMenu(entries, () => this.closeTypeMenu());
     this.titleWrapper.appendChild(this.typeMenuPanel.getElement());
   }

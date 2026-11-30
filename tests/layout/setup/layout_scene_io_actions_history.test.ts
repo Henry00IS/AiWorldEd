@@ -10,7 +10,7 @@ import {
 import { ManagerSelection } from '@/selection/object/manager_selection.js';
 import type { CoordinatorFaceMode } from '@/tools/face/coordinator_face_mode.js';
 import type { ControllerSnapSettings } from '@/tools/snap/controller_snap_settings.js';
-import type { PanelProperties } from '@/ui/properties/panel_properties.js';
+import type { PanelPropertiesGroup } from '@/ui/properties/panel_properties_group.js';
 
 describe('applyLayoutHistoryChange status feedback', () => {
   it('reports Undo after undoing a command', () => {
@@ -74,7 +74,7 @@ function createHistoryContext(): { context: LayoutHistoryChangeContext; statusMe
     clipPlaneHandler: null,
     snapSettingsController: { rebakeWorldTexturesIfLocked: () => {} } as unknown as ControllerSnapSettings,
     worldObject: new THREE.Group(),
-    propertiesPanel: {} as unknown as PanelProperties,
+    propertiesPanel: {} as unknown as PanelPropertiesGroup,
     refreshAfterWorldMutation: () => {},
     showStatusMessage: (message) => statusMessages.push(message),
   };

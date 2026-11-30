@@ -1,4 +1,9 @@
-import { createViewportLeafPayload, type AreaLeafPayload } from './area_editor_type.js';
+import {
+  areaLeafPayloadKind,
+  areaLeafPayloadKindSet,
+  createAreaLeafPayload,
+  type AreaLeafPayload,
+} from './area_editor_type.js';
 import { FactoryAreaId } from './factory_area_id.js';
 import { AreaLayoutDom } from './area_layout_dom.js';
 import {
@@ -16,7 +21,7 @@ import { checkAreaJoin } from './policy_area_join.js';
 import { serializeAreaLayout, deserializeAreaLayout } from './area_layout_serializer.js';
 import type { AreaSplitDirection } from './area_split_direction.js';
 import { createAreaLeafNode, isAreaLeafNode, type AreaTreeNode } from './area_tree_node.js';
-import type { ViewportKind } from '@/viewports/core/viewport_kind.js';
+import type { AreaPaneKind } from './area_pane_kind.js';
 
 /** Callback that receives leaf placements after a layout change. */
 export type AreaLayoutChangeHandler = (placements: readonly AreaLeafPlacement[]) => void;
@@ -184,21 +189,21 @@ export class ControllerAreaLayout {
    * @param areaId Area to split.
    * @param direction Split axis.
    * @param ratio Fraction kept by the original area.
-   * @param newViewportKind Kind for the new pane (defaults to source kind).
+   * @param newKind Kind for the new pane (defaults to source kind).
    * @returns New area payload, or null when split failed.
    */
   splitArea(
     areaId: string,
     direction: AreaSplitDirection,
     ratio: number,
-    newViewportKind?: ViewportKind,
+    newKind?: AreaPaneKind,
   ): AreaLeafPayload | null {
     if (this.maximizedAreaId !== null) return null;
     const leaf = findAreaLeafById(this.root, areaId);
     if (!leaf) return null;
-    const kind = newViewportKind ?? leaf.payload.viewportKind;
+    const kind = newKind ?? areaLeafPayloadKind(leaf.payload);
     if (!kind) return null;
-    const newPayload = createViewportLeafPayload(this.idFactory.nextId(), kind);
+    const newPayload = createAreaLeafPayload(this.idFactory.nextId(), kind);
     this.root = splitAreaLeaf(this.root, areaId, direction, ratio, newPayload);
     this.apply({ pruneMissing: true });
     return newPayload;
@@ -260,16 +265,17 @@ export class ControllerAreaLayout {
   }
 
   /**
-   * Updates viewport kind metadata on a leaf payload (DOM container unchanged).
+   * Updates the kind on a leaf payload, 3D view or panel (DOM container
+   * unchanged).
    *
    * @param areaId Target area.
-   * @param viewportKind New kind.
+   * @param kind New kind.
    * @returns True when updated.
    */
-  setViewportKind(areaId: string, viewportKind: ViewportKind): boolean {
+  setAreaPaneKind(areaId: string, kind: AreaPaneKind): boolean {
     const leaf = findAreaLeafById(this.root, areaId);
     if (!leaf) return false;
-    leaf.payload.viewportKind = viewportKind;
+    areaLeafPayloadKindSet(leaf.payload, kind);
     return true;
   }
 

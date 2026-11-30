@@ -1,4 +1,5 @@
-import { createViewportLeafPayload } from './area_editor_type.js';
+import { createAreaLeafPayload, createViewportLeafPayload } from './area_editor_type.js';
+import { AreaPanelKind } from './area_pane_kind.js';
 import { createAreaLeafNode, createAreaSplitNode, type AreaTreeNode } from './area_tree_node.js';
 import { ViewportKind } from '@/viewports/core/viewport_kind.js';
 
@@ -8,7 +9,47 @@ export const DEFAULT_AREA_IDS = {
   front: 'pane_front',
   side: 'pane_side',
   perspective: 'pane_perspective',
+  outliner: 'pane_outliner',
+  inspector: 'pane_inspector',
 } as const;
+
+/**
+ * Share of the window width kept by the 3D views when the panel column sits on
+ * the right; the column keeps roughly the width the fixed side panels had.
+ */
+export const AREA_PANEL_COLUMN_VIEWS_RATIO = 0.78;
+
+/** Share of the panel column height taken by the Outliner on top. */
+export const AREA_PANEL_COLUMN_OUTLINER_RATIO = 0.35;
+
+/**
+ * Builds the right-hand panel column: Outliner on top, Inspector below.
+ *
+ * @param outlinerAreaId Area id for the Outliner.
+ * @param inspectorAreaId Area id for the Inspector.
+ * @returns Column subtree.
+ */
+export function createPanelColumnLayout(
+  outlinerAreaId: string = DEFAULT_AREA_IDS.outliner,
+  inspectorAreaId: string = DEFAULT_AREA_IDS.inspector,
+): AreaTreeNode {
+  return createAreaSplitNode(
+    'vertical',
+    AREA_PANEL_COLUMN_OUTLINER_RATIO,
+    createAreaLeafNode(createAreaLeafPayload(outlinerAreaId, AreaPanelKind.OUTLINER)),
+    createAreaLeafNode(createAreaLeafPayload(inspectorAreaId, AreaPanelKind.INSPECTOR)),
+  );
+}
+
+/**
+ * Places a 3D view arrangement on the left and the panel column on the right.
+ *
+ * @param viewsRoot Layout tree of the 3D views.
+ * @returns Layout tree root with the panel column.
+ */
+export function createLayoutWithPanelColumn(viewsRoot: AreaTreeNode): AreaTreeNode {
+  return createAreaSplitNode('horizontal', AREA_PANEL_COLUMN_VIEWS_RATIO, viewsRoot, createPanelColumnLayout());
+}
 
 /**
  * Single full-workspace perspective area.
