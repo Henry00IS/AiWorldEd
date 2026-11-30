@@ -37,7 +37,7 @@ export class ModifierStackKindPath extends ModifierStackKind {
   readonly label = 'Path';
   readonly category = 'generate' as const;
   readonly description =
-    'A path in the scene that scripts can follow by name. Click Edit, or use the Path tool, to draw and shape it.';
+    'A path in the scene that scripts can follow by name. Click Edit, or use the Generator tool, to draw and shape it.';
   readonly fields: readonly ModifierStackField[] = [
     {
       key: MODIFIER_STACK_PATH_TEXT_KEY,

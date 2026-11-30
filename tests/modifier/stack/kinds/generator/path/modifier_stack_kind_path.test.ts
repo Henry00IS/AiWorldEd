@@ -220,4 +220,11 @@ describe('Path objects', () => {
     expect(modifierStackPathObjectAsset(kind.normalizeParameters({ ...stored, path: 'nope' }))).toEqual(STRETCH);
     expect(stored).not.toHaveProperty('path');
   });
+
+  it('names Edit and the Generator tool in its description instead of a nonexistent Path tool', () => {
+    const kind = modifierStackKindFind(MODIFIER_STACK_PATH_KIND)!;
+    expect(kind.description).toContain('Edit');
+    expect(kind.description).toContain('Generator tool');
+    expect(kind.description).not.toContain('Path tool');
+  });
 });
