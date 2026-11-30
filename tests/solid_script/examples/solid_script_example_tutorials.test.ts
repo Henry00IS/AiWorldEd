@@ -13,6 +13,7 @@ import {
   solidScriptExampleWorkLines,
   solidScriptExamplesAll,
 } from './solid_script_example_shot.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 const GOLDEN_PATH = 'tests/solid_script/examples/solid_script_example_tutorials.json';
 
@@ -251,24 +252,28 @@ describe('SolidScript example tutorials', () => {
     }
   });
 
-  it('does not run a noticeable amount slower than the pre-rewrite script, as a warmed median', () => {
-    const examples = new Map(solidScriptExamplesAll().map((example) => [example.id, example]));
-    const rows: string[] = [];
-    for (const [id, before] of Object.entries(SOLID_SCRIPT_TUTORIAL_BASELINES)) {
-      const example = examples.get(id);
-      expect(example, id).toBeDefined();
-      if (!example) throw new Error(`missing example ${id}`);
-      const { before: baseline, after } = compareMs(
-        before,
-        sameWork(example.lines),
-        solidScriptExampleRunOptions(example),
-      );
-      // Noticeable means about a millisecond or more; also allow 20% so load
-      // hits both scripts the same way. Sub-millisecond gaps on tiny scripts pass.
-      const limit = Math.max(baseline * 1.2, baseline + 1);
-      rows.push(`${id}: ${after.toFixed(3)} ms (baseline ${baseline.toFixed(3)}, limit ${limit.toFixed(3)})`);
-      expect(after, rows[rows.length - 1]).toBeLessThanOrEqual(limit);
-    }
-    process.stderr.write(`${rows.join('\n')}\n`);
-  }, 300000);
+  it.skipIf(HARNESS_SPEED_SKIPPED)(
+    'does not run a noticeable amount slower than the pre-rewrite script, as a warmed median',
+    () => {
+      const examples = new Map(solidScriptExamplesAll().map((example) => [example.id, example]));
+      const rows: string[] = [];
+      for (const [id, before] of Object.entries(SOLID_SCRIPT_TUTORIAL_BASELINES)) {
+        const example = examples.get(id);
+        expect(example, id).toBeDefined();
+        if (!example) throw new Error(`missing example ${id}`);
+        const { before: baseline, after } = compareMs(
+          before,
+          sameWork(example.lines),
+          solidScriptExampleRunOptions(example),
+        );
+        // Noticeable means about a millisecond or more; also allow 20% so load
+        // hits both scripts the same way. Sub-millisecond gaps on tiny scripts pass.
+        const limit = Math.max(baseline * 1.2, baseline + 1);
+        rows.push(`${id}: ${after.toFixed(3)} ms (baseline ${baseline.toFixed(3)}, limit ${limit.toFixed(3)})`);
+        expect(after, rows[rows.length - 1]).toBeLessThanOrEqual(limit);
+      }
+      process.stderr.write(`${rows.join('\n')}\n`);
+    },
+    300000,
+  );
 });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SolidCompiledPolygon } from '@/solid/algorithm/compile/solid_compiled_polygon.js';
 import { SeamEdgeCornerCollector } from './seam_edge_corner_collector.js';
 import { SeamPolygonTriangulator } from './seam_polygon_triangulator.js';
+import { SeamCornerSnapper } from './seam_corner_snapper.js';
 
 /** Outline and triangle order of one polygon after corner insertion. */
 export interface SeamConformedOutline {
@@ -12,19 +13,24 @@ export interface SeamConformedOutline {
 }
 
 /**
- * Inserts the corners other polygons have on a polygon's edges into its outline
- * and triangulates the result, so neighbouring triangles share every vertex
- * along a seam.
+ * Snaps a polygon's corners onto the corners neighbouring polygons share,
+ * inserts the corners other polygons have on its edges into its outline and
+ * triangulates the result, so neighbouring triangles share every vertex along a
+ * seam.
  */
 export class SeamPolygonConformer {
   private readonly triangulator = new SeamPolygonTriangulator();
 
   /**
-   * Creates a conformer reading corners through a collector.
+   * Creates a conformer reading corners through a collector and a snapper.
    *
    * @param collector Finds corners lying inside an edge.
+   * @param snapper Moves corners onto their shared representative.
    */
-  constructor(private readonly collector: SeamEdgeCornerCollector) {}
+  constructor(
+    private readonly collector: SeamEdgeCornerCollector,
+    private readonly snapper: SeamCornerSnapper,
+  ) {}
 
   /**
    * Conforms every polygon of one brush.
@@ -39,23 +45,56 @@ export class SeamPolygonConformer {
   }
 
   /**
-   * Conforms one outline.
+   * Conforms one outline. An outline whose corners snap together into less than
+   * an area keeps no triangles.
    *
    * @param vertices Polygon vertices.
-   * @returns Conformed outline, or null when no edge gained a corner.
+   * @returns Conformed outline, or null when no corner moved or was inserted.
    */
   conformPolygon(vertices: readonly THREE.Vector3[]): SeamConformedOutline | null {
     if (vertices.length < 3) return null;
-    let conformed: THREE.Vector3[] | null = null;
-    for (let index = 0; index < vertices.length; index++) {
-      const start = vertices[index]!;
-      const corners = this.collector.collect(start, vertices[(index + 1) % vertices.length]!, vertices);
-      if (corners.length === 0 && !conformed) continue;
-      conformed ??= vertices.slice(0, index);
-      conformed.push(start, ...corners);
-    }
-    if (!conformed || !this.triangulator.outlineHasArea(vertices)) return null;
+    const snapped = this.snapper.snapOutline(vertices);
+    const conformed = this.insertEdgeCorners(snapped);
+    if (snapped === vertices && conformed.length === vertices.length) return null;
+    if (!this.triangulator.outlineHasArea(vertices)) return null;
+    if (!this.triangulator.outlineHasArea(snapped)) return { vertices: snapped.slice(), triangleCorners: [] };
     return { vertices: conformed, triangleCorners: this.triangulator.triangulate(conformed) };
+  }
+
+  /**
+   * Inserts the corners lying inside each edge of a snapped outline.
+   *
+   * @param outline Snapped outline.
+   * @returns Outline with the inserted corners in place.
+   */
+  private insertEdgeCorners(outline: readonly THREE.Vector3[]): THREE.Vector3[] {
+    const conformed: THREE.Vector3[] = [];
+    for (let index = 0; index < outline.length; index++) {
+      const start = outline[index]!;
+      conformed.push(start, ...this.edgeCorners(start, outline[(index + 1) % outline.length]!, outline));
+    }
+    return conformed;
+  }
+
+  /**
+   * Snapped corners to insert into one edge of a snapped outline, leaving out
+   * corners that snap onto a corner the outline has already or onto the corner
+   * before them.
+   *
+   * @param start Edge start.
+   * @param end Edge end.
+   * @param outline Snapped outline.
+   * @returns Corners in order from start to end.
+   */
+  private edgeCorners(start: THREE.Vector3, end: THREE.Vector3, outline: readonly THREE.Vector3[]): THREE.Vector3[] {
+    const corners: THREE.Vector3[] = [];
+    for (const corner of this.collector.collect(start, end, outline)) {
+      const snapped = this.snapper.snap(corner);
+      const previous = corners[corners.length - 1];
+      if (previous?.equals(snapped) || outline.some((vertex) => vertex.equals(snapped))) continue;
+      corners.push(snapped);
+    }
+    return corners;
   }
 }
 

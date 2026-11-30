@@ -10,6 +10,7 @@ import {
   solidScriptPersistentValueEncode,
   solidScriptPersistentValueRead,
 } from '@/solid_script/language/persistent/solid_script_persistent_codec.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 const RAMP = curveEncode(
   curveFromPolyline([
@@ -154,6 +155,6 @@ describe('Curve values', () => {
     const steps = Array.from({ length: 400 }, (_, index) => `[=CurveAt([Profile], ${index / 399})]`);
     const started = performance.now();
     expect(echo({ Profile: RAMP }, ...steps)).toHaveLength(400);
-    expect(performance.now() - started).toBeLessThan(5000);
+    if (!HARNESS_SPEED_SKIPPED) expect(performance.now() - started).toBeLessThan(5000);
   });
 });

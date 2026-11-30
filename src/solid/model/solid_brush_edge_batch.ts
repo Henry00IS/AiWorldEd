@@ -6,6 +6,7 @@ import { SolidOperation, solidOperationBrushRead } from '@/solid/types/solid_ope
 import { modifierStackDerivedByRoot } from '@/modifier/stack/evaluate/modifier_stack_compile.js';
 import type { SolidBrushInstance } from './solid_brush_instance.js';
 import { SolidBrushEdgeHullCache, type SolidBrushEdgeHullEntry } from './solid_brush_edge_hull_cache.js';
+import { solidBrushLocalEdgePositions } from './solid_brush_local_edges.js';
 
 /** UserData flag on merged static brush-edge LineSegments under a solid root. */
 export const SOLID_BRUSH_EDGE_BATCH_USERDATA_KEY = 'isSolidBrushEdgeBatch';
@@ -506,14 +507,13 @@ export class SolidBrushEdgeBatch {
    * @returns Flat xyz Float32Array, or null when empty.
    */
   private static extractLocalEdgePositions(geometry: THREE.BufferGeometry): Float32Array | null {
-    const edges = new THREE.EdgesGeometry(geometry, 1);
-    const attribute = edges.getAttribute('position');
+    const { attribute, dispose } = solidBrushLocalEdgePositions(geometry);
     if (!attribute || attribute.count < 2) {
-      edges.dispose();
+      dispose();
       return null;
     }
     const localPositions = this.copyAttributeToFloat32(attribute);
-    edges.dispose();
+    dispose();
     return localPositions;
   }
 

@@ -5,6 +5,7 @@ import { solidScriptConditionHolds } from '@/solid_script/language/solid_script_
 import { solidScriptParameter, solidScriptParameterOf } from './solid_script_command_parameters.js';
 import type { SolidScriptBlockRun } from '@/solid_script/language/solid_script_machine_types.js';
 import { solidScriptDataBlur } from '@/solid_script/language/solid_script_data_blur.js';
+import { SOLID_SCRIPT_REPEAT_ROUNDS_MAX, solidScriptLimitCount } from '@/solid_script/language/solid_script_limits.js';
 import { solidScriptOfEmpty } from '@/solid_script/language/solid_script_select.js';
 import { SolidScriptDictionary, SolidScriptElement } from '@/solid_script/language/solid_script_value.js';
 
@@ -43,7 +44,7 @@ export function solidScriptDataItems(
 }
 
 /**
- * Reads Rounds: a whole number of 0 or more.
+ * Reads Rounds: a whole number of 0 or more, no more than a Repeat may run.
  *
  * @param run Running line.
  * @returns Rounds.
@@ -52,6 +53,10 @@ function solidScriptDataBlurRounds(run: SolidScriptBlockRun): number {
   const rounds = run.value('rounds');
   if (typeof rounds !== 'number' || rounds < 0 || !Number.isInteger(rounds))
     throw new Error('Rounds needs a whole number of 0 or more, such as 3');
+  if (rounds > SOLID_SCRIPT_REPEAT_ROUNDS_MAX)
+    throw new Error(
+      `Blur Data would run ${solidScriptLimitCount(rounds)} rounds, more than ${solidScriptLimitCount(SOLID_SCRIPT_REPEAT_ROUNDS_MAX)}. Change Rounds, such as 3.`,
+    );
   return rounds;
 }
 
@@ -67,6 +72,7 @@ export const SOLID_SCRIPT_COMMANDS_DATA: readonly SolidScriptCommand[] = [
     stops: [
       'No items: an empty Of with nothing in [$Selected.Faces].',
       'Rounds that is not a whole number of 0 or more.',
+      `More than ${solidScriptLimitCount(SOLID_SCRIPT_REPEAT_ROUNDS_MAX)} rounds.`,
     ],
     parameters: [
       solidScriptParameter(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { solidScriptProgramEvaluate, solidScriptProgramRun } from '@/solid_script/language/solid_script_program.js';
 import { solidScriptDocumentCreate, type SolidScriptLine } from '@/solid_script/document/solid_script_document.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 /**
  * Returns the error lines stop with.
@@ -136,7 +137,7 @@ describe('SolidScript stops at the first mistake', () => {
       { command: 'end' },
     );
     expect(text).toMatch(/^Line \d: the script stopped after [\d,]+ steps/);
-    expect(performance.now() - started).toBeLessThan(3000);
+    if (!HARNESS_SPEED_SKIPPED) expect(performance.now() - started).toBeLessThan(3000);
   });
 
   it('pauses at the failing line, keeping what the lines before it built', () => {

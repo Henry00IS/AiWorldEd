@@ -3,6 +3,7 @@ import { SolidBrush } from '@/solid/brush/solid_brush.js';
 import { SolidBrushFactory } from '@/solid/brush/solid_brush_factory.js';
 import { SolidOperation, solidOperationBrushRead } from '@/solid/types/solid_operation.js';
 import { SolidBrushEdgeMaterials, SOLID_BRUSH_EDGE_USERDATA_KEY } from './solid_brush_edge_materials.js';
+import { solidBrushLocalEdgesBuild } from './solid_brush_local_edges.js';
 
 /** UserData key marking a mesh as a solid brush volume helper. */
 export const SOLID_BRUSH_USERDATA_KEY = 'isSolidBrush';
@@ -633,7 +634,7 @@ export class SolidBrushVisual {
    */
   private static attachWireframe(mesh: THREE.Mesh, operation: SolidOperation): void {
     this.stripLegacyOccludedEdges(mesh);
-    const edgeGeometry = new THREE.EdgesGeometry(mesh.geometry, 1);
+    const edgeGeometry = solidBrushLocalEdgesBuild(mesh.geometry);
     if (!edgeGeometry.boundingSphere) {
       edgeGeometry.computeBoundingSphere();
     }

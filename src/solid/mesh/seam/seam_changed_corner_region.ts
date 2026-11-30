@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SEAM_CORNER_ON_EDGE_DISTANCE } from './seam_constants.js';
+import { SEAM_CHANGE_REACH } from './seam_constants.js';
 
 /**
  * The corners that appeared or vanished in one refresh, used to find the
@@ -58,7 +58,7 @@ export class SeamChangedCornerRegion {
    * @returns True when some changed corner can touch an edge inside the box.
    */
   touchesBox(box: THREE.Box3): boolean {
-    const reach = SEAM_CORNER_ON_EDGE_DISTANCE;
+    const reach = SEAM_CHANGE_REACH;
     if (!seamBoxesOverlap(this.bounds, box, reach)) return false;
     const sorted = this.sortedCorners();
     const count = sorted.length / 3;

@@ -416,9 +416,7 @@ export class SolidModel {
    *   inserts.
    */
   addBrushInstancesBatch(instances: SolidBrushInstance[], previewSize: number = 2, rebuild: boolean = true): void {
-    for (const instance of instances) {
-      this.brushes.registerBrushAt(instance, this.brushes.getBrushCount(), previewSize);
-    }
+    this.brushes.registerBrushesAtEnd(instances, previewSize);
     this.markDirty();
     if (rebuild) {
       this.rebuild(true);
