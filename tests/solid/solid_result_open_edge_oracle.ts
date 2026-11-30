@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 
 /** Position attribute of a result mesh. */
 type SolidResultPositions = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
@@ -8,6 +8,7 @@ interface SolidResultEdgeGroup {
   reverseKey: string;
   length: number;
   count: number;
+  midpoint: THREE.Vector3;
 }
 
 /**
@@ -17,12 +18,15 @@ interface SolidResultEdgeGroup {
  * so this counts T-junctions, near-equal corners and real gaps alike.
  *
  * @param mesh Result mesh, indexed or not.
+ * @param within Box to count only the edges whose midpoint lies inside, or
+ *   undefined for all edges.
  * @returns Open edge length, in mesh units.
  */
-export function solidResultOpenEdgeLength(mesh: THREE.Mesh): number {
+export function solidResultOpenEdgeLength(mesh: THREE.Mesh, within?: THREE.Box3): number {
   const groups = solidResultEdgeGroups(mesh);
   let open = 0;
   for (const group of groups.values()) {
+    if (within && !within.containsPoint(group.midpoint)) continue;
     const back = groups.get(group.reverseKey)?.count ?? 0;
     open += Math.max(0, group.count - back) * group.length;
   }
@@ -75,6 +79,11 @@ function solidResultAddEdge(
       reverseKey: `${endKey}|${startKey}`,
       length: solidResultDistance(position, start, end),
       count: 1,
+      midpoint: new THREE.Vector3(
+        (position.getX(start) + position.getX(end)) / 2,
+        (position.getY(start) + position.getY(end)) / 2,
+        (position.getZ(start) + position.getZ(end)) / 2,
+      ),
     });
 }
 

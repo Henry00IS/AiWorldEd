@@ -4,8 +4,10 @@ import { SolidBrushFactory } from '@/solid/brush/solid_brush_factory.js';
 import type { SolidBrush } from '@/solid/brush/solid_brush.js';
 import { SolidBrushInstance } from '@/solid/model/solid_brush_instance.js';
 import { SolidCsgCompiler } from '@/solid/algorithm/compile/solid_csg_compiler.js';
+import { SolidModel } from '@/solid/model/solid_model.js';
 import { SolidOperation } from '@/solid/types/solid_operation.js';
 import { solidCsgCoverageCheck, type SolidCsgCoverageBrush } from './solid_csg_coverage_oracle.js';
+import { solidResultOpenEdgeLength } from './solid_result_open_edge_oracle.js';
 import blastedBrickWall from './fixtures/blasted_brick_wall.json';
 
 /** One brush of the blasted brick wall fixture, in model space. */
@@ -113,6 +115,42 @@ describe('CSG of pieces resting tilted against each other', () => {
     expect(report.missingFaces.filter((face) => reported.includes(face.split(':')[0]!))).toEqual([]);
     expect(report.missingSamples).toBe(0);
     expect(report.extraPolygons).toBe(0);
+  });
+
+  it('leaves no gap in the corner where a brick sinks into the side of the brick in front of it (Brush.50F, Brush.285)', () => {
+    // 50F sticks out in front of 285 and reaches slightly into it. 285's front face is cut exactly by 50F's side,
+    // so 50F's side must be cut exactly at 285's front face too, not 0.6 mm or more past it.
+    const model = new SolidModel('BlastedWallCorner');
+    const pair = wall.filter(({ name }) => name === 'Brush.50F' || name === 'Brush.285');
+    model.addBrushInstancesBatch(additiveInstances(pair), 2, false);
+    model.markDirty();
+    model.rebuild(true);
+    expect(solidResultOpenEdgeLength(model.getResultMesh())).toBe(0);
+  });
+
+  it('leaves no hole where a tilted brick bottom crosses the top of the brick below (Brush.BE5, Brush.4A3, Brush.755)', () => {
+    // BE5's bottom is tilted 2 degrees against 4A3's top and crosses it. Next to the crossing BE5's bottom lies less
+    // than the fat band above 4A3's top; 4A3's top is kept up to the exact crossing line, so BE5's bottom must be too.
+    const model = new SolidModel('BlastedWallCrossing');
+    const trio = wall.filter(({ name }) => ['Brush.BE5', 'Brush.4A3', 'Brush.755'].includes(name));
+    model.addBrushInstancesBatch(additiveInstances(trio), 2, false);
+    model.markDirty();
+    model.rebuild(true);
+    expect(solidResultOpenEdgeLength(model.getResultMesh())).toBe(0);
+  });
+
+  it.each([
+    ['Brush.26B under Brush.63B', [-1.705, 0.145, 2.0], [-1.69, 0.155, 2.82]],
+    ['Brush.ACB beside Brush.D7D', [-1.91, 0.54, 1.6], [-1.89, 0.56, 2.005]],
+    ['Brush.BE5 on Brush.4A3', [-0.31, 0.545, 2.03], [-0.23, 0.555, 2.06]],
+  ])('the whole wall has no open edge at the seam of %s', (_, min, max) => {
+    // Corners lying up to 1 mm off a neighbour's edge, a few cm from its end, must be inserted into that edge.
+    const model = new SolidModel('BlastedWall');
+    model.addBrushInstancesBatch(additiveInstances(wall), 2, false);
+    model.markDirty();
+    model.rebuild(true);
+    const spot = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+    expect(solidResultOpenEdgeLength(model.getResultMesh(), spot)).toBe(0);
   });
 
   it.each([

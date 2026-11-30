@@ -185,12 +185,16 @@ function solidCsgCoverageClearlyOutsideOthers(
 }
 
 /**
- * Returns whether an emitted convex polygon facing the same way covers a point.
+ * Returns whether an emitted polygon facing the same way covers a point, using
+ * the same fan triangles the result mesh draws it with. A polygon whose welded
+ * vertex sits slightly off its plane can be a hair short of convex at a tiny
+ * edge; its fan triangles still cover the area, so the point test follows
+ * them.
  *
  * @param polygon Emitted polygon.
  * @param point Point on the face.
  * @param normal Face normal.
- * @returns True when the point projects inside the polygon.
+ * @returns True when the point projects inside one of the fan triangles.
  */
 function solidCsgCoveragePolygonCovers(
   polygon: SolidCompiledPolygon,
@@ -199,13 +203,40 @@ function solidCsgCoveragePolygonCovers(
 ): boolean {
   if (polygon.normal.dot(normal) < SOLID_CSG_COVERAGE_NORMAL_AGREEMENT) return false;
   const vertices = polygon.vertices;
+  for (let index = 1; index + 1 < vertices.length; index++) {
+    if (solidCsgCoverageTriangleCovers(vertices[0]!, vertices[index]!, vertices[index + 1]!, point, polygon.normal))
+      return true;
+  }
+  return false;
+}
+
+/**
+ * Returns whether a point projects inside a triangle along a normal.
+ *
+ * @param a First corner.
+ * @param b Second corner.
+ * @param c Third corner.
+ * @param point Point to test.
+ * @param normal Projection normal.
+ * @returns True when the point lies inside or on the triangle.
+ */
+function solidCsgCoverageTriangleCovers(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  c: THREE.Vector3,
+  point: THREE.Vector3,
+  normal: THREE.Vector3,
+): boolean {
   const edge = new THREE.Vector3();
   const toPoint = new THREE.Vector3();
-  for (let index = 0; index < vertices.length; index++) {
-    const start = vertices[index]!;
-    edge.subVectors(vertices[(index + 1) % vertices.length]!, start);
+  for (const [start, end] of [
+    [a, b],
+    [b, c],
+    [c, a],
+  ] as const) {
+    edge.subVectors(end, start);
     toPoint.subVectors(point, start);
-    if (edge.cross(toPoint).dot(polygon.normal) < -1e-9) return false;
+    if (edge.cross(toPoint).dot(normal) < -1e-9) return false;
   }
   return true;
 }
