@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { SolidModel } from '@/solid/model/solid_model.js';
 import { SolidOperation } from '@/solid/types/solid_operation.js';
+import { solidResultOpenEdgeLength } from '../../solid_result_open_edge_oracle.js';
 
 /**
  * Reads the result mesh as a list of triangles.
@@ -141,5 +142,26 @@ describe('Solid result without T-junctions', () => {
     model.markDirty();
     model.rebuild(true);
     expect(canonicalTriangles(released)).toBe(canonicalTriangles(resultTriangles(model)));
+  });
+
+  /**
+   * The two boxes touch along one line only; the fat plane cuts make some of
+   * their corners come out 0.6 mm apart, which used to leave a hairline crack
+   * where both tilted tops meet.
+   */
+  it('leaves no pixel crack where a tilted box rests against the end of another tilted box', () => {
+    const model = new SolidModel('SeamTiltedTouch');
+    const long = model.addBoxBrush(1, SolidOperation.Additive);
+    long.scale.set(4, 1, 1);
+    long.rotation.set(0.03, 0, 0);
+    long.pushTransformToMesh();
+    const short = model.addBoxBrush(1, SolidOperation.Additive);
+    short.position.set(2.25, 0.2, 1);
+    short.scale.set(0.5, 1, 1);
+    short.rotation.set(0.042, 0, 0);
+    short.pushTransformToMesh();
+    model.markDirty();
+    model.rebuild(true);
+    expect(solidResultOpenEdgeLength(model.getResultMesh())).toBe(0);
   });
 });

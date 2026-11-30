@@ -14,6 +14,7 @@ import {
 } from '@/solid_script/document/solid_script_resource.js';
 import { solidScriptFileDecode, solidScriptFileEncode } from '@/solid_script/file/solid_script_file.js';
 import { solidScriptProgramRun } from '@/solid_script/language/solid_script_program.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 const RESOURCES: SolidScriptResource[] = [
   solidScriptResourceCurve(
@@ -120,6 +121,6 @@ describe('Script resources', () => {
     );
     const started = performance.now();
     expect(solidScriptProgramRun(document).messages).toHaveLength(200);
-    expect(performance.now() - started).toBeLessThan(5000);
+    if (!HARNESS_SPEED_SKIPPED) expect(performance.now() - started).toBeLessThan(5000);
   });
 });

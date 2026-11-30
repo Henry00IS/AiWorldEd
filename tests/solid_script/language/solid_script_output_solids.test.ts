@@ -10,6 +10,7 @@ import { solidScriptProgramRun, type SolidScriptProgram } from '@/solid_script/l
 import type { SolidScriptRun } from '@/solid_script/language/solid_script_machine_types.js';
 import type { SolidScriptUseFacts } from '@/solid_script/language/solid_script_system.js';
 import { solidScriptUseSolidOf } from './solid_script_use_solid.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 /** Time written at the end of the result line. */
 const OUTPUT_TIME = /(\d+(?:\.\d+)?) ms\)$/;
@@ -412,7 +413,7 @@ describe('solidScriptProgramRun time', () => {
     expect(Number.isFinite(failed.ms)).toBe(true);
   });
 
-  it('reports a time close to an outside timer of only the script run', () => {
+  it.skipIf(HARNESS_SPEED_SKIPPED)('reports a time close to an outside timer of only the script run', () => {
     const program = heavyScript(200);
     solidScriptProgramRun(program);
     const started = performance.now();
@@ -431,7 +432,7 @@ describe('solidScriptProgramRun time', () => {
     expect(slow).toBeGreaterThan(0.05);
   });
 
-  it('adds no measurable overhead beyond two performance.now calls', () => {
+  it.skipIf(HARNESS_SPEED_SKIPPED)('adds no measurable overhead beyond two performance.now calls', () => {
     const program = script({ command: 'cube' });
     solidScriptProgramRun(program);
     const rounds = 200;

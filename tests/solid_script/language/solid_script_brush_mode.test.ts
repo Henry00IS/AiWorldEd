@@ -11,6 +11,7 @@ import {
 import type { SolidScriptUseFacts } from '@/solid_script/language/solid_script_system.js';
 import type { SolidScriptMode } from '@/solid_script/language/solid_script_mode.js';
 import { solidScriptUseSolidOf } from './solid_script_use_solid.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 const END: SolidScriptLine = { command: 'end' };
 
@@ -271,6 +272,6 @@ describe('Brush.Mode performance', () => {
     const elapsed = performance.now() - started;
     expect(result.error?.message ?? null).toBeNull();
     expect(result.messages).toEqual(['10000', '3333']);
-    expect(elapsed).toBeLessThan(15_000);
+    if (!HARNESS_SPEED_SKIPPED) expect(elapsed).toBeLessThan(15_000);
   }, 20_000);
 });

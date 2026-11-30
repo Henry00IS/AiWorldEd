@@ -117,4 +117,49 @@ describe('Seam model conformer', () => {
     expect(hasVertexAt(wide, new THREE.Vector3(1, 0, 0.0008))).toBe(true);
     expect(hasVertexAt(wide, new THREE.Vector3(0.02, 0, 0.0008))).toBe(false);
   });
+
+  it('closes a crack under a millimetre between neighbours: both share the same corners afterwards', () => {
+    const polygons = new Map<string, SolidCompiledPolygon[]>([
+      ['left', [floorRectangle('left', 0, 1, 0, 1)]],
+      ['right', [floorRectangle('right', 1.0006, 2, 0, 1)]],
+    ]);
+    const conformer = new SeamModelConformer();
+    conformer.refresh(['left', 'right'], ['left', 'right'], (brushId) => polygons.get(brushId));
+    const right = conformer.polygonsForMesh('right', polygons.get('right')!)[0]!;
+    expect(hasVertexAt(right, new THREE.Vector3(1, 0, 0))).toBe(true);
+    expect(hasVertexAt(right, new THREE.Vector3(1, 0, 1))).toBe(true);
+    expect(right.vertices.some((vertex) => vertex.x === 1.0006)).toBe(false);
+    expect(conformer.polygonsForMesh('left', polygons.get('left')!)[0]).toBe(polygons.get('left')![0]);
+  });
+
+  it('draws nothing for a strip narrower than the snap distance between two neighbours', () => {
+    const polygons = new Map<string, SolidCompiledPolygon[]>([
+      ['left', [floorRectangle('left', 0, 1, 0, 1)]],
+      ['strip', [floorRectangle('strip', 1, 1.0006, 0, 1)]],
+      ['right', [floorRectangle('right', 1.0006, 2, 0, 1)]],
+    ]);
+    const conformer = new SeamModelConformer();
+    conformer.refresh(['left', 'strip', 'right'], ['left', 'strip', 'right'], (brushId) => polygons.get(brushId));
+    expect(conformer.polygonsForMesh('strip', polygons.get('strip')!)[0]!.triangleCorners).toEqual([]);
+  });
+
+  it('after moving one brush within snap distance of another, matches a conform of everything from scratch', () => {
+    const polygons = new Map<string, SolidCompiledPolygon[]>([
+      ['left', [floorRectangle('left', 0, 1, 0, 1)]],
+      ['middle', [floorRectangle('middle', 1.0015, 2, 0, 1)]],
+      ['right', [floorRectangle('right', 2.0007, 3, 0, 1)]],
+    ]);
+    const order = ['left', 'middle', 'right'];
+    const live = new SeamModelConformer();
+    live.refresh(order, order, (brushId) => polygons.get(brushId));
+    polygons.set('middle', [floorRectangle('middle', 1.0005, 2.0003, 0, 1)]);
+    live.refresh(order, ['middle'], (brushId) => polygons.get(brushId));
+    const fresh = new SeamModelConformer();
+    fresh.refresh(order, order, (brushId) => polygons.get(brushId));
+    for (const brushId of order) {
+      const outline = (conformer: SeamModelConformer) =>
+        conformer.polygonsForMesh(brushId, polygons.get(brushId)!)[0]!.vertices.map((vertex) => vertex.toArray());
+      expect(outline(live)).toEqual(outline(fresh));
+    }
+  });
 });

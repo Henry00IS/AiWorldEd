@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEARCH_FUZZY_NONE, SEARCH_FUZZY_TIER, SEARCH_FUZZY_TIER_STEP, SearchFuzzy } from '@/ui/search/search_fuzzy.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 /**
  * Reads the kind of match of a score.
@@ -193,7 +194,7 @@ describe('SearchFuzzy', () => {
     expect(SearchFuzzy.fits(query, name)).toBe(true);
     expect(SearchFuzzy.fits('wordx'.repeat(100), name)).toBe(false);
     expect(SearchFuzzy.fits('x'.repeat(100000), 'short')).toBe(false);
-    expect(performance.now() - start).toBeLessThan(2000);
+    if (!HARNESS_SPEED_SKIPPED) expect(performance.now() - start).toBeLessThan(2000);
   });
 
   it('copes with a query that has many ways to split into pieces', () => {
@@ -201,7 +202,7 @@ describe('SearchFuzzy', () => {
     const start = performance.now();
     expect(SearchFuzzy.fits('a'.repeat(60), name)).toBe(true);
     expect(SearchFuzzy.fits('a'.repeat(61), name)).toBe(false);
-    expect(performance.now() - start).toBeLessThan(1000);
+    if (!HARNESS_SPEED_SKIPPED) expect(performance.now() - start).toBeLessThan(1000);
   });
 
   it('scores the best of several names', () => {

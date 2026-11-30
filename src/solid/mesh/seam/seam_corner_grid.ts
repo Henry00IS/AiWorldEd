@@ -6,6 +6,9 @@ export type SeamCornerVisitor = (x: number, y: number, z: number) => void;
 /** Number of values stored per corner entry in a bucket. */
 const SEAM_CORNER_ENTRY_STRIDE = 4;
 
+/** Corner entries of a cell holding none. */
+const SEAM_CORNER_NO_ENTRIES: readonly number[] = [];
+
 /**
  * Uniform spatial hash of output polygon corners. Every corner is filed into
  * each cell its tolerance ball overlaps, so a segment query only has to visit
@@ -98,6 +101,28 @@ export class SeamCornerGrid {
       if (startZ === Math.floor((bz - origin) / size)) return this.visitBucket(startX, startY, startZ, visitor);
     }
     this.walkSegmentCells(ax - origin, ay - origin, az - origin, bx - origin, by - origin, bz - origin, visitor);
+  }
+
+  /**
+   * Returns the corners filed in the cell holding a point, as x, y, z, owner
+   * quadruples. Since corners are filed into every cell within the grid reach,
+   * these include every corner within that reach of the point (and some farther
+   * ones). The caller must not change the list.
+   *
+   * @param x Point x.
+   * @param y Point y.
+   * @param z Point z.
+   * @returns Flat corner entries, possibly empty.
+   */
+  cornersNear(x: number, y: number, z: number): readonly number[] {
+    const size = this.cellSize;
+    const origin = SEAM_CORNER_CELL_ORIGIN;
+    const key = seamCellKey(
+      Math.floor((x - origin) / size),
+      Math.floor((y - origin) / size),
+      Math.floor((z - origin) / size),
+    );
+    return this.buckets.get(key) ?? SEAM_CORNER_NO_ENTRIES;
   }
 
   /**
