@@ -128,6 +128,31 @@ describe('CSG of pieces resting tilted against each other', () => {
     expect(solidResultOpenEdgeLength(model.getResultMesh())).toBe(0);
   });
 
+  it('leaves no hole where a tilted brick bottom crosses the top of the brick below (Brush.BE5, Brush.4A3, Brush.755)', () => {
+    // BE5's bottom is tilted 2 degrees against 4A3's top and crosses it. Next to the crossing BE5's bottom lies less
+    // than the fat band above 4A3's top; 4A3's top is kept up to the exact crossing line, so BE5's bottom must be too.
+    const model = new SolidModel('BlastedWallCrossing');
+    const trio = wall.filter(({ name }) => ['Brush.BE5', 'Brush.4A3', 'Brush.755'].includes(name));
+    model.addBrushInstancesBatch(additiveInstances(trio), 2, false);
+    model.markDirty();
+    model.rebuild(true);
+    expect(solidResultOpenEdgeLength(model.getResultMesh())).toBe(0);
+  });
+
+  it.each([
+    ['Brush.26B under Brush.63B', [-1.705, 0.145, 2.0], [-1.69, 0.155, 2.82]],
+    ['Brush.ACB beside Brush.D7D', [-1.91, 0.54, 1.6], [-1.89, 0.56, 2.005]],
+    ['Brush.BE5 on Brush.4A3', [-0.31, 0.545, 2.03], [-0.23, 0.555, 2.06]],
+  ])('the whole wall has no open edge at the seam of %s', (_, min, max) => {
+    // Corners lying up to 1 mm off a neighbour's edge, a few cm from its end, must be inserted into that edge.
+    const model = new SolidModel('BlastedWall');
+    model.addBrushInstancesBatch(additiveInstances(wall), 2, false);
+    model.markDirty();
+    model.rebuild(true);
+    const spot = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+    expect(solidResultOpenEdgeLength(model.getResultMesh(), spot)).toBe(0);
+  });
+
   it.each([
     [0.002, 0, 0.001],
     [-0.002, 0, 0.001],
