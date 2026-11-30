@@ -1,5 +1,5 @@
 import type { AreaPanelKind } from '@/layout/area/area_pane_kind.js';
-import { AreaPanelPane, type AreaPanelContentMount } from './area_panel_pane.js';
+import { AreaPanelPane, type AreaPanelContentMount } from '@/layout/panel/area_panel_pane.js';
 
 /**
  * Owns the layout areas that show panels (Outliner, Inspector) instead of 3D

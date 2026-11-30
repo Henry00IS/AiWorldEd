@@ -1,5 +1,5 @@
-import { createAreaLeafPayload, createViewportLeafPayload } from './area_editor_type.js';
-import { AreaPanelKind } from './area_pane_kind.js';
+import { createAreaLeafPayload, createViewportLeafPayload } from '@/layout/area/area_editor_type.js';
+import { AreaPanelKind } from '@/layout/area/area_pane_kind.js';
 import { createAreaLeafNode, createAreaSplitNode, type AreaTreeNode } from './area_tree_node.js';
 import { ViewportKind } from '@/viewports/core/viewport_kind.js';
 

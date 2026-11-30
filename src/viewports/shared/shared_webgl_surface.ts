@@ -53,11 +53,13 @@ export class SharedWebGLSurface implements RenderSurface {
    */
   private readonly rendererUnlist: () => void;
   /** Box the canvas covers inside the host, or null for the whole host. */
-  private canvasBounds: SharedSurfaceCanvasBounds | null;
+  private canvasBounds: SharedSurfaceCanvasBounds | null = null;
+  /** Host size given to the last resize, so unchanged frames skip all work. */
+  private readonly hostSize = new THREE.Vector2(0, 0);
   /** Box last written to the canvas style, or null while it fills the host. */
-  private readonly canvasStyleBox: PaneCssRect;
+  private readonly canvasStyleBox: PaneCssRect = { left: 0, top: 0, width: 0, height: 0 };
   /** Whether the canvas style currently fills the host, or is unset (null). */
-  private canvasStyleFills: boolean | null;
+  private canvasStyleFills: boolean | null = null;
 
   /**
    * Creates a surface and appends its canvas behind chrome in the workspace.
@@ -70,9 +72,6 @@ export class SharedWebGLSurface implements RenderSurface {
     this.backgroundGradient = null;
     this.workspaceElement = workspaceElement;
     this.logicalSize = new THREE.Vector2(1, 1);
-    this.canvasBounds = null;
-    this.canvasStyleBox = { left: 0, top: 0, width: 0, height: 0 };
-    this.canvasStyleFills = null;
     const ownerName = options.ownerName ?? 'shared_workspace';
     this.canvas = createEditorWebGLCanvas(ownerName, workspaceElement.ownerDocument);
     applySharedWorkspaceCanvasLayout(this.canvas);
@@ -129,7 +128,9 @@ export class SharedWebGLSurface implements RenderSurface {
 
   /**
    * Sets where the canvas sits inside the host. Panes measure themselves
-   * against the canvas, so a smaller canvas needs no other change.
+   * against the canvas, so a smaller canvas needs no other change. The box is
+   * measured again on every resize call, which the layout makes whenever its
+   * geometry changes, and whenever the host changes size.
    *
    * @param bounds Box source, or null to always cover the whole host.
    */
@@ -147,6 +148,7 @@ export class SharedWebGLSurface implements RenderSurface {
    */
   resize(cssWidth: number, cssHeight: number): void {
     if (this.isDisposed) return;
+    this.hostSize.set(cssWidth, cssHeight);
     const box = this.canvasBounds?.() ?? null;
     this.applyCanvasFillStyles(box);
     const width = Math.max(1, Math.floor(box ? box.width : cssWidth));
@@ -156,11 +158,15 @@ export class SharedWebGLSurface implements RenderSurface {
     this.renderer.setSize(width, height, false);
   }
 
-  /** Syncs the drawing buffer from the workspace host client box. */
+  /**
+   * Syncs the drawing buffer from the workspace host client box. Does nothing
+   * while the host keeps the size of the last resize.
+   */
   syncSizeFromWorkspace(): void {
     if (this.isDisposed) return;
     const width = Math.max(1, this.workspaceElement.clientWidth);
     const height = Math.max(1, this.workspaceElement.clientHeight);
+    if (width === this.hostSize.x && height === this.hostSize.y) return;
     this.resize(width, height);
   }
 

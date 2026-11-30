@@ -1,5 +1,9 @@
-import { createAreaLeafPayload, createViewportLeafPayload, type AreaLeafPayload } from './area_editor_type.js';
-import { parseAreaPanelKind } from './area_pane_kind.js';
+import {
+  createAreaLeafPayload,
+  createViewportLeafPayload,
+  type AreaLeafPayload,
+} from '@/layout/area/area_editor_type.js';
+import { parseAreaPanelKind } from '@/layout/area/area_pane_kind.js';
 import { isAreaSplitDirection, type AreaSplitDirection } from './area_split_direction.js';
 import { clampAreaSplitRatio } from './area_layout_tree.js';
 import { createAreaLeafNode, createAreaSplitNode, isAreaLeafNode, type AreaTreeNode } from './area_tree_node.js';

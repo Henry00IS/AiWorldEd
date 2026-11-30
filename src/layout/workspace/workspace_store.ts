@@ -1,6 +1,6 @@
 import { createDefaultWorkspaces, type WorkspaceDefinition, WORKSPACE_IDS } from './workspace_definition.js';
 import { deserializeAreaLayout, type SerializedAreaLayout } from '@/layout/area/area_layout_serializer.js';
-import { workspaceLayoutMigrate } from './workspace_layout_migration.js';
+import { workspaceLayoutMigrate } from '@/layout/workspace/workspace_layout_migration.js';
 import { areEditorStorageWritesSuppressed } from '@/settings/storage/clear_editor_storage.js';
 
 /** Persistence shape for workspace preferences. */

@@ -2,8 +2,8 @@ import type * as THREE from 'three';
 import type { ManagerSelection } from '@/selection/object/manager_selection.js';
 import { collapseToHierarchyRoots } from '@/utils/hierarchy_selection.js';
 import { PanelGroupBase } from '@/ui/panel_group/panel_group_base.js';
-import { outlinerSelectionApply } from './outliner_selection_apply.js';
-import type { OutlinerRemoteHolderResolver } from './outliner_item.js';
+import { outlinerSelectionApply } from '@/outliner/ui/outliner_selection_apply.js';
+import type { OutlinerRemoteHolderResolver } from '@/outliner/ui/outliner_item.js';
 import {
   PanelOutliner,
   type OutlinerContextCallback,
@@ -16,7 +16,7 @@ import {
   type OutlinerReparentCallback,
   type OutlinerUngroupCallback,
   type OutlinerVisibilityCallback,
-} from './panel_outliner.js';
+} from '@/outliner/ui/panel_outliner.js';
 
 /**
  * Every open Outliner pane. All copies follow the shared selection; callbacks

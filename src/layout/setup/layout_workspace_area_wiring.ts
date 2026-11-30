@@ -15,7 +15,7 @@ import {
   wirePanelPaneToolbar,
   wireReplacedPane,
   wireToolbarForPane,
-} from './layout_viewport_chrome.js';
+} from '@/layout/setup/layout_viewport_chrome.js';
 import { areEditorStorageWritesSuppressed } from '@/settings/storage/clear_editor_storage.js';
 
 /**

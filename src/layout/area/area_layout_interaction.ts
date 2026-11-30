@@ -3,8 +3,8 @@ import type { AreaLeafPlacement } from './area_leaf_placement.js';
 import { AreaCornerGesture, type AreaCornerGestureHost, type AreaCornerGestureResult } from './area_corner_gesture.js';
 import { AreaSplitterOverlay } from './area_splitter_overlay.js';
 import type { ViewportKind } from '@/viewports/core/viewport_kind.js';
-import type { AreaPaneKind } from './area_pane_kind.js';
-import { areaLeafPayloadKind } from './area_editor_type.js';
+import type { AreaPaneKind } from '@/layout/area/area_pane_kind.js';
+import { areaLeafPayloadKind } from '@/layout/area/area_editor_type.js';
 
 /** Host that applies structural layout mutations to the viewport registry. */
 export interface AreaLayoutInteractionHost {

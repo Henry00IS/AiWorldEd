@@ -39,7 +39,7 @@ export class ViewportToolbar {
   private onViewportKindChange: ((kind: AreaPaneKind) => void) | null;
   private currentMode: ShadingMode;
   private currentKind: AreaPaneKind;
-  private typeMenuKinds: readonly AreaPaneKind[];
+  private typeMenuKinds: readonly AreaPaneKind[] = VIEWPORT_KIND_MENU_ORDER;
   private contentWireframesActive: boolean;
   private meshWireframesActive: boolean;
   private projectedGridActive: boolean;
@@ -71,7 +71,6 @@ export class ViewportToolbar {
     this.onViewportKindChange = null;
     this.currentMode = initialMode;
     this.currentKind = ViewportKind.PERSPECTIVE;
-    this.typeMenuKinds = VIEWPORT_KIND_MENU_ORDER;
     this.contentWireframesActive = true;
     this.meshWireframesActive = false;
     this.projectedGridActive = true;

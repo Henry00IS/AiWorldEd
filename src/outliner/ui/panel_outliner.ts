@@ -4,7 +4,7 @@ import { MenuContext, MenuContextItem } from '@/ui/menu/menu_context.js';
 import { SelectionRowsRules } from '@/selection/rows/selection_rows_rules.js';
 import { OutlinerPaintSelectionState } from './outliner_paint_selection_state.js';
 import { OutlinerTree } from './outliner_tree.js';
-import { outlinerSelectionApply } from './outliner_selection_apply.js';
+import { outlinerSelectionApply } from '@/outliner/ui/outliner_selection_apply.js';
 import type { OutlinerDropPlacement } from './outliner_drop_placement.js';
 import { collapseToHierarchyRoots } from '@/utils/hierarchy_selection.js';
 import type { OutlinerRemoteHolderResolver } from '@/outliner/ui/outliner_item.js';

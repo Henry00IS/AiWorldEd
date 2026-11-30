@@ -3,7 +3,7 @@ import type { ManagerSelection } from '@/selection/object/manager_selection.js';
 import type { CommandStack } from '@/commands/command_stack.js';
 import type { TextureLockSettings } from '@/texture/lock/texture_lock_settings.js';
 import { PanelGroupBase } from '@/ui/panel_group/panel_group_base.js';
-import { PanelProperties, type SolidBrushPropertyHandlers } from './panel_properties.js';
+import { PanelProperties, type SolidBrushPropertyHandlers } from '@/ui/properties/panel_properties.js';
 
 /**
  * Every open Inspector pane. All copies follow the shared selection; handlers

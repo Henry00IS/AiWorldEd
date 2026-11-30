@@ -3,7 +3,7 @@ import {
   areaLeafPayloadKindSet,
   createAreaLeafPayload,
   type AreaLeafPayload,
-} from './area_editor_type.js';
+} from '@/layout/area/area_editor_type.js';
 import { FactoryAreaId } from './factory_area_id.js';
 import { AreaLayoutDom } from './area_layout_dom.js';
 import {
@@ -21,7 +21,7 @@ import { checkAreaJoin } from './policy_area_join.js';
 import { serializeAreaLayout, deserializeAreaLayout } from './area_layout_serializer.js';
 import type { AreaSplitDirection } from './area_split_direction.js';
 import { createAreaLeafNode, isAreaLeafNode, type AreaTreeNode } from './area_tree_node.js';
-import type { AreaPaneKind } from './area_pane_kind.js';
+import type { AreaPaneKind } from '@/layout/area/area_pane_kind.js';
 
 /** Callback that receives leaf placements after a layout change. */
 export type AreaLayoutChangeHandler = (placements: readonly AreaLeafPlacement[]) => void;

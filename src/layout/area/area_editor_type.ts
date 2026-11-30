@@ -1,5 +1,5 @@
 import type { ViewportKind } from '@/viewports/core/viewport_kind.js';
-import { isAreaPanelKind, type AreaPaneKind, type AreaPanelKind } from './area_pane_kind.js';
+import { isAreaPanelKind, type AreaPaneKind, type AreaPanelKind } from '@/layout/area/area_pane_kind.js';
 
 /**
  * Content kind hosted by a layout area: a 3D viewport, or a panel such as the
