@@ -9,7 +9,7 @@ Build game levels fast with brushes, Constructive Solid Geometry and precision t
 
 ### [▶ OPEN THE EDITOR ONLINE](https://Henry00IS.github.io/AiWorldEd/)
 
-[![Screenshot of the editor](https://raw.githubusercontent.com/wiki/Henry00IS/AiWorldEd/images/home.png)](https://Henry00IS.github.io/AiWorldEd/)
+[![From an empty editor to a playable room](https://raw.githubusercontent.com/wiki/Henry00IS/AiWorldEd/images/getting-started.gif)](https://Henry00IS.github.io/AiWorldEd/)
 
 > AiWorldEd is created and maintained entirely by AI (Grok 4.5 and Qwen 3.6) under human guidance. No human has manually edited the source code.
 
@@ -25,13 +25,28 @@ Combine any two meshes with **Union**, **Subtract** and **Intersect**.
 
 ## Stairs, Arches and Columns in One Click
 
+Pick a shape under **Add Shape**: cylinders, spheres, pipes, stairs, curved stairs, arches, columns and more, all adjustable live.
+
 ![Adding stairs](https://raw.githubusercontent.com/wiki/Henry00IS/AiWorldEd/images/stairs-generator.gif)
 ![Adding an arch](https://raw.githubusercontent.com/wiki/Henry00IS/AiWorldEd/images/arch-generator.gif)
 ![Adding a column](https://raw.githubusercontent.com/wiki/Henry00IS/AiWorldEd/images/column-generator.gif)
 
+## Script Your Own Shapes
+
+**Solid Script** builds geometry from simple command lines you pick from a palette, no code typing needed. Its inputs become sliders, and **Path** lets a script follow any line you draw. Step through it in the built-in debugger, or start from the examples.
+
+![Opening the Spiral Staircase example and changing its inputs](https://raw.githubusercontent.com/wiki/Henry00IS/AiWorldEd/images/solid-script.gif)
+
+## Blow It Up
+
+Punch jagged or brick-edged holes through walls with **Blast Hole**, then shatter content into pieces that fly apart with real physics.
+
+![Blasting a hole into a wall](https://raw.githubusercontent.com/wiki/Henry00IS/AiWorldEd/images/blast-hole.gif)
+![Shattering with Physics Shatter](https://raw.githubusercontent.com/wiki/Henry00IS/AiWorldEd/images/physics-shatter.gif)
+
 ## Shape Anything
 
-Extrude faces, slice with a clip plane, or edit vertices, edges and faces directly.
+Extrude faces, slice with a clip plane, or model vertices, edges and faces directly with bevel, inset, loop cut, knife and more.
 
 ![Extruding a face](https://raw.githubusercontent.com/wiki/Henry00IS/AiWorldEd/images/face-extrude.gif)
 ![Clipping a cube](https://raw.githubusercontent.com/wiki/Henry00IS/AiWorldEd/images/clip-plane.gif)
@@ -44,9 +59,9 @@ Open your project folder and click a texture to paint it onto faces. Fine-tune w
 
 ## Also Included
 
-- **Play mode**: press `Space` to walk through your level and throw tennis balls, soccer balls and paper planes.
+- **Play mode**: press `Space` to walk through your level, throw tennis balls, soccer balls and paper planes, put down a keyboard and play music with friends, or swing around with a grapple beam.
 - **Primitives and terrain** for quick blockouts.
-- **Modifiers**: bevel, array, mirror, shear and more, on a volume or a single brush.
+- **Modifiers**: bevel, array, mirror, shear, physics shatter, Solid Script and more, on a volume or a single brush.
 - **Real-time collaboration**: build the same level together.
 - **MCP server**: let AI tools such as Grok Build look at and edit your level.
 - **Import and export**: import VMF, OBJ, FBX and GLB; export FBX, glTF, GLB and OBJ, ready for Godot, Unity, Blender and Unreal Engine.
