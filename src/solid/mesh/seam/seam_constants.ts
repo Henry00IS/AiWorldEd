@@ -25,9 +25,11 @@ export const SEAM_CORNER_CELL_ORIGIN = 0.1372583;
  * Largest ratio between a corner's distance from an edge line and its distance
  * to the nearer edge end. A corner farther off than that is a separate feature
  * near a short edge, not a point of the edge, and inserting it would fold the
- * outline.
+ * outline. Fat-band cuts and snapped corners leave a neighbour's corner up to
+ * SEAM_CORNER_ON_EDGE_DISTANCE off a long edge only a few centimetres from its
+ * end, and it must still be inserted, or the edge draws a thin wedge crack.
  */
-export const SEAM_CORNER_MAXIMUM_SLOPE = 0.02;
+export const SEAM_CORNER_MAXIMUM_SLOPE = 0.1;
 
 /**
  * Largest distance between two output corners that are drawn as one. The

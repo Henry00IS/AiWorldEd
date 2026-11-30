@@ -109,13 +109,13 @@ describe('Seam model conformer', () => {
     const polygons = new Map<string, SolidCompiledPolygon[]>([
       ['wide', [floorRectangle('wide', 0, 4, -1, 0)]],
       ['near', [floorRectangle('near', 1, 2, 0.0008, 1)]],
-      ['steep', [floorRectangle('steep', 0.02, 0.5, 0.0008, 1)]],
+      ['steep', [floorRectangle('steep', 0.005, 0.5, 0.0008, 1)]],
     ]);
     const conformer = new SeamModelConformer();
     conformer.refresh(['wide', 'near', 'steep'], ['wide', 'near', 'steep'], (brushId) => polygons.get(brushId));
     const wide = conformer.polygonsForMesh('wide', polygons.get('wide')!)[0]!;
     expect(hasVertexAt(wide, new THREE.Vector3(1, 0, 0.0008))).toBe(true);
-    expect(hasVertexAt(wide, new THREE.Vector3(0.02, 0, 0.0008))).toBe(false);
+    expect(hasVertexAt(wide, new THREE.Vector3(0.005, 0, 0.0008))).toBe(false);
   });
 
   it('closes a crack under a millimetre between neighbours: both share the same corners afterwards', () => {
