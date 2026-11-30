@@ -102,4 +102,35 @@ describe('SolidScript editor Escape handling', () => {
     pressEscape(search);
     expect(solidScriptEditorCurrentGet()).toBeNull();
   });
+
+  it('ignores closed toolbar role="menu" dropdowns when deciding whether to close on Escape', () => {
+    const closedToolbarMenu = document.createElement('div');
+    closedToolbarMenu.className = 'editor-toolbar-dropdown-menu';
+    closedToolbarMenu.setAttribute('role', 'menu');
+    closedToolbarMenu.style.display = 'none';
+    document.body.appendChild(closedToolbarMenu);
+    try {
+      editorFixture(CUBE_SPHERE);
+      chip(0).focus();
+      pressEscape(chip(0));
+      expect(solidScriptEditorCurrentGet()).toBeNull();
+    } finally {
+      closedToolbarMenu.remove();
+    }
+  });
+
+  it('keeps the editor open when a visible popup menu is open', () => {
+    const openMenu = document.createElement('div');
+    openMenu.setAttribute('role', 'menu');
+    openMenu.style.display = 'block';
+    document.body.appendChild(openMenu);
+    try {
+      editorFixture(CUBE_SPHERE);
+      chip(0).focus();
+      pressEscape(chip(0));
+      expect(solidScriptEditorCurrentGet()).not.toBeNull();
+    } finally {
+      openMenu.remove();
+    }
+  });
 });

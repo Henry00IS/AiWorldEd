@@ -437,10 +437,12 @@ export class SolidScriptEditor extends PanelFloating {
    *   closing the editor.
    */
   private hasOpenInnerPopup(): boolean {
-    return (
-      SolidScriptDialog.hasOpen() ||
-      this.root.ownerDocument.querySelector('[data-curve-editor], [role="menu"]') !== null
-    );
+    if (SolidScriptDialog.hasOpen()) return true;
+    const popups = this.root.ownerDocument.querySelectorAll<HTMLElement>('[data-curve-editor], [role="menu"]');
+    for (const popup of popups) {
+      if (!popup.hidden && popup.style.display !== 'none' && getComputedStyle(popup).display !== 'none') return true;
+    }
+    return false;
   }
 
   private keyAction(event: KeyboardEvent): (() => void) | null {
