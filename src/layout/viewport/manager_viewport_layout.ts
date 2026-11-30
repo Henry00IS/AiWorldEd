@@ -424,7 +424,10 @@ export class ManagerViewportLayout extends ViewportLayoutCore {
       editorOverlayPolicy: this.editorOverlayPolicy,
       commandStack: this.commandStack,
       setRailEditing: (editing) => this.toolsPaletteController?.setGeneratorEditing(editing),
-      onGeneratorEditChange: () => this.propertiesPanel.refreshBoundObject(),
+      onGeneratorEditChange: () => {
+        this.propertiesPanel.refreshBoundObject();
+        this.toolsPaletteController?.refreshChromeContext();
+      },
       onPermanentGizmoHandleDragBegan: () => this.toolEditorSystem?.editorWindow.onPermanentGizmoHandleDragBegan(),
       onPermanentGizmoHandleDragEnded: () => this.toolEditorSystem?.editorWindow.onPermanentGizmoHandleDragEnded(),
     });
@@ -602,6 +605,7 @@ export class ManagerViewportLayout extends ViewportLayoutCore {
    */
   private onSelectionChanged(): void {
     this.modalToolSessionRegistry.onSelectionChanged();
+    this.toolsPaletteController?.refreshChromeContext();
     this.updateGizmoVisibility();
     this.updateGizmoPivot();
     this.refreshUvEditorFromSelectionIfOpen();

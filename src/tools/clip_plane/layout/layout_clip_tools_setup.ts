@@ -34,6 +34,8 @@ export interface ClipToolsSetupDeps {
   onToolStateChanged: () => void;
   onClipCancel: () => void;
   onTransformMode: (mode: TransformMode) => void;
+  onGeneratorMode?: () => void;
+  isGeneratorEditable?: () => boolean;
   onOpenUvEditor: () => void;
   onExtrudeFaces: () => void;
   editorOverlayPolicy: PolicyEditorOverlay;
@@ -155,6 +157,8 @@ function createViewportToolChromeController(
     modalToolSessionRegistry: deps.modalToolSessionRegistry,
     showStatusMessage: deps.showStatusMessage,
     onTransformMode: (mode) => deps.onTransformMode(mode),
+    ...(deps.onGeneratorMode !== undefined ? { onGeneratorMode: deps.onGeneratorMode } : {}),
+    ...(deps.isGeneratorEditable !== undefined ? { isGeneratorEditable: deps.isGeneratorEditable } : {}),
     onOpenUvEditor: () => deps.onOpenUvEditor(),
     onExtrudeFaces: () => deps.onExtrudeFaces(),
     ...(deps.isEditorToolBusy !== undefined ? { isEditorToolBusy: deps.isEditorToolBusy } : {}),

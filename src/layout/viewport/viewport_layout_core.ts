@@ -985,6 +985,10 @@ export abstract class ViewportLayoutCore {
       switchToGridTool: () => {
         this.toolEditorSystem?.switchToGridTool();
       },
+      onGeneratorMode: () => {
+        this.toolEditorSystem?.switchToGeneratorTool();
+      },
+      isGeneratorEditable: () => this.toolEditorSystem?.isGeneratorEditable() === true,
       onGridReset: () => {
         this.gridOrientationHandler?.resetOrientation();
       },
@@ -1054,6 +1058,7 @@ export abstract class ViewportLayoutCore {
         this.updateTransformButtons();
         this.refreshCadRulersFromSelection();
         this.selectionVisualController?.setObjectSelectionChromeEnabled(!this.isEditModeActive());
+        this.toolsPaletteController?.refreshChromeContext();
       },
       onApplyObjectTransform: (kind) => this.applyObjectTransformsFromChrome(kind),
       onConvexHull: () => this.hullBrushesFromChrome(),

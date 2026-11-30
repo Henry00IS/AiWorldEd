@@ -61,6 +61,7 @@ import type { EditAlignRequest } from '@/edit/align/edit_align_request.js';
 /** Callbacks for tool options actions. */
 export interface ViewportToolOptionsBarHandlers {
   onTransformMode: (mode: TransformMode) => void;
+  onGeneratorMode?: () => void;
   onFlipClipPlane: () => void;
   onCommitClip: () => void;
   onCommitSplit: () => void;
@@ -107,10 +108,12 @@ export class ViewportToolOptionsBar {
   private readonly generatorButton = createViewportToolRailButton(
     ToolbarIcons.toolGenerator(),
     TOOL_INSTRUCTION_GENERATOR,
-    () => {},
+    () => this.onGeneratorButtonClick(),
   );
   /** True while the Generator tool is active. */
   private generatorEditing = false;
+  /** True while an editable generator or path is selected. */
+  private generatorEditable = false;
   private readonly modeDropdown: ViewportToolModeDropdown;
   private readonly objectDropdown: ViewportToolObjectDropdown;
   private readonly alignDropdown: ViewportToolNamedDropdown;
@@ -295,8 +298,8 @@ export class ViewportToolOptionsBar {
     this.transformButtons.forEach((button, buttonMode) => {
       styleViewportToolRailButton(button, !this.generatorEditing && buttonMode === mode);
     });
-    styleViewportToolRailButton(this.generatorButton, true);
-    this.generatorButton.hidden = !this.generatorEditing;
+    styleViewportToolRailButton(this.generatorButton, this.generatorEditing);
+    this.generatorButton.hidden = !(this.generatorEditing || this.generatorEditable);
   }
 
   /**
@@ -308,6 +311,23 @@ export class ViewportToolOptionsBar {
   setGeneratorEditing(editing: boolean): void {
     this.generatorEditing = editing;
     this.setActiveTransformMode(this.activeTransformMode);
+  }
+
+  /**
+   * Shows or hides the Generator button depending on whether the current
+   * selection has editable widgets or paths.
+   *
+   * @param editable True when generator editing can be entered.
+   */
+  setGeneratorEditable(editable: boolean): void {
+    this.generatorEditable = editable;
+    this.setActiveTransformMode(this.activeTransformMode);
+  }
+
+  /** Enters generator editing when the Generator button is clicked. */
+  private onGeneratorButtonClick(): void {
+    if (this.generatorEditing) return;
+    this.handlers.onGeneratorMode?.();
   }
 
   /**
@@ -496,7 +516,9 @@ export class ViewportToolOptionsBar {
       }
       this.actionsRow.appendChild(button);
     });
-    this.actionsRow.appendChild(this.generatorButton);
+    if (!hideBounds) {
+      this.actionsRow.appendChild(this.generatorButton);
+    }
     this.setActiveTransformMode(this.activeTransformMode);
   }
 

@@ -35,6 +35,8 @@ export interface ControllerViewportToolChromeDependencies {
   modalToolSessionRegistry: RegistryModalToolSession;
   showStatusMessage: (message: string) => void;
   onTransformMode: (mode: TransformMode) => void;
+  onGeneratorMode?: () => void;
+  isGeneratorEditable?: () => boolean;
   onOpenUvEditor: () => void;
   onExtrudeFaces: () => void;
   isEditorToolBusy?: () => boolean;
@@ -116,6 +118,8 @@ export class ControllerViewportToolChrome {
   private activeTransformMode: TransformMode;
   /** True while the Generator tool is active, shown as its own highlight. */
   private generatorEditing = false;
+  /** True while the current selection has editable generator widgets or paths. */
+  private generatorEditable = false;
   /** Receives the highlighted mode's name, or null. */
   private modeLabelListener: ((label: string) => void) | null = null;
   /** Name last given to the listener, or null. */
@@ -426,8 +430,22 @@ export class ControllerViewportToolChrome {
     this.modeLabelPublish();
   }
 
+  /**
+   * Shows or hides the Generator button based on whether the current selection
+   * is editable.
+   *
+   * @param editable True when an editable generator or path is selected.
+   */
+  setGeneratorEditable(editable: boolean): void {
+    this.generatorEditable = editable;
+    this.hosts.forEach((host) => host.setGeneratorEditable(editable));
+  }
+
   /** Refreshes active tool highlight and clip enablement on all panes. */
   refreshChromeContext(): void {
+    if (this.deps.isGeneratorEditable) {
+      this.setGeneratorEditable(this.deps.isGeneratorEditable());
+    }
     this.broadcastActiveTool();
     if (this.activeTool === EditorToolId.CLIP_PLANE) {
       this.broadcastClipEnabled(this.deps.clipPlaneTool.isPlaneReady());
@@ -630,6 +648,7 @@ export class ControllerViewportToolChrome {
     return {
       onSelectTool: (toolId) => this.selectTool(toolId),
       onTransformMode: (mode) => this.deps.onTransformMode(mode),
+      onGeneratorMode: () => this.deps.onGeneratorMode?.(),
       onFlipClipPlane: () => this.deps.clipPlaneHandler.flipPlane(),
       onCommitClip: () => this.deps.clipPlaneHandler.commitClip(),
       onCommitSplit: () => this.deps.clipPlaneHandler.commitSplit(),
@@ -672,6 +691,7 @@ export class ControllerViewportToolChrome {
     host.setActiveTool(this.activeTool);
     host.setActiveTransformMode(this.activeTransformMode);
     host.setGeneratorEditing(this.generatorEditing);
+    host.setGeneratorEditable(this.generatorEditable);
     host.setActiveInteractionMode(this.activeInteractionMode);
     host.setActiveComponentMode(this.activeComponentMode);
     host.setActiveGridPickMode(this.activeGridPickMode);

@@ -121,6 +121,8 @@ export function setupToolsPaletteAndClipWiring(parts: {
   onToolStateChanged: () => void;
   onClipCancel: () => void;
   onTransformMode: (mode: TransformMode) => void;
+  onGeneratorMode?: () => void;
+  isGeneratorEditable?: () => boolean;
   onOpenUvEditor: () => void;
   editorOverlayPolicy: PolicyEditorOverlay;
   modalToolSessionRegistry: RegistryModalToolSession;
@@ -186,6 +188,8 @@ export function setupToolsPaletteAndClipWiring(parts: {
     editorOverlayPolicy: parts.editorOverlayPolicy,
     modalToolSessionRegistry: parts.modalToolSessionRegistry,
     onTransformMode: parts.onTransformMode,
+    ...(parts.onGeneratorMode !== undefined ? { onGeneratorMode: parts.onGeneratorMode } : {}),
+    ...(parts.isGeneratorEditable !== undefined ? { isGeneratorEditable: parts.isGeneratorEditable } : {}),
     onOpenUvEditor: parts.onOpenUvEditor,
     onExtrudeFaces: () => parts.faceModeCoordinator.onExtrudeFaces(),
     ...(parts.isEditorToolBusy !== undefined ? { isEditorToolBusy: parts.isEditorToolBusy } : {}),
