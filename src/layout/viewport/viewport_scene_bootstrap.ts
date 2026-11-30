@@ -12,6 +12,7 @@ import { Viewport3D } from '@/viewports/core/viewport_3d.js';
 import type { SharedWebGLSurface } from '@/viewports/shared/shared_webgl_surface.js';
 import type { SharedWorldScene } from '@/viewports/shared/shared_world_scene.js';
 import { sharedSurfaceCanvasBoundsFromPanes } from '@/viewports/shared/shared_surface_canvas_bounds.js';
+import { areaLayoutGeometryRevision } from '@/layout/area/area_layout_geometry_revision.js';
 
 /** Created viewport instances after bootstrap (compatibility accessors). */
 export interface BootstrappedViewports {
@@ -41,7 +42,12 @@ export class ViewportSceneBootstrap {
     surface: SharedWebGLSurface,
   ): BootstrappedViewports {
     const registry = new ViewportRegistry();
-    surface.setCanvasBounds(sharedSurfaceCanvasBoundsFromPanes(surface.getWorkspaceElement(), registry));
+    const bounds = sharedSurfaceCanvasBoundsFromPanes(
+      surface.getWorkspaceElement(),
+      registry,
+      areaLayoutGeometryRevision,
+    );
+    surface.setCanvasBounds(bounds);
     registry.populateDefaultQuad(viewportContainers, {
       inputManager,
       sharedScene: sharedScene.getScene(),

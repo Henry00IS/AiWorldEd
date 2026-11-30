@@ -130,7 +130,9 @@ describe('default panel column', () => {
     const placements = listAreaLeafPlacements(root);
     const outliner = placements.find((item) => item.payload.areaId === DEFAULT_AREA_IDS.outliner)!;
     const inspector = placements.find((item) => item.payload.areaId === DEFAULT_AREA_IDS.inspector)!;
-    expect(outliner.rect.x).toBeCloseTo(AREA_PANEL_COLUMN_VIEWS_RATIO);
+    expect(AREA_PANEL_COLUMN_VIEWS_RATIO).toBe(0.835);
+    expect(outliner.rect.x).toBeCloseTo(0.835);
+    expect(outliner.rect.width).toBeCloseTo(0.165);
     expect(outliner.rect.width).toBeCloseTo(1 - AREA_PANEL_COLUMN_VIEWS_RATIO);
     expect(outliner.rect.y).toBeCloseTo(0);
     expect(outliner.rect.height).toBeCloseTo(0.35);

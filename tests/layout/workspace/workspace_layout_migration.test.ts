@@ -75,6 +75,7 @@ describe('workspaceLayoutMigrate', () => {
     const split = migrated.root as Extract<SerializedAreaNode, { type: 'split' }>;
     expect(split.direction).toBe('horizontal');
     expect(split.ratio).toBe(AREA_PANEL_COLUMN_VIEWS_RATIO);
+    expect(split.ratio).toBe(0.835);
     expect(split.first).toBe(saved.root);
     expect(leaves(migrated)).toEqual([
       ['pane_perspective', ViewportKind.PERSPECTIVE],

@@ -49,7 +49,9 @@ export interface RenderSurface {
   getLogicalSize(): { width: number; height: number };
 
   /**
-   * Resizes the drawing buffer to match the workspace element.
+   * Notes a new workspace size. Implementations may apply it right away or at
+   * the start of the next render; the shared surface waits for the render so
+   * the canvas never shows a cleared drawing buffer.
    *
    * @param cssWidth CSS width in pixels.
    * @param cssHeight CSS height in pixels.

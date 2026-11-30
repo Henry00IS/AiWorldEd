@@ -2,6 +2,7 @@ import { Theme } from '@/theme.js';
 import type { AreaLeafPlacement } from './area_leaf_placement.js';
 import type { AreaLeafPayload } from './area_editor_type.js';
 import { normalizedRectToPixelRect } from './area_pixel_rect.js';
+import { areaLayoutGeometryChanged } from '@/layout/area/area_layout_geometry_revision.js';
 
 /** Options controlling gap inset between tiled areas. */
 export interface AreaLayoutDomOptions {
@@ -46,6 +47,7 @@ export class AreaLayoutDom {
    * @returns Containers in placement order.
    */
   applyPlacements(placements: readonly AreaLeafPlacement[], options: { pruneMissing?: boolean } = {}): HTMLElement[] {
+    areaLayoutGeometryChanged();
     this.lastPlacements = placements;
     const liveIds = new Set(placements.map((item) => item.payload.areaId));
     if (options.pruneMissing === true) {
@@ -63,6 +65,7 @@ export class AreaLayoutDom {
    */
   reapplyPixelGeometry(): void {
     if (this.lastPlacements.length === 0) return;
+    areaLayoutGeometryChanged();
     for (const placement of this.lastPlacements) {
       const container = this.containers.get(placement.payload.areaId);
       if (!container || container.style.display === 'none') continue;
@@ -99,6 +102,7 @@ export class AreaLayoutDom {
     const existing = this.containers.get(payload.areaId);
     if (existing) return existing;
     const container = this.createContainer(payload.areaId);
+    areaLayoutGeometryChanged();
     this.containers.set(payload.areaId, container);
     this.layer.appendChild(container);
     return container;
@@ -112,12 +116,14 @@ export class AreaLayoutDom {
   removeContainer(areaId: string): void {
     const container = this.containers.get(areaId);
     if (!container) return;
+    areaLayoutGeometryChanged();
     container.remove();
     this.containers.delete(areaId);
   }
 
   /** Clears all containers from the layer. */
   clear(): void {
+    areaLayoutGeometryChanged();
     this.containers.forEach((container) => container.remove());
     this.containers.clear();
     this.lastPlacements = [];

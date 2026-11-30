@@ -15,9 +15,9 @@ export const DEFAULT_AREA_IDS = {
 
 /**
  * Share of the window width kept by the 3D views when the panel column sits on
- * the right; the column keeps roughly the width the fixed side panels had.
+ * the right; the column takes the remaining 16.5%.
  */
-export const AREA_PANEL_COLUMN_VIEWS_RATIO = 0.78;
+export const AREA_PANEL_COLUMN_VIEWS_RATIO = 0.835;
 
 /** Share of the panel column height taken by the Outliner on top. */
 export const AREA_PANEL_COLUMN_OUTLINER_RATIO = 0.35;

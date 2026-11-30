@@ -16,29 +16,68 @@ export interface SharedSurfaceCanvasPaneSource {
   getPanes(): readonly { getContainer(): HTMLElement }[];
 }
 
+/** Last measured canvas box and what it was measured for. */
+interface SharedSurfaceCanvasBoundsCache {
+  revision: number;
+  hostWidth: number;
+  hostHeight: number;
+  box: PaneCssRect | null;
+}
+
 /**
  * Builds a canvas bounds source that shrinks the shared canvas to the smallest
  * box around every visible 3D pane. Whatever lies outside that box is covered
  * by panes that never draw 3D, so the canvas has no pixels to spend there. When
  * the box is the whole host, or nothing 3D is visible, the canvas keeps
  * covering the whole host. Pane containers sit on whole pixels in a layer that
- * fills the host, so their offsets are host coordinates.
+ * fills the host, so their offsets are host coordinates. The panes are measured
+ * again only when the layout revision or the host size changed, so the source
+ * is cheap enough to ask on every frame.
  *
  * @param workspace Workspace host the canvas sits in.
  * @param paneSource Panes that draw 3D.
+ * @param revision Returns a number that changes whenever pane geometry changes.
  * @returns Canvas bounds source for the shared surface.
  */
 export function sharedSurfaceCanvasBoundsFromPanes(
   workspace: HTMLElement,
   paneSource: SharedSurfaceCanvasPaneSource,
+  revision: () => number,
 ): SharedSurfaceCanvasBounds {
   const box: PaneCssRect = { left: 0, top: 0, width: 0, height: 0 };
+  const cache: SharedSurfaceCanvasBoundsCache = { revision: NaN, hostWidth: NaN, hostHeight: NaN, box: null };
   return () => {
-    if (!sharedSurfacePaneUnionInto(paneSource, box)) return null;
-    const coversWidth = box.left <= 0 && box.width >= workspace.clientWidth;
-    const coversHeight = box.top <= 0 && box.height >= workspace.clientHeight;
-    return coversWidth && coversHeight ? null : box;
+    const hostWidth = workspace.clientWidth;
+    const hostHeight = workspace.clientHeight;
+    const current = revision();
+    if (cache.revision === current && cache.hostWidth === hostWidth && cache.hostHeight === hostHeight)
+      return cache.box;
+    Object.assign(cache, { revision: current, hostWidth, hostHeight });
+    cache.box = sharedSurfaceCanvasBoxMeasure(paneSource, hostWidth, hostHeight, box);
+    return cache.box;
   };
+}
+
+/**
+ * Measures the canvas box for the panes, or null when the canvas should cover
+ * the whole host.
+ *
+ * @param paneSource Panes that draw 3D.
+ * @param hostWidth Host client width.
+ * @param hostHeight Host client height.
+ * @param box Rect that receives the box.
+ * @returns The box, or null for the whole host.
+ */
+function sharedSurfaceCanvasBoxMeasure(
+  paneSource: SharedSurfaceCanvasPaneSource,
+  hostWidth: number,
+  hostHeight: number,
+  box: PaneCssRect,
+): PaneCssRect | null {
+  if (!sharedSurfacePaneUnionInto(paneSource, box)) return null;
+  const coversWidth = box.left <= 0 && box.width >= hostWidth;
+  const coversHeight = box.top <= 0 && box.height >= hostHeight;
+  return coversWidth && coversHeight ? null : box;
 }
 
 /**
