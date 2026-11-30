@@ -6,16 +6,18 @@ import {
   type SerializedAreaNode,
 } from '@/layout/area/area_layout_serializer.js';
 import {
-  AREA_PANEL_COLUMN_VIEWS_RATIO,
+  AREA_PANEL_LAYOUT_SIZE,
   DEFAULT_AREA_IDS,
-  createPanelColumnLayout,
+  areaPanelLayoutViewsRatio,
+  createPanelPairLayout,
 } from '@/layout/area/area_layout_presets.js';
 
 /**
  * Upgrades a workspace layout saved before Outliner and Inspector areas
  * existed: the saved 3D views keep their arrangement and cameras on the left,
- * and the default panel column is added on the right. Current layouts are
- * returned unchanged.
+ * and the default Outliner and Inspector are added side by side on the right.
+ * The document records the size the panels are laid out for, so they keep their
+ * pixel widths at any window size. Current layouts are returned unchanged.
  *
  * @param layout Stored layout document.
  * @returns Layout document in the current version.
@@ -26,15 +28,16 @@ export function workspaceLayoutMigrate(layout: SerializedAreaLayout): Serialized
   const outlinerAreaId = workspaceLayoutAreaIdUnused(DEFAULT_AREA_IDS.outliner, usedAreaIds);
   usedAreaIds.add(outlinerAreaId);
   const inspectorAreaId = workspaceLayoutAreaIdUnused(DEFAULT_AREA_IDS.inspector, usedAreaIds);
-  const column = serializeAreaLayout(createPanelColumnLayout(outlinerAreaId, inspectorAreaId)).root;
+  const panels = serializeAreaLayout(createPanelPairLayout(outlinerAreaId, inspectorAreaId)).root;
   const root: SerializedAreaNode = {
     type: 'split',
     direction: 'horizontal',
-    ratio: AREA_PANEL_COLUMN_VIEWS_RATIO,
+    ratio: areaPanelLayoutViewsRatio(),
     first: layout.root,
-    second: column,
+    second: panels,
   };
-  return { version: AREA_LAYOUT_SERIAL_VERSION, root };
+  const size = { width: AREA_PANEL_LAYOUT_SIZE.width, height: AREA_PANEL_LAYOUT_SIZE.height };
+  return { version: AREA_LAYOUT_SERIAL_VERSION, root, size };
 }
 
 /**

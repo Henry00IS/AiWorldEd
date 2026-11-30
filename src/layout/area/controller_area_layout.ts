@@ -18,7 +18,12 @@ import {
 } from './area_layout_tree.js';
 import { createLayoutForPaneCount, createQuadLayout } from './area_layout_presets.js';
 import { checkAreaJoin } from './policy_area_join.js';
-import { serializeAreaLayout, deserializeAreaLayout } from './area_layout_serializer.js';
+import {
+  serializeAreaLayout,
+  deserializeAreaLayout,
+  deserializeAreaLayoutSize,
+} from '@/layout/area/area_layout_serializer.js';
+import { refitAreaTree, type AreaLayoutSize } from '@/layout/area/area_layout_refit.js';
 import type { AreaSplitDirection } from './area_split_direction.js';
 import { createAreaLeafNode, isAreaLeafNode, type AreaTreeNode } from './area_tree_node.js';
 import type { AreaPaneKind } from '@/layout/area/area_pane_kind.js';
@@ -34,6 +39,8 @@ export class ControllerAreaLayout {
   private preMaximizeRoot: AreaTreeNode | null;
   private maximizedAreaId: string | null;
   private onLayoutChanged: AreaLayoutChangeHandler | null;
+  /** Size in CSS pixels the tree is laid out for, or null when not known yet. */
+  private layoutSize: AreaLayoutSize | null;
 
   /**
    * Creates a controller for a pane layer element.
@@ -48,6 +55,7 @@ export class ControllerAreaLayout {
     this.preMaximizeRoot = null;
     this.maximizedAreaId = null;
     this.onLayoutChanged = null;
+    this.layoutSize = null;
     this.idFactory.absorbExistingIds(this.collectAreaIds(this.root));
   }
 
@@ -67,6 +75,7 @@ export class ControllerAreaLayout {
    * @returns Current leaf placements.
    */
   apply(options: { pruneMissing?: boolean } = {}): AreaLeafPlacement[] {
+    this.fitToLayer();
     const placements = listAreaLeafPlacements(this.getDisplayRoot());
     this.layoutDom.applyPlacements(placements, { pruneMissing: options.pruneMissing === true });
     this.onLayoutChanged?.(placements);
@@ -75,21 +84,47 @@ export class ControllerAreaLayout {
 
   /**
    * Re-snaps existing pane boxes to integer CSS pixels for the current layer
-   * size.
+   * size. When the layer changed size, panels keep their pixel size and the
+   * layout is applied again so listeners see the new placements.
    */
   snapGeometryToPixels(): void {
+    if (this.fitToLayer()) {
+      this.apply();
+      return;
+    }
     this.layoutDom.reapplyPixelGeometry();
+  }
+
+  /**
+   * Refits the trees to the current layer size when it differs from the size
+   * they are laid out for. Does nothing while the layer has no size.
+   *
+   * @returns True when the live tree changed.
+   */
+  private fitToLayer(): boolean {
+    const size = this.layoutDom.getLayerSize();
+    if (!size) return false;
+    const from = this.layoutSize;
+    this.layoutSize = size;
+    if (!from || (from.width === size.width && from.height === size.height)) return false;
+    if (this.preMaximizeRoot) this.preMaximizeRoot = refitAreaTree(this.preMaximizeRoot, from, size);
+    const root = refitAreaTree(this.root, from, size);
+    if (root === this.root) return false;
+    this.root = root;
+    return true;
   }
 
   /**
    * Replaces the live tree and applies it (clears maximize state).
    *
    * @param root New layout tree.
+   * @param size Size in CSS pixels the tree is laid out for, when known.
    * @returns Current leaf placements.
    */
-  setRoot(root: AreaTreeNode): AreaLeafPlacement[] {
+  setRoot(root: AreaTreeNode, size: AreaLayoutSize | null = null): AreaLeafPlacement[] {
     this.clearMaximizeState();
     this.root = root;
+    this.layoutSize = size;
     this.idFactory.absorbExistingIds(this.collectAreaIds(this.root));
     return this.apply();
   }
@@ -285,7 +320,7 @@ export class ControllerAreaLayout {
    * @returns Versioned layout document.
    */
   serialize(): ReturnType<typeof serializeAreaLayout> {
-    return serializeAreaLayout(this.root);
+    return serializeAreaLayout(this.root, this.layoutSize);
   }
 
   /**
@@ -297,7 +332,7 @@ export class ControllerAreaLayout {
   loadSerialized(value: unknown): boolean {
     const root = deserializeAreaLayout(value);
     if (!root) return false;
-    this.setRoot(root);
+    this.setRoot(root, deserializeAreaLayoutSize(value));
     return true;
   }
 

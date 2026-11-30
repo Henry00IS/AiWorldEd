@@ -9,7 +9,8 @@ import {
   type SerializedAreaNode,
 } from '@/layout/area/area_layout_serializer.js';
 import {
-  AREA_PANEL_COLUMN_VIEWS_RATIO,
+  AREA_PANEL_LAYOUT_SIZE,
+  areaPanelLayoutViewsRatio,
   DEFAULT_AREA_IDS,
   createQuadLayout,
 } from '@/layout/area/area_layout_presets.js';
@@ -67,15 +68,18 @@ function memoryStorage(): Storage {
 }
 
 describe('workspaceLayoutMigrate', () => {
-  it('keeps the saved views on the left and adds the panel column on the right', () => {
+  it('keeps the saved views on the left and adds the Outliner and Inspector side by side on the right', () => {
     const saved = legacyLayout(viewLeaf('pane_perspective', ViewportKind.PERSPECTIVE));
     const migrated = workspaceLayoutMigrate(saved);
     expect(migrated.version).toBe(2);
     expect(migrated.root.type).toBe('split');
     const split = migrated.root as Extract<SerializedAreaNode, { type: 'split' }>;
     expect(split.direction).toBe('horizontal');
-    expect(split.ratio).toBe(AREA_PANEL_COLUMN_VIEWS_RATIO);
-    expect(split.ratio).toBe(0.835);
+    expect(split.ratio).toBe(areaPanelLayoutViewsRatio());
+    expect(split.ratio * 1600).toBeCloseTo(1180, 9);
+    expect(migrated.size).toEqual(AREA_PANEL_LAYOUT_SIZE);
+    const panels = split.second as Extract<SerializedAreaNode, { type: 'split' }>;
+    expect([panels.direction, panels.ratio]).toEqual(['horizontal', 220 / 420]);
     expect(split.first).toBe(saved.root);
     expect(leaves(migrated)).toEqual([
       ['pane_perspective', ViewportKind.PERSPECTIVE],
@@ -129,12 +133,13 @@ describe('workspaceLayoutMigrate', () => {
 });
 
 describe('workspace store migration', () => {
-  it('gives every default workspace the panel column', () => {
+  it('gives every default workspace the Outliner and Inspector', () => {
     createDefaultWorkspaces().forEach((workspace) => {
       const kinds = leaves(workspace.layout).map(([, kind]) => kind);
       expect(kinds.filter((kind) => kind === AreaPanelKind.OUTLINER)).toHaveLength(1);
       expect(kinds.filter((kind) => kind === AreaPanelKind.INSPECTOR)).toHaveLength(1);
       expect(kinds.slice(-2)).toEqual([AreaPanelKind.OUTLINER, AreaPanelKind.INSPECTOR]);
+      expect(workspace.layout.size).toEqual(AREA_PANEL_LAYOUT_SIZE);
     });
   });
 

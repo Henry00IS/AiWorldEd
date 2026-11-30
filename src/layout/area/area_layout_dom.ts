@@ -1,7 +1,14 @@
 import { Theme } from '@/theme.js';
 import type { AreaLeafPlacement } from './area_leaf_placement.js';
 import type { AreaLeafPayload } from './area_editor_type.js';
-import { normalizedRectToPixelRect } from './area_pixel_rect.js';
+import {
+  AREA_PIXEL_INSETS_NONE,
+  normalizedRectToPixelRect,
+  type AreaPixelInsets,
+} from '@/layout/area/area_pixel_rect.js';
+import type { AreaLayoutSize } from '@/layout/area/area_layout_refit.js';
+import { areaPayloadIsPanel, areaPlacementPixelInsets } from '@/layout/area/area_pixel_insets.js';
+import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import { areaLayoutGeometryChanged } from '@/layout/area/area_layout_geometry_revision.js';
 
 /** Options controlling gap inset between tiled areas. */
@@ -69,8 +76,19 @@ export class AreaLayoutDom {
     for (const placement of this.lastPlacements) {
       const container = this.containers.get(placement.payload.areaId);
       if (!container || container.style.display === 'none') continue;
-      this.applyRectStyles(container, placement.rect);
+      this.applyRectStyles(container, placement);
     }
+  }
+
+  /**
+   * Returns the layer size in whole CSS pixels.
+   *
+   * @returns Layer size, or null while the layer has no size.
+   */
+  getLayerSize(): AreaLayoutSize | null {
+    const width = this.layer.clientWidth;
+    const height = this.layer.clientHeight;
+    return width > 0 && height > 0 ? { width, height } : null;
   }
 
   /**
@@ -151,30 +169,41 @@ export class AreaLayoutDom {
    */
   private applyOnePlacement(placement: AreaLeafPlacement): HTMLElement {
     const container = this.ensureContainer(placement.payload);
-    this.applyRectStyles(container, placement.rect);
+    this.applyRectStyles(container, placement);
     container.style.display = '';
     return container;
   }
 
   /**
-   * Converts a normalized rect into integer CSS pixel box with half-gap
-   * gutters.
+   * Converts a placement into an integer CSS pixel box. A 3D view's box sits
+   * inside its separators and lets the host show through them. A panel's box
+   * reaches its boundaries and paints its separators as borders over the panel
+   * background, so its edges land on and blend into the same device pixels as a
+   * fixed side panel's would.
    *
    * @param container Target element.
-   * @param rect Normalized rect in [0,1].
+   * @param placement Placement with its normalized rect.
    */
-  private applyRectStyles(container: HTMLElement, rect: { x: number; y: number; width: number; height: number }): void {
-    const pixel = normalizedRectToPixelRect(rect, this.layer.clientWidth, this.layer.clientHeight, this.gapPx);
-    container.style.position = 'absolute';
-    container.style.left = `${pixel.left}px`;
-    container.style.top = `${pixel.top}px`;
-    container.style.width = `${pixel.width}px`;
-    container.style.height = `${pixel.height}px`;
-    container.style.right = 'auto';
-    container.style.bottom = 'auto';
-    container.style.gridArea = '';
-    container.style.overflow = 'hidden';
-    container.style.boxSizing = 'border-box';
+  private applyRectStyles(container: HTMLElement, placement: AreaLeafPlacement): void {
+    const insets = areaPlacementPixelInsets(placement, this.lastPlacements, this.gapPx);
+    const panel = areaPayloadIsPanel(placement.payload);
+    const boxInsets = panel ? AREA_PIXEL_INSETS_NONE : insets;
+    const width = this.layer.clientWidth;
+    const pixel = normalizedRectToPixelRect(placement.rect, width, this.layer.clientHeight, this.gapPx, boxInsets);
+    Object.assign(container.style, {
+      position: 'absolute',
+      left: `${pixel.left}px`,
+      top: `${pixel.top}px`,
+      width: `${pixel.width}px`,
+      height: `${pixel.height}px`,
+      right: 'auto',
+      bottom: 'auto',
+      gridArea: '',
+      overflow: 'hidden',
+      boxSizing: 'border-box',
+      background: panel ? ThemeCss.panelBackground : 'transparent',
+    });
+    areaSeparatorBordersApply(container, panel ? insets : AREA_PIXEL_INSETS_NONE);
   }
 
   /**
@@ -229,5 +258,27 @@ export class AreaLayoutDom {
       if (!areaId || this.containers.has(areaId)) continue;
       this.containers.set(areaId, child);
     }
+  }
+}
+
+/**
+ * Paints separator borders on a container, or removes them where a side has
+ * none.
+ *
+ * @param container Pane container.
+ * @param borders Border width of each side in CSS pixels.
+ */
+function areaSeparatorBordersApply(container: HTMLElement, borders: AreaPixelInsets): void {
+  const style = container.style;
+  const sides = [
+    ['borderLeftWidth', 'borderLeftStyle', 'borderLeftColor', borders.left],
+    ['borderTopWidth', 'borderTopStyle', 'borderTopColor', borders.top],
+    ['borderRightWidth', 'borderRightStyle', 'borderRightColor', borders.right],
+    ['borderBottomWidth', 'borderBottomStyle', 'borderBottomColor', borders.bottom],
+  ] as const;
+  for (const [widthKey, styleKey, colorKey, width] of sides) {
+    style[widthKey] = width > 0 ? `${width}px` : '';
+    style[styleKey] = width > 0 ? 'solid' : '';
+    style[colorKey] = width > 0 ? ThemeCss.separatorColor : '';
   }
 }

@@ -1,4 +1,5 @@
 import type { PaneCssRect } from '@/viewports/pane/pane_content_rect.js';
+import type { AreaPixelInsets } from '@/layout/area/area_pixel_rect.js';
 
 /**
  * Returns the box, relative to the workspace host, that the shared canvas
@@ -25,24 +26,29 @@ interface SharedSurfaceCanvasBoundsCache {
 }
 
 /**
- * Builds a canvas bounds source that shrinks the shared canvas to the smallest
- * box around every visible 3D pane. Whatever lies outside that box is covered
- * by panes that never draw 3D, so the canvas has no pixels to spend there. When
- * the box is the whole host, or nothing 3D is visible, the canvas keeps
- * covering the whole host. Pane containers sit on whole pixels in a layer that
- * fills the host, so their offsets are host coordinates. The panes are measured
- * again only when the layout revision or the host size changed, so the source
- * is cheap enough to ask on every frame.
+ * Builds a canvas bounds source that shrinks the shared canvas to the box
+ * around every visible 3D pane and the separators around them. Whatever lies
+ * outside that box is covered by panes that never draw 3D, so the canvas has no
+ * pixels to spend there. Keeping the separators inside the box gives the canvas
+ * the same position and size it has when the 3D views fill the host on their
+ * own, so it lands on the same device pixels. When the box is the whole host,
+ * or nothing 3D is visible, the canvas keeps covering the whole host. Pane
+ * containers sit on whole pixels in a layer that fills the host, so their
+ * offsets are host coordinates. The panes are measured again only when the
+ * layout revision or the host size changed, so the source is cheap enough to
+ * ask on every frame.
  *
  * @param workspace Workspace host the canvas sits in.
  * @param paneSource Panes that draw 3D.
  * @param revision Returns a number that changes whenever pane geometry changes.
+ * @param gutter Separator pixels around each 3D pane container.
  * @returns Canvas bounds source for the shared surface.
  */
 export function sharedSurfaceCanvasBoundsFromPanes(
   workspace: HTMLElement,
   paneSource: SharedSurfaceCanvasPaneSource,
   revision: () => number,
+  gutter: AreaPixelInsets,
 ): SharedSurfaceCanvasBounds {
   const box: PaneCssRect = { left: 0, top: 0, width: 0, height: 0 };
   const cache: SharedSurfaceCanvasBoundsCache = { revision: NaN, hostWidth: NaN, hostHeight: NaN, box: null };
@@ -53,7 +59,7 @@ export function sharedSurfaceCanvasBoundsFromPanes(
     if (cache.revision === current && cache.hostWidth === hostWidth && cache.hostHeight === hostHeight)
       return cache.box;
     Object.assign(cache, { revision: current, hostWidth, hostHeight });
-    cache.box = sharedSurfaceCanvasBoxMeasure(paneSource, hostWidth, hostHeight, box);
+    cache.box = sharedSurfaceCanvasBoxMeasure(paneSource, { width: hostWidth, height: hostHeight }, gutter, box);
     return cache.box;
   };
 }
@@ -63,21 +69,25 @@ export function sharedSurfaceCanvasBoundsFromPanes(
  * the whole host.
  *
  * @param paneSource Panes that draw 3D.
- * @param hostWidth Host client width.
- * @param hostHeight Host client height.
+ * @param host Host client size.
+ * @param gutter Separator pixels around each pane container.
  * @param box Rect that receives the box.
  * @returns The box, or null for the whole host.
  */
 function sharedSurfaceCanvasBoxMeasure(
   paneSource: SharedSurfaceCanvasPaneSource,
-  hostWidth: number,
-  hostHeight: number,
+  host: { width: number; height: number },
+  gutter: AreaPixelInsets,
   box: PaneCssRect,
 ): PaneCssRect | null {
   if (!sharedSurfacePaneUnionInto(paneSource, box)) return null;
-  const coversWidth = box.left <= 0 && box.width >= hostWidth;
-  const coversHeight = box.top <= 0 && box.height >= hostHeight;
-  return coversWidth && coversHeight ? null : box;
+  const left = Math.max(0, box.left - gutter.left);
+  const top = Math.max(0, box.top - gutter.top);
+  const right = Math.min(host.width, box.left + box.width + gutter.right);
+  const bottom = Math.min(host.height, box.top + box.height + gutter.bottom);
+  Object.assign(box, { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) });
+  const coversWidth = left <= 0 && right >= host.width;
+  return coversWidth && top <= 0 && bottom >= host.height ? null : box;
 }
 
 /**

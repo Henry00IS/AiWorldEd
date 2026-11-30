@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ViewportPaneLayout } from '@/layout/viewport/viewport_pane_layout.js';
 import { ViewportRegistry } from '@/layout/viewport/viewport_registry.js';
 import { AreaPanelRegistry } from '@/layout/panel/area_panel_registry.js';
-import { DEFAULT_AREA_IDS, createLayoutWithPanelColumn, createQuadLayout } from '@/layout/area/area_layout_presets.js';
+import { DEFAULT_AREA_IDS, createLayoutWithPanels, createQuadLayout } from '@/layout/area/area_layout_presets.js';
 import { AreaPanelKind } from '@/layout/area/area_pane_kind.js';
 import { ViewportKind } from '@/viewports/core/viewport_kind.js';
 import type { ViewportEditor } from '@/viewports/core/viewport_editor.js';
@@ -34,7 +34,7 @@ function viewportStub(kind: ViewportKind): ViewportEditor {
 }
 
 /**
- * Builds a quad of 3D views with the Outliner and Inspector column.
+ * Builds a quad of 3D views with the Outliner and Inspector side by side.
  *
  * @returns Host, registries and the replace spy.
  */
@@ -51,7 +51,7 @@ function createHost(): {
   const panels = new AreaPanelRegistry();
   const layout = new ViewportPaneLayout(layer, [], panels);
   const controller = layout.getAreaLayoutController();
-  controller.setRoot(createLayoutWithPanelColumn(createQuadLayout()));
+  controller.setRoot(createLayoutWithPanels(createQuadLayout()));
   const registry = new ViewportRegistry((kind) => viewportStub(kind));
   registry.setFactoryDependencies({ inputManager: {} as never, sharedScene: {} as never, surface: {} as never });
   const container = (id: string) => layer.querySelector<HTMLElement>(`[data-area-id="${id}"]`) ?? layer;
