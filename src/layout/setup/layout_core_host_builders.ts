@@ -8,7 +8,7 @@ import type { AreaLayoutInteraction } from '@/layout/area/area_layout_interactio
 import type { LayoutCadRulerHost } from '@/layout/setup/bridge_layout_cad_ruler.js';
 import type { LayoutDetachedViewportHost } from '@/layout/setup/viewport_layout_detached.js';
 import type { LayoutViewportChromeHost } from '@/layout/setup/layout_viewport_chrome.js';
-import type { WorkspaceAreaWiringHost } from '@/layout/setup/layout_workspace_area_wiring.js';
+import { areaPaneKindReplace, type WorkspaceAreaWiringHost } from '@/layout/setup/layout_workspace_area_wiring.js';
 import type { ViewportPaneLayout } from '@/layout/viewport/viewport_pane_layout.js';
 import type { ViewportRegistry } from '@/layout/viewport/viewport_registry.js';
 import type { ManagerViewportSync } from '@/layout/viewport/manager_viewport_sync.js';
@@ -198,6 +198,7 @@ export function buildViewportChromeHost(source: LayoutCoreHostSource): LayoutVie
     refreshNamedViewportFields: () => source.refreshNamedViewportFields(),
     showStatusMessage: (message: string) => source.showStatusMessage(message),
     persistActiveWorkspaceLayout: () => source.workspaceController?.persistCurrentIntoActive(),
+    replaceAreaPaneKind: (paneId, kind) => areaPaneKindReplace(buildWorkspaceAreaWiringHost(source), paneId, kind),
   };
 }
 

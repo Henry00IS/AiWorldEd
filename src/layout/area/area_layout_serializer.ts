@@ -1,12 +1,24 @@
-import { createViewportLeafPayload, type AreaLeafPayload } from './area_editor_type.js';
+import {
+  createAreaLeafPayload,
+  createViewportLeafPayload,
+  type AreaLeafPayload,
+} from '@/layout/area/area_editor_type.js';
+import { parseAreaPanelKind } from '@/layout/area/area_pane_kind.js';
 import { isAreaSplitDirection, type AreaSplitDirection } from './area_split_direction.js';
 import { clampAreaSplitRatio } from './area_layout_tree.js';
 import { createAreaLeafNode, createAreaSplitNode, isAreaLeafNode, type AreaTreeNode } from './area_tree_node.js';
+import type { AreaLayoutSize } from '@/layout/area/area_layout_refit.js';
 import { parseViewportKind, type ViewportKind } from '@/viewports/core/viewport_kind.js';
 import { parseViewportCameraSnapshot, type ViewportCameraSnapshot } from '@/viewports/core/viewport_camera_snapshot.js';
 
 /** Current serialized layout format version. */
-export const AREA_LAYOUT_SERIAL_VERSION = 1;
+export const AREA_LAYOUT_SERIAL_VERSION = 2;
+
+/**
+ * Layout format version from before Outliner and Inspector areas existed.
+ * Documents in this version still load; workspaces add the panel column.
+ */
+export const AREA_LAYOUT_SERIAL_VERSION_BEFORE_PANELS = 1;
 
 /** JSON-safe leaf payload. */
 export interface SerializedAreaLeaf {
@@ -34,19 +46,40 @@ export type SerializedAreaNode = SerializedAreaLeaf | SerializedAreaSplit;
 export interface SerializedAreaLayout {
   version: number;
   root: SerializedAreaNode;
+  /**
+   * Size in CSS pixels the tree was laid out for. Panels keep their pixel size
+   * when the layout is shown at another size; without it the tree only scales.
+   */
+  size?: AreaLayoutSize;
 }
 
 /**
  * Serializes a layout tree into a versioned plain object.
  *
  * @param root Layout tree root.
+ * @param size Size in CSS pixels the tree is laid out for, when known.
  * @returns Serializable document.
  */
-export function serializeAreaLayout(root: AreaTreeNode): SerializedAreaLayout {
-  return {
-    version: AREA_LAYOUT_SERIAL_VERSION,
-    root: serializeNode(root),
-  };
+export function serializeAreaLayout(root: AreaTreeNode, size: AreaLayoutSize | null = null): SerializedAreaLayout {
+  const layout: SerializedAreaLayout = { version: AREA_LAYOUT_SERIAL_VERSION, root: serializeNode(root) };
+  if (size) layout.size = { width: size.width, height: size.height };
+  return layout;
+}
+
+/**
+ * Reads the size a layout document was laid out for.
+ *
+ * @param value Unknown JSON value.
+ * @returns Positive size, or null when the document has none.
+ */
+export function deserializeAreaLayoutSize(value: unknown): AreaLayoutSize | null {
+  const size = isObject(value) ? value['size'] : null;
+  if (!isObject(size)) return null;
+  const width = size['width'];
+  const height = size['height'];
+  if (typeof width !== 'number' || typeof height !== 'number') return null;
+  if (!(width > 0) || !(height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) return null;
+  return { width, height };
 }
 
 /**
@@ -58,7 +91,7 @@ export function serializeAreaLayout(root: AreaTreeNode): SerializedAreaLayout {
 export function deserializeAreaLayout(value: unknown): AreaTreeNode | null {
   if (!isObject(value)) return null;
   const version = value['version'];
-  if (version !== AREA_LAYOUT_SERIAL_VERSION) return null;
+  if (version !== AREA_LAYOUT_SERIAL_VERSION && version !== AREA_LAYOUT_SERIAL_VERSION_BEFORE_PANELS) return null;
   const root = value['root'];
   return deserializeNode(root);
 }
@@ -195,10 +228,23 @@ function deserializeLeaf(value: Record<string, unknown>): AreaTreeNode | null {
   const areaId = value['areaId'];
   const editorType = value['editorType'];
   if (typeof areaId !== 'string' || areaId.length === 0) return null;
-  if (editorType !== 'viewport') return null;
+  if (editorType !== 'viewport') return deserializePanelLeaf(areaId, editorType);
   const viewportKind = parseOptionalViewportKind(value['viewportKind']);
   if (!viewportKind) return null;
   return createAreaLeafNode(createViewportLeafPayload(areaId, viewportKind));
+}
+
+/**
+ * Deserializes a panel leaf (Outliner or Inspector).
+ *
+ * @param areaId Valid area id.
+ * @param editorType Raw editor type value.
+ * @returns Leaf node or null for unknown editor types.
+ */
+function deserializePanelLeaf(areaId: string, editorType: unknown): AreaTreeNode | null {
+  const panelKind = parseAreaPanelKind(editorType);
+  if (!panelKind) return null;
+  return createAreaLeafNode(createAreaLeafPayload(areaId, panelKind));
 }
 
 /**

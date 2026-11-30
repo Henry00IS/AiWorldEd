@@ -13,8 +13,8 @@ import { ControllerSelectionVisual } from '@/selection/object/controller_selecti
 import { HandlerHierarchyReparent } from '@/outliner/hierarchy/handler_hierarchy_reparent.js';
 import { ToolPrimitiveCreation } from '@/tools/creation/tool_primitive_creation.js';
 import { Toolbar } from '@/ui/toolbar/toolbar.js';
-import { PanelOutliner } from '@/outliner/ui/panel_outliner.js';
-import { PanelProperties } from '@/ui/properties/panel_properties.js';
+import { PanelOutlinerGroup } from '@/outliner/ui/panel_outliner_group.js';
+import { PanelPropertiesGroup } from '@/ui/properties/panel_properties_group.js';
 import { GizmoTransform } from '@/transform/gizmo/gizmo_transform.js';
 import { GizmoRaycaster } from '@/transform/gizmo/gizmo_raycaster.js';
 import { TransformExecutor } from '@/transform/core/transform_executor.js';
@@ -199,8 +199,8 @@ export abstract class ViewportLayoutCore {
   protected hierarchyReparentHandler!: HandlerHierarchyReparent;
   protected primitiveTool!: ToolPrimitiveCreation;
   protected toolbar!: Toolbar;
-  protected outlinerPanel!: PanelOutliner;
-  protected propertiesPanel!: PanelProperties;
+  protected outlinerPanel!: PanelOutlinerGroup;
+  protected propertiesPanel!: PanelPropertiesGroup;
   protected toolbarContainer!: HTMLElement;
   protected transformGizmo!: GizmoTransform;
   protected gizmoRaycaster!: GizmoRaycaster;
@@ -345,7 +345,7 @@ export abstract class ViewportLayoutCore {
     this.viewportArea = shell.viewportArea;
     this.viewportPaneGrid = shell.viewportPaneGrid;
     this.viewports = shell.viewports;
-    this.viewportPaneLayout = new ViewportPaneLayout(shell.viewportPaneGrid, this.viewports);
+    this.viewportPaneLayout = new ViewportPaneLayout(shell.viewportPaneGrid, this.viewports, shell.panelPanes);
     this.areaLayoutInteraction = null;
     this.workspaceStore = new WorkspaceStore();
     this.workspaceController = null;

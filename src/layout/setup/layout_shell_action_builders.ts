@@ -8,7 +8,7 @@ import { HandlerPrimitiveCreation } from '@/tools/creation/handler_primitive_cre
 import { HandlerCsgAction } from '@/tools/csg/handler_csg_action.js';
 import { ControllerSnapSettings } from '@/tools/snap/controller_snap_settings.js';
 import { buildOutlinerActions, buildToolbarActions } from './layout_action_factories.js';
-import { PanelOutliner } from '@/outliner/ui/panel_outliner.js';
+import { PanelOutlinerGroup } from '@/outliner/ui/panel_outliner_group.js';
 
 /** Layout surface used to build outliner and toolbar shell actions. */
 export interface LayoutShellActionSource {
@@ -16,7 +16,7 @@ export interface LayoutShellActionSource {
   commandStack: CommandStack;
   hierarchyReparentHandler: HandlerHierarchyReparent;
   objectActionHandler: HandlerObjectAction;
-  outlinerPanel: PanelOutliner;
+  outlinerPanel: PanelOutlinerGroup;
   textureLock: TextureLockSettings;
   userSnapEnabled: boolean;
   primitiveCreationHandler: HandlerPrimitiveCreation;

@@ -3,7 +3,7 @@ import { CommandStack } from '@/commands/command_stack.js';
 import { ManagerSelection } from '@/selection/object/manager_selection.js';
 import { SolidModelPanel } from '@/solid/ui/panel/solid_model_panel.js';
 import { SolidModelController } from '@/solid/controller/solid_model_controller.js';
-import { PanelProperties } from '@/ui/properties/panel_properties.js';
+import { PanelPropertiesGroup } from '@/ui/properties/panel_properties_group.js';
 import { SolidOperation } from '@/solid/types/solid_operation.js';
 import { GridSnap } from '@/transform/snap/grid_snap.js';
 import { Viewport3D } from '@/viewports/core/viewport_3d.js';
@@ -15,7 +15,7 @@ export interface SolidModelLayoutHost {
   worldObject: THREE.Group;
   commandStack: CommandStack;
   selectionManager: ManagerSelection;
-  propertiesPanel: PanelProperties;
+  propertiesPanel: PanelPropertiesGroup;
   toolbarContainer: HTMLElement;
   solidPanelAnchor: HTMLElement;
   /** Perspective viewport when present; solid spawn may fall back elsewhere. */

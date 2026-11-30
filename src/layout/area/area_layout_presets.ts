@@ -1,6 +1,8 @@
-import { createViewportLeafPayload } from './area_editor_type.js';
+import { createAreaLeafPayload, createViewportLeafPayload } from '@/layout/area/area_editor_type.js';
+import { AreaPanelKind } from '@/layout/area/area_pane_kind.js';
 import { createAreaLeafNode, createAreaSplitNode, type AreaTreeNode } from './area_tree_node.js';
 import { ViewportKind } from '@/viewports/core/viewport_kind.js';
+import type { AreaLayoutSize } from '@/layout/area/area_layout_refit.js';
 
 /** Default area ids for top, front, side, and perspective viewport leaves. */
 export const DEFAULT_AREA_IDS = {
@@ -8,7 +10,64 @@ export const DEFAULT_AREA_IDS = {
   front: 'pane_front',
   side: 'pane_side',
   perspective: 'pane_perspective',
+  outliner: 'pane_outliner',
+  inspector: 'pane_inspector',
 } as const;
+
+/** Width in CSS pixels of the Outliner, its left separator included. */
+export const AREA_PANEL_OUTLINER_WIDTH_PX = 220;
+
+/** Width in CSS pixels of the Inspector, its left separator included. */
+export const AREA_PANEL_INSPECTOR_WIDTH_PX = 200;
+
+/**
+ * Size in CSS pixels the default panel layout is laid out for. Shown at any
+ * other size, the panels keep their pixel widths and the 3D views take the rest
+ * of the width.
+ */
+export const AREA_PANEL_LAYOUT_SIZE: Readonly<AreaLayoutSize> = { width: 1600, height: 900 };
+
+/**
+ * Builds the right-hand panels: the Outliner with the Inspector to its right.
+ *
+ * @param outlinerAreaId Area id for the Outliner.
+ * @param inspectorAreaId Area id for the Inspector.
+ * @returns Panels subtree.
+ */
+export function createPanelPairLayout(
+  outlinerAreaId: string = DEFAULT_AREA_IDS.outliner,
+  inspectorAreaId: string = DEFAULT_AREA_IDS.inspector,
+): AreaTreeNode {
+  const panelsWidth = AREA_PANEL_OUTLINER_WIDTH_PX + AREA_PANEL_INSPECTOR_WIDTH_PX;
+  return createAreaSplitNode(
+    'horizontal',
+    AREA_PANEL_OUTLINER_WIDTH_PX / panelsWidth,
+    createAreaLeafNode(createAreaLeafPayload(outlinerAreaId, AreaPanelKind.OUTLINER)),
+    createAreaLeafNode(createAreaLeafPayload(inspectorAreaId, AreaPanelKind.INSPECTOR)),
+  );
+}
+
+/**
+ * Returns the share of {@link AREA_PANEL_LAYOUT_SIZE} kept by the 3D views left
+ * of the panels.
+ *
+ * @returns Ratio of the split between the 3D views and the panels.
+ */
+export function areaPanelLayoutViewsRatio(): number {
+  const panelsWidth = AREA_PANEL_OUTLINER_WIDTH_PX + AREA_PANEL_INSPECTOR_WIDTH_PX;
+  return (AREA_PANEL_LAYOUT_SIZE.width - panelsWidth) / AREA_PANEL_LAYOUT_SIZE.width;
+}
+
+/**
+ * Places a 3D view arrangement on the left and the panels on the right, laid
+ * out for {@link AREA_PANEL_LAYOUT_SIZE}.
+ *
+ * @param viewsRoot Layout tree of the 3D views.
+ * @returns Layout tree root with the panels.
+ */
+export function createLayoutWithPanels(viewsRoot: AreaTreeNode): AreaTreeNode {
+  return createAreaSplitNode('horizontal', areaPanelLayoutViewsRatio(), viewsRoot, createPanelPairLayout());
+}
 
 /**
  * Single full-workspace perspective area.

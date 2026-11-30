@@ -306,10 +306,11 @@ describe('PropertiesPanel', () => {
     }
   });
 
-  it('should have correct panel width', () => {
+  it('should fill the pane it sits in instead of keeping a fixed width', () => {
     const panelElement = container.children[0] as HTMLElement;
-    expect(panelElement.style.width).toBe('200px');
-    expect(panelElement.style.minWidth).toBe('200px');
+    expect(panelElement.style.width).toBe('');
+    expect(panelElement.style.flex).toContain('1');
+    expect(['0', '0px']).toContain(panelElement.style.minWidth);
   });
 
   it('should have monospace font for labels', () => {

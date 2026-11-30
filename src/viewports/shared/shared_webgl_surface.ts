@@ -5,6 +5,8 @@ import { createEditorWebGLCanvas, getEditorWebGLRendererOptions } from '@/viewpo
 import { markWebGLContextLossAsIntentional } from '@/viewports/webgl/webgl_context_diagnostics.js';
 import { isDrawableRect } from '@/viewports/pane/pane_content_rect.js';
 import type { RenderSurface, SurfaceRenderPane } from './render_surface.js';
+import type { PaneCssRect } from '@/viewports/pane/pane_content_rect.js';
+import type { SharedSurfaceCanvasBounds } from '@/viewports/shared/shared_surface_canvas_bounds.js';
 import { imageManagerRendererAdd } from '@/texture/image_manager/image_manager_renderers.js';
 
 /**
@@ -50,6 +52,12 @@ export class SharedWebGLSurface implements RenderSurface {
    * estimates).
    */
   private readonly rendererUnlist: () => void;
+  /** Box the canvas covers inside the host, or null for the whole host. */
+  private canvasBounds: SharedSurfaceCanvasBounds | null = null;
+  /** Box last written to the canvas style, or null while it fills the host. */
+  private readonly canvasStyleBox: PaneCssRect = { left: 0, top: 0, width: 0, height: 0 };
+  /** Whether the canvas style currently fills the host, or is unset (null). */
+  private canvasStyleFills: boolean | null = null;
 
   /**
    * Creates a surface and appends its canvas behind chrome in the workspace.
@@ -117,31 +125,45 @@ export class SharedWebGLSurface implements RenderSurface {
   }
 
   /**
-   * Resizes the drawing buffer to the workspace client size. Canvas CSS stays
-   * 100% of the host so DOM panes and the buffer share the same box.
+   * Sets where the canvas sits inside the host. Panes measure themselves
+   * against the canvas, so a smaller canvas needs no other change. The source
+   * is asked at the start of every render and must be cheap when nothing
+   * moved.
+   *
+   * @param bounds Box source, or null to always cover the whole host.
+   */
+  setCanvasBounds(bounds: SharedSurfaceCanvasBounds | null): void {
+    this.canvasBounds = bounds;
+  }
+
+  /**
+   * Notes that the host may have changed size. The drawing buffer follows at
+   * the start of the next render, right before it is drawn: changing a drawing
+   * buffer's size clears it, so a resize applied between renders would show a
+   * blank canvas until the next frame.
    *
    * @param cssWidth CSS width in pixels.
    * @param cssHeight CSS height in pixels.
    */
   resize(cssWidth: number, cssHeight: number): void {
-    if (this.isDisposed) return;
-    const width = Math.max(1, Math.floor(cssWidth));
-    const height = Math.max(1, Math.floor(cssHeight));
-    if (width === this.logicalSize.x && height === this.logicalSize.y) {
-      this.applyCanvasFillStyles();
-      return;
-    }
-    this.logicalSize.set(width, height);
-    this.renderer.setSize(width, height, false);
-    this.applyCanvasFillStyles();
+    void cssWidth;
+    void cssHeight;
   }
 
-  /** Syncs the drawing buffer from the workspace host client box. */
+  /**
+   * Fits the canvas and drawing buffer to the host, or to the canvas bounds
+   * when they give a smaller box. Touches the canvas style and the drawing
+   * buffer only when the box or its size actually changed.
+   */
   syncSizeFromWorkspace(): void {
     if (this.isDisposed) return;
-    const width = Math.max(1, this.workspaceElement.clientWidth);
-    const height = Math.max(1, this.workspaceElement.clientHeight);
-    this.resize(width, height);
+    const box = this.canvasBounds?.() ?? null;
+    this.applyCanvasFillStyles(box);
+    const width = Math.max(1, Math.floor(box ? box.width : this.workspaceElement.clientWidth));
+    const height = Math.max(1, Math.floor(box ? box.height : this.workspaceElement.clientHeight));
+    if (width === this.logicalSize.x && height === this.logicalSize.y) return;
+    this.logicalSize.set(width, height);
+    this.renderer.setSize(width, height, false);
   }
 
   /**
@@ -209,9 +231,44 @@ export class SharedWebGLSurface implements RenderSurface {
     }
   }
 
-  /** Keeps the canvas CSS box identical to the workspace host. */
-  private applyCanvasFillStyles(): void {
-    this.canvas.style.width = '100%';
-    this.canvas.style.height = '100%';
+  /**
+   * Places the canvas on its box, or keeps it identical to the workspace host
+   * when there is none. Skips the style writes when nothing moved.
+   *
+   * @param box Box inside the host, or null for the whole host.
+   */
+  private applyCanvasFillStyles(box: PaneCssRect | null): void {
+    if (this.canvasStyleUnchanged(box)) return;
+    const style = this.canvasStyleRemember(box);
+    style.left = box ? `${box.left}px` : '0';
+    style.top = box ? `${box.top}px` : '0';
+    style.width = box ? `${Math.max(1, box.width)}px` : '100%';
+    style.height = box ? `${Math.max(1, box.height)}px` : '100%';
+  }
+
+  /**
+   * Tells whether the canvas style already matches a box.
+   *
+   * @param box Box inside the host, or null for the whole host.
+   * @returns True when no style write is needed.
+   */
+  private canvasStyleUnchanged(box: PaneCssRect | null): boolean {
+    if (this.canvasStyleFills === null) return false;
+    if (!box) return this.canvasStyleFills;
+    const last = this.canvasStyleBox;
+    const same = last.left === box.left && last.top === box.top;
+    return !this.canvasStyleFills && same && last.width === box.width && last.height === box.height;
+  }
+
+  /**
+   * Remembers the box about to be written to the canvas style.
+   *
+   * @param box Box inside the host, or null for the whole host.
+   * @returns The canvas style to write to.
+   */
+  private canvasStyleRemember(box: PaneCssRect | null): CSSStyleDeclaration {
+    this.canvasStyleFills = box === null;
+    if (box) Object.assign(this.canvasStyleBox, box);
+    return this.canvas.style;
   }
 }

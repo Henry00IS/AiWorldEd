@@ -1,5 +1,7 @@
 import type { SerializedAreaLayout } from '@/layout/area/area_layout_serializer.js';
 import {
+  AREA_PANEL_LAYOUT_SIZE,
+  createLayoutWithPanels,
   createDualTopPerspectiveLayout,
   createQuadLayout,
   createSinglePerspectiveLayout,
@@ -37,11 +39,12 @@ export function createDefaultWorkspaces(): WorkspaceDefinition[] {
 }
 
 /**
- * Builds one default workspace entry from a layout factory.
+ * Builds one default workspace entry from a 3D view layout factory, with the
+ * Outliner and Inspector side by side on the right.
  *
  * @param id Stable workspace id.
  * @param name Display name.
- * @param createLayout Factory for the area tree root.
+ * @param createLayout Factory for the 3D view area tree.
  * @returns Workspace definition.
  */
 function buildDefaultWorkspace(
@@ -52,7 +55,7 @@ function buildDefaultWorkspace(
   return {
     id,
     name,
-    layout: serializeAreaLayout(createLayout()),
+    layout: serializeAreaLayout(createLayoutWithPanels(createLayout()), AREA_PANEL_LAYOUT_SIZE),
   };
 }
 

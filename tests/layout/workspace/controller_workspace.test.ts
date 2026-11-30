@@ -8,6 +8,8 @@ import { WorkspaceStore } from '@/layout/workspace/workspace_store.js';
 import { WORKSPACE_IDS } from '@/layout/workspace/workspace_definition.js';
 import { ViewportRegistry } from '@/layout/viewport/viewport_registry.js';
 import { ViewportKind } from '@/viewports/core/viewport_kind.js';
+import { AreaPanelKind, isAreaPanelKind, type AreaPaneKind } from '@/layout/area/area_pane_kind.js';
+import { AreaPanelRegistry } from '@/layout/panel/area_panel_registry.js';
 import type { ViewportEditor } from '@/viewports/core/viewport_editor.js';
 
 /** In-memory Storage for isolation. */
@@ -63,6 +65,27 @@ function createMockViewport(kind: ViewportKind, camera?: THREE.Camera): Viewport
 }
 
 /**
+ * Opens a panel area in the panel registry, as the editor does for Outliner and
+ * Inspector areas.
+ *
+ * @param panels Panel registry.
+ * @param areaId Area id.
+ * @param container Area container.
+ * @param kind Area kind.
+ * @returns True when the area is a panel and was handled here.
+ */
+function panelPaneAdd(
+  panels: AreaPanelRegistry,
+  areaId: string,
+  container: HTMLElement,
+  kind: AreaPaneKind,
+): kind is AreaPanelKind {
+  if (!isAreaPanelKind(kind)) return false;
+  panels.addPane(areaId, container, kind);
+  return true;
+}
+
+/**
  * Builds a dual-pane area controller with a real DOM layer.
  *
  * @returns Controller and layer element.
@@ -96,7 +119,7 @@ describe('WorkspaceController layout persistence', () => {
       (item) => item.payload.viewportKind === ViewportKind.TOP,
     );
     expect(topPlacement).toBeDefined();
-    expect(areaController.setViewportKind(topPlacement!.payload.areaId, ViewportKind.FRONT)).toBe(true);
+    expect(areaController.setAreaPaneKind(topPlacement!.payload.areaId, ViewportKind.FRONT)).toBe(true);
     workspace.persistCurrentIntoActive();
     const saved = store.getActiveWorkspace();
     expect(saved).not.toBeNull();
@@ -128,18 +151,21 @@ describe('WorkspaceController layout persistence', () => {
     const { controller: areaController, layer } = createDualAreaController();
     const registry = new ViewportRegistry((kind) => createMockViewport(kind));
     registry.setFactoryDependencies({ inputManager: {} as never, sharedScene: {} as never, surface: {} as never });
+    const panels = new AreaPanelRegistry();
     const onAreaKindChanged = vi.fn();
     const host = {
-      onAreaAdded: (areaId: string, container: HTMLElement, kind: ViewportKind) => {
+      onAreaAdded: (areaId: string, container: HTMLElement, kind: AreaPaneKind) => {
+        if (panelPaneAdd(panels, areaId, container, kind)) return;
         registry.addPaneWithKind(areaId, container, kind);
       },
       onAreaRemoved: (areaId: string) => {
+        panels.removePane(areaId);
         registry.removePane(areaId);
       },
       onAreaKindChanged,
       onStructureChanged: vi.fn(),
     };
-    const workspace = new ControllerWorkspace(store, areaController, registry, host);
+    const workspace = new ControllerWorkspace(store, areaController, registry, host, panels);
     workspace.applyActiveWorkspace();
     const topAreaId = registry
       .getPanes()
@@ -147,9 +173,9 @@ describe('WorkspaceController layout persistence', () => {
       ?.getId();
     expect(topAreaId).toBeDefined();
     expect(registry.getPaneById(topAreaId!)?.getViewport()).toBeTruthy();
-    areaController.setViewportKind(topAreaId!, ViewportKind.SIDE);
+    areaController.setAreaPaneKind(topAreaId!, ViewportKind.SIDE);
     store.updateWorkspaceLayout(WORKSPACE_IDS.dual, areaController.serialize());
-    areaController.setViewportKind(topAreaId!, ViewportKind.TOP);
+    areaController.setAreaPaneKind(topAreaId!, ViewportKind.TOP);
     registry.replaceKind(topAreaId!, ViewportKind.TOP);
     workspace.applyActiveWorkspace();
     expect(onAreaKindChanged).toHaveBeenCalledWith(topAreaId, ViewportKind.SIDE);
@@ -170,13 +196,16 @@ describe('WorkspaceController layout persistence', () => {
       return createMockViewport(kind, camera);
     });
     registry.setFactoryDependencies({ inputManager: {} as never, sharedScene: {} as never, surface: {} as never });
+    const panels = new AreaPanelRegistry();
     const host = {
-      onAreaAdded: (areaId: string, container: HTMLElement, kind: ViewportKind) => {
+      onAreaAdded: (areaId: string, container: HTMLElement, kind: AreaPaneKind) => {
+        if (panelPaneAdd(panels, areaId, container, kind)) return;
         registry.addPaneWithKind(areaId, container, kind);
         const viewport = registry.getPaneById(areaId)?.getViewport();
         if (viewport) cameras.set(areaId, viewport.getCamera());
       },
       onAreaRemoved: (areaId: string) => {
+        panels.removePane(areaId);
         registry.removePane(areaId);
         cameras.delete(areaId);
       },
@@ -187,7 +216,7 @@ describe('WorkspaceController layout persistence', () => {
       },
       onStructureChanged: vi.fn(),
     };
-    const workspace = new ControllerWorkspace(store, areaController, registry, host);
+    const workspace = new ControllerWorkspace(store, areaController, registry, host, panels);
     workspace.applyActiveWorkspace({ restoreCameras: false });
     const perspectivePane = registry.getPanes().find((pane) => pane.getKind() === ViewportKind.PERSPECTIVE);
     const topPane = registry.getPanes().find((pane) => pane.getKind() === ViewportKind.TOP);
@@ -236,11 +265,14 @@ describe('WorkspaceController layout persistence', () => {
       return createMockViewport(kind, camera);
     });
     registry.setFactoryDependencies({ inputManager: {} as never, sharedScene: {} as never, surface: {} as never });
+    const panels = new AreaPanelRegistry();
     const host = {
-      onAreaAdded: (areaId: string, container: HTMLElement, kind: ViewportKind) => {
+      onAreaAdded: (areaId: string, container: HTMLElement, kind: AreaPaneKind) => {
+        if (panelPaneAdd(panels, areaId, container, kind)) return;
         registry.addPaneWithKind(areaId, container, kind);
       },
       onAreaRemoved: (areaId: string) => {
+        panels.removePane(areaId);
         registry.removePane(areaId);
       },
       onAreaKindChanged: (areaId: string, kind: ViewportKind) => {
@@ -248,7 +280,7 @@ describe('WorkspaceController layout persistence', () => {
       },
       onStructureChanged: vi.fn(),
     };
-    const workspace = new ControllerWorkspace(store, areaController, registry, host);
+    const workspace = new ControllerWorkspace(store, areaController, registry, host, panels);
     workspace.applyActiveWorkspace({ restoreCameras: false });
     const perspectivePane = registry.getPanes().find((pane) => pane.getKind() === ViewportKind.PERSPECTIVE)!;
     const camera = perspectivePane.getViewport()!.getCamera() as THREE.PerspectiveCamera;

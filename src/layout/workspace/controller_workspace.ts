@@ -6,7 +6,9 @@ import {
   type SerializedAreaLayout,
 } from '@/layout/area/area_layout_serializer.js';
 import type { ViewportRegistry } from '@/layout/viewport/viewport_registry.js';
-import type { ViewportKind } from '@/viewports/core/viewport_kind.js';
+import type { AreaPaneKind } from '@/layout/area/area_pane_kind.js';
+import { areaLeafPayloadKind } from '@/layout/area/area_editor_type.js';
+import type { AreaPanelRegistry } from '@/layout/panel/area_panel_registry.js';
 import {
   applyViewportCameraSnapshot,
   captureViewportCameraSnapshot,
@@ -22,9 +24,9 @@ export interface WorkspaceControllerHost {
    *
    * @param areaId Area id.
    * @param container Host element.
-   * @param viewportKind Viewport kind.
+   * @param kind 3D view or panel kind.
    */
-  onAreaAdded(areaId: string, container: HTMLElement, viewportKind: ViewportKind): void;
+  onAreaAdded(areaId: string, container: HTMLElement, kind: AreaPaneKind): void;
 
   /**
    * Removes a registry pane.
@@ -34,13 +36,13 @@ export interface WorkspaceControllerHost {
   onAreaRemoved(areaId: string): void;
 
   /**
-   * Updates an existing pane when the applied layout has a different viewport
-   * kind for the same area id.
+   * Updates an existing pane when the applied layout has a different kind for
+   * the same area id.
    *
    * @param areaId Area id.
-   * @param viewportKind Kind from the layout document.
+   * @param kind Kind from the layout document.
    */
-  onAreaKindChanged(areaId: string, viewportKind: ViewportKind): void;
+  onAreaKindChanged(areaId: string, kind: AreaPaneKind): void;
 
   /** Full structure rewire after workspace apply. */
   onStructureChanged(): void;
@@ -52,6 +54,7 @@ export class ControllerWorkspace {
   private readonly areaController: ControllerAreaLayout;
   private readonly registry: ViewportRegistry;
   private readonly host: WorkspaceControllerHost;
+  private readonly panelPanes: AreaPanelRegistry | null;
 
   /**
    * Creates a workspace controller.
@@ -60,17 +63,21 @@ export class ControllerWorkspace {
    * @param areaController Area layout controller.
    * @param registry Viewport registry.
    * @param host Structure mutation host.
+   * @param panelPanes Registry of Outliner and Inspector areas, when the layout
+   *   has panel areas.
    */
   constructor(
     store: WorkspaceStore,
     areaController: ControllerAreaLayout,
     registry: ViewportRegistry,
     host: WorkspaceControllerHost,
+    panelPanes: AreaPanelRegistry | null = null,
   ) {
     this.store = store;
     this.areaController = areaController;
     this.registry = registry;
     this.host = host;
+    this.panelPanes = panelPanes;
   }
 
   /**
@@ -250,11 +257,34 @@ export class ControllerWorkspace {
    */
   private removeRegistryPanesMissingFromPlacements(placements: ReturnType<typeof listAreaLeafPlacements>): void {
     const liveIds = new Set(placements.map((item) => item.payload.areaId));
-    for (const pane of [...this.registry.getPanes()]) {
-      if (!liveIds.has(pane.getId())) {
-        this.host.onAreaRemoved(pane.getId());
+    for (const paneId of this.livePaneIds()) {
+      if (!liveIds.has(paneId)) {
+        this.host.onAreaRemoved(paneId);
       }
     }
+  }
+
+  /**
+   * Returns the area ids of every live pane, 3D views and panels.
+   *
+   * @returns Live area ids.
+   */
+  private livePaneIds(): string[] {
+    const viewportIds = this.registry.getPanes().map((pane) => pane.getId());
+    const panelIds = this.panelPanes?.getPanes().map((pane) => pane.getId()) ?? [];
+    return [...viewportIds, ...panelIds];
+  }
+
+  /**
+   * Returns the kind a live pane shows.
+   *
+   * @param areaId Area id.
+   * @returns Live kind, or null when no pane exists for the area.
+   */
+  private livePaneKind(areaId: string): AreaPaneKind | null {
+    const viewportPane = this.registry.getPaneById(areaId);
+    if (viewportPane) return viewportPane.getKind();
+    return this.panelPanes?.getPaneById(areaId)?.getKind() ?? null;
   }
 
   /**
@@ -269,22 +299,22 @@ export class ControllerWorkspace {
   }
 
   /**
-   * Ensures one placement has a matching registry pane and viewport kind.
+   * Ensures one placement has a matching live pane of the same kind.
    *
    * @param placement Leaf placement from the area tree.
    */
   private ensureRegistryPaneForPlacement(placement: ReturnType<typeof listAreaLeafPlacements>[number]): void {
-    const kind = placement.payload.viewportKind;
+    const kind = areaLeafPayloadKind(placement.payload);
     if (!kind) return;
     const areaId = placement.payload.areaId;
-    const existing = this.registry.getPaneById(areaId);
-    if (!existing) {
+    const liveKind = this.livePaneKind(areaId);
+    if (liveKind === null) {
       const container = this.areaController.getLayoutDom().getContainer(areaId);
       if (!container) return;
       this.host.onAreaAdded(areaId, container, kind);
       return;
     }
-    if (existing.getKind() !== kind) {
+    if (liveKind !== kind) {
       this.host.onAreaKindChanged(areaId, kind);
     }
   }

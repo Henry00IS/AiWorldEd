@@ -4,8 +4,10 @@ import { ManagerSelection } from '@/selection/object/manager_selection.js';
 import { HandlerHierarchyReparent } from '@/outliner/hierarchy/handler_hierarchy_reparent.js';
 import { Toolbar } from '@/ui/toolbar/toolbar.js';
 import { ToolbarIcons } from '@/ui/toolbar/toolbar_icons.js';
-import { PanelOutliner } from '@/outliner/ui/panel_outliner.js';
-import { PanelProperties } from '@/ui/properties/panel_properties.js';
+import { PanelOutlinerGroup } from '@/outliner/ui/panel_outliner_group.js';
+import { PanelPropertiesGroup } from '@/ui/properties/panel_properties_group.js';
+import { AreaPanelRegistry } from '@/layout/panel/area_panel_registry.js';
+import { AreaPanelKind } from '@/layout/area/area_pane_kind.js';
 import { StatusBar } from '@/ui/status/status_bar.js';
 import { CommandStack } from '@/commands/command_stack.js';
 import { GridSnap } from '@/transform/snap/grid_snap.js';
@@ -112,14 +114,18 @@ export interface EditorShellElements {
   viewportPaneGrid: HTMLElement;
   viewports: HTMLElement[];
   toolbar: Toolbar;
-  outlinerPanel: PanelOutliner;
-  propertiesPanel: PanelProperties;
+  /** Every open Outliner pane. */
+  outlinerPanel: PanelOutlinerGroup;
+  /** Every open Inspector pane. */
+  propertiesPanel: PanelPropertiesGroup;
+  /** Layout areas that show the Outliner or the Inspector. */
+  panelPanes: AreaPanelRegistry;
   statusBar: StatusBar;
 }
 
 /**
- * Builds the editor DOM shell: toolbar, viewport grid, outliner, properties,
- * status bar.
+ * Builds the editor DOM shell: toolbar, pane grid, status bar, and the Outliner
+ * and Inspector groups that layout panes open on demand.
  */
 export class BuilderEditorShell {
   /**
@@ -156,14 +162,9 @@ export class BuilderEditorShell {
     const mainLayout = this.createMainLayout(toolbarContainer);
     const viewportShell = this.createViewportShell(mainLayout);
     const viewports = this.createViewportContainers(viewportShell.paneGrid);
-    const outlinerPanel = this.createOutliner(
-      mainLayout,
-      selectionManager,
-      worldObject,
-      hierarchyReparentHandler,
-      outlinerActions,
-    );
-    const propertiesPanel = this.createPropertiesPanel(mainLayout, selectionManager, commandStack, textureLock);
+    const outlinerPanel = this.createOutliner(selectionManager, worldObject, hierarchyReparentHandler, outlinerActions);
+    const propertiesPanel = this.createPropertiesPanel(selectionManager, commandStack, textureLock);
+    const panelPanes = this.createPanelPanes(outlinerPanel, propertiesPanel);
     const statusBar = this.createStatusBar(toolbarContainer, gridSnap, commandStack);
     this.registerThemeChromeRefresh(toolbar, outlinerPanel, propertiesPanel, statusBar);
     return {
@@ -175,22 +176,41 @@ export class BuilderEditorShell {
       toolbar,
       outlinerPanel,
       propertiesPanel,
+      panelPanes,
       statusBar,
     };
+  }
+
+  /**
+   * Creates the registry for Outliner and Inspector areas and tells it how to
+   * open each panel.
+   *
+   * @param outlinerPanel Outliner group.
+   * @param propertiesPanel Inspector group.
+   * @returns Panel area registry.
+   */
+  private createPanelPanes(
+    outlinerPanel: PanelOutlinerGroup,
+    propertiesPanel: PanelPropertiesGroup,
+  ): AreaPanelRegistry {
+    const panelPanes = new AreaPanelRegistry();
+    panelPanes.contentMountSet(AreaPanelKind.OUTLINER, (body) => outlinerPanel.panelMount(body));
+    panelPanes.contentMountSet(AreaPanelKind.INSPECTOR, (body) => propertiesPanel.panelMount(body));
+    return panelPanes;
   }
 
   /**
    * Registers the shell chrome panels with the UI theme refresh registry.
    *
    * @param toolbar Main toolbar.
-   * @param outlinerPanel Outliner panel.
-   * @param propertiesPanel Properties panel.
+   * @param outlinerPanel Outliner group.
+   * @param propertiesPanel Inspector group.
    * @param statusBar Status bar.
    */
   private registerThemeChromeRefresh(
     toolbar: Toolbar,
-    outlinerPanel: PanelOutliner,
-    propertiesPanel: PanelProperties,
+    outlinerPanel: PanelOutlinerGroup,
+    propertiesPanel: PanelPropertiesGroup,
     statusBar: StatusBar,
   ): void {
     onUiThemeChromeRefresh(() => {
@@ -311,23 +331,21 @@ export class BuilderEditorShell {
   }
 
   /**
-   * Creates the outliner panel and registers context callbacks.
+   * Creates the Outliner group and registers context callbacks.
    *
-   * @param mainLayout Parent layout that receives the panel.
    * @param selectionManager Selection manager for the panel.
    * @param worldObject Root hierarchy group for the panel.
    * @param hierarchyReparentHandler Reparent drop handler to wire.
    * @param outlinerActions Outliner action callbacks to register.
-   * @returns Configured PanelOutliner.
+   * @returns Configured Outliner group.
    */
   private createOutliner(
-    mainLayout: HTMLElement,
     selectionManager: ManagerSelection,
     worldObject: THREE.Group,
     hierarchyReparentHandler: HandlerHierarchyReparent,
     outlinerActions: EditorShellOutlinerActions,
-  ): PanelOutliner {
-    const outlinerPanel = new PanelOutliner(mainLayout, selectionManager, worldObject);
+  ): PanelOutlinerGroup {
+    const outlinerPanel = new PanelOutlinerGroup(selectionManager, worldObject);
     outlinerPanel.setContextCallbacks(
       (mesh) => outlinerActions.onDuplicateFromOutliner(mesh),
       (mesh) => outlinerActions.onDeleteFromOutliner(mesh),
@@ -347,21 +365,19 @@ export class BuilderEditorShell {
   }
 
   /**
-   * Creates the properties panel and wires command stack and texture lock.
+   * Creates the Inspector group and wires command stack and texture lock.
    *
-   * @param mainLayout Parent layout that receives the panel.
-   * @param selectionManager Selection manager for the panel.
+   * @param selectionManager Selection manager for the Inspectors.
    * @param commandStack Undo stack for property edits.
-   * @param textureLock Texture lock settings for the panel.
-   * @returns Configured PanelProperties.
+   * @param textureLock Texture lock settings for the Inspectors.
+   * @returns Configured Inspector group.
    */
   private createPropertiesPanel(
-    mainLayout: HTMLElement,
     selectionManager: ManagerSelection,
     commandStack: CommandStack,
     textureLock: TextureLockSettings,
-  ): PanelProperties {
-    const propertiesPanel = new PanelProperties(mainLayout, selectionManager);
+  ): PanelPropertiesGroup {
+    const propertiesPanel = new PanelPropertiesGroup(selectionManager);
     propertiesPanel.setCommandStack(commandStack);
     propertiesPanel.setTextureLockSettings(textureLock);
     return propertiesPanel;

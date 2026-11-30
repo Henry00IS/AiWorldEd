@@ -3,6 +3,7 @@ import { ControllerAreaLayout } from '@/layout/area/controller_area_layout.js';
 import { DEFAULT_AREA_IDS } from '@/layout/area/area_layout_presets.js';
 import type { AreaLeafPlacement } from '@/layout/area/area_leaf_placement.js';
 import { listAreaLeafPlacements } from '@/layout/area/area_layout_tree.js';
+import { AreaPanelRegistry } from '@/layout/panel/area_panel_registry.js';
 
 /** Named viewport slot identifiers: top, front, side, and perspective. */
 export type ViewportSlot = 'top' | 'front' | 'side' | 'perspective';
@@ -14,6 +15,7 @@ export type ViewportSlot = 'top' | 'front' | 'side' | 'perspective';
 export class ViewportPaneLayout {
   private readonly controller: ControllerAreaLayout;
   private readonly areaIdByIndex: string[];
+  private readonly panelPanes: AreaPanelRegistry;
 
   /**
    * Creates a viewport pane layout on the host element and applies the default
@@ -21,9 +23,15 @@ export class ViewportPaneLayout {
    *
    * @param paneLayer Host element that receives the layout DOM.
    * @param _legacyViewports Accepted and discarded without effect.
+   * @param panelPanes Registry of areas that show the Outliner or Inspector.
    */
-  constructor(paneLayer: HTMLElement, _legacyViewports: readonly HTMLElement[] = []) {
+  constructor(
+    paneLayer: HTMLElement,
+    _legacyViewports: readonly HTMLElement[] = [],
+    panelPanes: AreaPanelRegistry = new AreaPanelRegistry(),
+  ) {
     void _legacyViewports;
+    this.panelPanes = panelPanes;
     this.controller = new ControllerAreaLayout(paneLayer);
     this.areaIdByIndex = [
       DEFAULT_AREA_IDS.top,
@@ -41,6 +49,15 @@ export class ViewportPaneLayout {
    */
   getAreaLayoutController(): ControllerAreaLayout {
     return this.controller;
+  }
+
+  /**
+   * Returns the registry of areas that show panels instead of 3D views.
+   *
+   * @returns Panel area registry.
+   */
+  getPanelPanes(): AreaPanelRegistry {
+    return this.panelPanes;
   }
 
   /**

@@ -3,6 +3,9 @@ import type { GizmoTransform } from '@/transform/gizmo/gizmo_transform.js';
 import type { ViewportEditor } from '@/viewports/core/viewport_editor.js';
 import { getGizmoPlaneForKind } from '@/viewports/core/viewport_editor.js';
 import { ViewportKind, getViewportKindDisplayLabel } from '@/viewports/core/viewport_kind.js';
+import { AREA_PANE_KIND_MENU_ORDER, isAreaPanelKind, type AreaPaneKind } from '@/layout/area/area_pane_kind.js';
+import type { AreaPanelPane } from '@/layout/panel/area_panel_pane.js';
+import type { ViewportToolbar } from '@/ui/viewport_chrome/viewport_toolbar.js';
 import type { ViewportPane } from '@/layout/viewport/viewport_pane.js';
 import type { ViewportPaneLayout } from '@/layout/viewport/viewport_pane_layout.js';
 import type { ViewportRegistry } from '@/layout/viewport/viewport_registry.js';
@@ -34,6 +37,14 @@ export interface LayoutViewportChromeHost {
    * workspace and persists it.
    */
   persistActiveWorkspaceLayout(): void;
+  /**
+   * Switches an area to another kind when the switch involves a panel (Outliner
+   * or Inspector), rebuilding the pane in place.
+   *
+   * @param paneId Area / pane id.
+   * @param kind New kind.
+   */
+  replaceAreaPaneKind(paneId: string, kind: AreaPaneKind): void;
 }
 
 /**
@@ -118,6 +129,10 @@ function updateMaximizeToolbarState(host: LayoutViewportChromeHost, maximizedAre
       ?.getViewportToolbar()
       .setMaximized(pane.getId() === maximizedAreaId);
   });
+  host.viewportPaneLayout
+    .getPanelPanes()
+    .getPanes()
+    .forEach((pane) => pane.getToolbar().setMaximized(pane.getId() === maximizedAreaId));
 }
 
 /**
@@ -129,10 +144,62 @@ export function setupViewportTypeMenus(host: LayoutViewportChromeHost): void {
   host.viewportRegistry.getPanes().forEach((pane) => {
     const viewport = pane.getViewport();
     if (!viewport) return;
-    const toolbar = viewport.getViewportToolbar();
-    toolbar.setViewportKind(pane.getKind());
-    toolbar.setOnViewportKindChange((kind) => onViewportKindChange(host, pane.getId(), kind));
+    wireTypeMenuForPane(host, pane.getId(), pane.getKind(), viewport.getViewportToolbar());
   });
+}
+
+/**
+ * Wires a pane title bar's type menu: every 3D view and panel kind, with the
+ * current kind marked.
+ *
+ * @param host Layout chrome host.
+ * @param paneId Area / pane id.
+ * @param kind Kind the pane shows now.
+ * @param toolbar Pane title bar.
+ */
+function wireTypeMenuForPane(
+  host: LayoutViewportChromeHost,
+  paneId: string,
+  kind: AreaPaneKind,
+  toolbar: ViewportToolbar,
+): void {
+  toolbar.setTypeMenuKinds(AREA_PANE_KIND_MENU_ORDER);
+  toolbar.setViewportKind(kind);
+  toolbar.setOnViewportKindChange((nextKind) => onViewportKindChange(host, paneId, nextKind));
+}
+
+/**
+ * Wires the type menu and maximize button of an Outliner or Inspector pane.
+ *
+ * @param host Layout chrome host.
+ * @param pane Panel pane.
+ */
+export function wirePanelPaneToolbar(host: LayoutViewportChromeHost, pane: AreaPanelPane): void {
+  const toolbar = pane.getToolbar();
+  wireTypeMenuForPane(host, pane.getId(), pane.getKind(), toolbar);
+  toolbar.setOnToggleMaximize(() => toggleMaximizeForPane(host, pane.getId()));
+  const maximizedId = host.viewportPaneLayout.getAreaLayoutController().getMaximizedAreaId();
+  toolbar.setMaximized(pane.getId() === maximizedId);
+}
+
+/**
+ * Switches a pane to the kind picked in its type menu. Between two 3D views
+ * only the viewport instance is replaced; a switch to or from a panel rebuilds
+ * the pane.
+ *
+ * @param host Layout chrome host.
+ * @param paneId Target pane id.
+ * @param kind Desired kind.
+ */
+export function onViewportKindChange(host: LayoutViewportChromeHost, paneId: string, kind: AreaPaneKind): void {
+  const viewportPane = host.viewportRegistry.getPaneById(paneId);
+  const liveKind = viewportPane?.getKind() ?? host.viewportPaneLayout.getPanelPanes().getPaneById(paneId)?.getKind();
+  if (liveKind === undefined || liveKind === kind) return;
+  if (viewportPane && !isAreaPanelKind(kind)) {
+    viewportKindReplace(host, paneId, kind);
+    return;
+  }
+  host.replaceAreaPaneKind(paneId, kind);
 }
 
 /**
@@ -142,12 +209,12 @@ export function setupViewportTypeMenus(host: LayoutViewportChromeHost): void {
  * @param paneId Target pane id.
  * @param kind Desired viewport kind.
  */
-export function onViewportKindChange(host: LayoutViewportChromeHost, paneId: string, kind: ViewportKind): void {
+function viewportKindReplace(host: LayoutViewportChromeHost, paneId: string, kind: ViewportKind): void {
   const pane = host.viewportRegistry.getPaneById(paneId);
-  if (!pane || pane.getKind() === kind) return;
+  if (!pane) return;
   const created = host.viewportRegistry.replaceKind(paneId, kind);
   if (!created) return;
-  host.viewportPaneLayout.getAreaLayoutController().setViewportKind(paneId, kind);
+  host.viewportPaneLayout.getAreaLayoutController().setAreaPaneKind(paneId, kind);
   wireReplacedPane(host, pane, created);
   host.refreshNamedViewportFields();
   host.attachCadRulers();
@@ -188,8 +255,7 @@ export function wireReplacedPane(host: LayoutViewportChromeHost, pane: ViewportP
  */
 export function wireToolbarForPane(host: LayoutViewportChromeHost, pane: ViewportPane, viewport: ViewportEditor): void {
   const toolbar = viewport.getViewportToolbar();
-  toolbar.setViewportKind(pane.getKind());
-  toolbar.setOnViewportKindChange((kind) => onViewportKindChange(host, pane.getId(), kind));
+  wireTypeMenuForPane(host, pane.getId(), pane.getKind(), toolbar);
   toolbar.setOnToggleMaximize(() => toggleMaximizeForPane(host, pane.getId()));
   const maximizedId = host.viewportPaneLayout.getAreaLayoutController().getMaximizedAreaId();
   toolbar.setMaximized(pane.getId() === maximizedId);

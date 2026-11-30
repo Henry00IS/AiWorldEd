@@ -33,12 +33,13 @@ describe('OutlinerPanel', () => {
     expect(themeCssResolveDarkStyleValue('background', panelElement.style.background)).toBe(expectedBg);
   });
 
-  it('should have left border matching separator color', () => {
+  it('fills its pane instead of a fixed side width, with no border of its own', () => {
     const panelElement = container.children[0] as HTMLElement;
-    const expectedBorder = `rgb(${(Theme.separatorColor >> 16) & 255}, ${(Theme.separatorColor >> 8) & 255}, ${Theme.separatorColor & 255})`;
-    expect(themeCssResolveDarkStyleValue('borderLeft', panelElement.style.borderLeft)).toBe(
-      `2px solid ${expectedBorder}`,
-    );
+    expect(panelElement.style.flex).toContain('1');
+    expect(panelElement.style.minWidth).toBe('0px');
+    expect(panelElement.style.minHeight).toBe('0px');
+    expect(panelElement.style.width).toBe('');
+    expect(panelElement.style.borderLeft).toBe('');
   });
 
   it('should have search input element', () => {

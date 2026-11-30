@@ -13,7 +13,7 @@ import type { PlayerBallLink } from '@/player/ball/player_ball_link.js';
 import type { ProjectHistoryThumbnailCapture } from '@/project/history/core/project_history_store.js';
 import { LoaderCollaborationMenu } from '@/collaboration/loader/loader_collaboration_menu.js';
 import type { CommandStack } from '@/commands/command_stack.js';
-import type { PanelOutliner } from '@/outliner/ui/panel_outliner.js';
+import type { PanelOutlinerGroup } from '@/outliner/ui/panel_outliner_group.js';
 import type { ManagerSelection } from '@/selection/object/manager_selection.js';
 import type { HandlerSceneIo } from '@/tools/io/handler_scene_io.js';
 import type { StatusBar } from '@/ui/status/status_bar.js';
@@ -29,7 +29,7 @@ export interface LayoutCollaborationHostParts {
   selection: ManagerSelection;
   commandStack: CommandStack;
   statusBar: StatusBar | null;
-  outliner: PanelOutliner;
+  outliner: PanelOutlinerGroup;
   sharedWorldScene: SharedWorldScene;
   sceneIo: HandlerSceneIo;
   refresh: () => void;

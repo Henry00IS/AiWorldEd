@@ -8,7 +8,7 @@ import type { CoordinatorFaceMode } from '@/tools/face/coordinator_face_mode.js'
 import type { HandlerSceneIo } from '@/tools/io/handler_scene_io.js';
 import type { ManagerSelection } from '@/selection/object/manager_selection.js';
 import type { ControllerSnapSettings } from '@/tools/snap/controller_snap_settings.js';
-import type { PanelProperties } from '@/ui/properties/panel_properties.js';
+import type { PanelPropertiesGroup } from '@/ui/properties/panel_properties_group.js';
 import type { StatusBar } from '@/ui/status/status_bar.js';
 import { showMessageBox } from '@/ui/dialog/dialog_message_box.js';
 import { SolidModel } from '@/solid/model/solid_model.js';
@@ -27,7 +27,7 @@ export interface LayoutSceneRefreshContext {
   clipPlaneHandler: HandlerClipPlane | null;
   snapSettingsController: ControllerSnapSettings;
   worldObject: THREE.Object3D;
-  propertiesPanel: PanelProperties;
+  propertiesPanel: PanelPropertiesGroup;
   /**
    * Full visual refresh (selection/hulls, CAD rulers, gizmo, outliner). Must be
    * the same path used after inspector transforms.

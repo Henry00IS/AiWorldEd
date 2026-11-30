@@ -60,6 +60,7 @@ export class PanelProperties {
    */
   private afterTransformCommit: ((objects: THREE.Object3D[]) => void) | null;
   private readonly scroll: PanelPropertiesScroll;
+  private readonly selectionChangedListener = (): void => this.syncFromSelection();
 
   /**
    * Creates a new properties panel.
@@ -98,7 +99,7 @@ export class PanelProperties {
     this.createMaterialSection();
     this.mountSolidBrushSection();
     container.appendChild(this.container);
-    this.bindSelectionChanges();
+    this.selectionManager.onSelectionChanged(this.selectionChangedListener);
   }
 
   /**
@@ -220,6 +221,7 @@ export class PanelProperties {
   /** Disposes the panel and removes it from the DOM. */
   dispose(): void {
     this.isDisposed = true;
+    this.selectionManager.offSelectionChanged(this.selectionChangedListener);
     this.colorSession.finalize();
     this.disposeNumericInputs(this.positionInputs);
     this.disposeNumericInputs(this.rotationInputs);
@@ -939,17 +941,15 @@ export class PanelProperties {
     });
   }
 
-  /** Binds selection change events to update the panel for multi-select. */
-  private bindSelectionChanges(): void {
-    this.selectionManager.onSelectionChanged(() => {
-      if (this.isDisposed) return;
-      const selected = this.selectionManager.getInspectorObjects();
-      if (selected.length > 0) {
-        this.bindObjects(selected);
-        return;
-      }
-      this.unbindObject();
-    });
+  /** Shows the current selection (every inspected object, for multi-edit). */
+  syncFromSelection(): void {
+    if (this.isDisposed) return;
+    const selected = this.selectionManager.getInspectorObjects();
+    if (selected.length > 0) {
+      this.bindObjects(selected);
+      return;
+    }
+    this.unbindObject();
   }
 
   /** Clears all input values to empty strings. */

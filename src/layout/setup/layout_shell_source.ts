@@ -7,7 +7,7 @@ import type { TextureLockSettings } from '@/texture/lock/texture_lock_settings.j
 import type { HandlerPrimitiveCreation } from '@/tools/creation/handler_primitive_creation.js';
 import type { HandlerCsgAction } from '@/tools/csg/handler_csg_action.js';
 import type { ControllerSnapSettings } from '@/tools/snap/controller_snap_settings.js';
-import type { PanelOutliner } from '@/outliner/ui/panel_outliner.js';
+import type { PanelOutlinerGroup } from '@/outliner/ui/panel_outliner_group.js';
 import { mergeLayoutShellActionSourceParts, type LayoutShellActionSource } from './layout_shell_action_builders.js';
 
 /**
@@ -18,7 +18,7 @@ export interface LayoutShellSourceHost {
   selectionManager: ManagerSelection;
   commandStack: CommandStack;
   hierarchyReparentHandler: HandlerHierarchyReparent;
-  outlinerPanel: PanelOutliner;
+  outlinerPanel: PanelOutlinerGroup;
   textureLock: TextureLockSettings;
   userSnapEnabled: boolean;
   objectActionHandler: HandlerObjectAction;

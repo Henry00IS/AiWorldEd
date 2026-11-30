@@ -4,6 +4,7 @@ import { listAreaLeafPlacements } from '@/layout/area/area_layout_tree.js';
 import type { AreaTreeNode } from '@/layout/area/area_tree_node.js';
 import type { ViewportEditor } from '@/viewports/core/viewport_editor.js';
 import type { ViewportKind } from '@/viewports/core/viewport_kind.js';
+import { isAreaPanelKind } from '@/layout/area/area_pane_kind.js';
 
 /** Callbacks a detached window supplies to the split pane layout it hosts. */
 export interface DetachedViewportPanesHost {
@@ -82,7 +83,9 @@ export class DetachedViewportPanes {
     if (this.interaction) return;
     this.controller.apply({ pruneMissing: true }).forEach((placement) => this.addPlacementViewport(placement));
     this.interaction = new AreaLayoutInteraction(this.layer, this.controller, {
-      onAreaAdded: (areaId, container, kind) => this.addArea(areaId, container, kind),
+      onAreaAdded: (areaId, container, kind) => {
+        if (!isAreaPanelKind(kind)) this.addArea(areaId, container, kind);
+      },
       onAreaRemoved: (areaId) => this.removeArea(areaId),
       onDetachArea: (kind) => this.host.detachArea(kind),
       onGeometryChanged: () => this.notifyLayoutChanged(),
@@ -145,7 +148,7 @@ export class DetachedViewportPanes {
     if (!container || !previous || previous.getViewportKind() === kind) return;
     this.removeArea(areaId);
     container.replaceChildren();
-    this.controller.setViewportKind(areaId, kind);
+    this.controller.setAreaPaneKind(areaId, kind);
     this.addArea(areaId, container, kind);
     this.notifyLayoutChanged();
   }
@@ -193,7 +196,9 @@ export class DetachedViewportPanes {
     this.viewports.set(areaId, viewport);
     const toolbar = viewport.getViewportToolbar();
     toolbar.setOnToggleMaximize(() => this.toggleMaximize(areaId));
-    toolbar.setOnViewportKindChange((nextKind) => this.changeKind(areaId, nextKind));
+    toolbar.setOnViewportKindChange((nextKind) => {
+      if (!isAreaPanelKind(nextKind)) this.changeKind(areaId, nextKind);
+    });
     toolbar.setMaximized(this.controller.getMaximizedAreaId() === areaId);
     this.host.onViewportAdded(viewport);
   }
