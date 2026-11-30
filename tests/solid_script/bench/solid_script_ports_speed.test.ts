@@ -5,6 +5,7 @@ import { solidScriptShapeLeavesPositive } from '@/solid_script/language/solid_sc
 import { solidScriptGeneratorPieces } from '@/solid_script/language/solid_script_generator_pieces.js';
 import { solidHullBrushFromPoints } from '@/solid/algorithm/surface/solid_hull_brush.js';
 import { SOLID_SCRIPT_EXAMPLES } from '@/solid_script/examples/solid_script_examples.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 /**
  * Median time of a task over warm runs, in milliseconds.
@@ -25,7 +26,7 @@ function median(task: () => void, rounds = 25): number {
   return times[Math.floor(rounds / 2)] ?? 0;
 }
 
-describe('SolidScript port speed', () => {
+describe.skipIf(HARNESS_SPEED_SKIPPED)('SolidScript port speed', () => {
   it('times every port against its generator', () => {
     const rows: string[] = [];
     for (const example of SOLID_SCRIPT_EXAMPLES) {

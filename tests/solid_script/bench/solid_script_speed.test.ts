@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { solidScriptProgramRun } from '@/solid_script/language/solid_script_program.js';
 import { solidScriptDocumentCreate, type SolidScriptLine } from '@/solid_script/document/solid_script_document.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 /**
  * Runs lines a few times and returns the fastest run in milliseconds.
@@ -21,7 +22,7 @@ function timed(lines: SolidScriptLine[]) {
   return { best, result };
 }
 
-describe('SolidScript speed', () => {
+describe.skipIf(HARNESS_SPEED_SKIPPED)('SolidScript speed', () => {
   it('runs a loop of a million rounds with a formula in a few seconds at most', () => {
     const { best, result } = timed([
       { command: 'variable', values: { name: 'x', value: '0' } },

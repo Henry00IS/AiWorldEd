@@ -12,6 +12,7 @@ import {
   solidScriptSuggestions,
   type SolidScriptSuggestionScope,
 } from '@/solid_script/ui/solid_script_suggestions.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 const TYPED = [
   ...['f', 'fo', 'for', 'fore', 'forea', 'foreac', 'foreach'],
@@ -46,7 +47,7 @@ function report(label: string, milliseconds: number): void {
   if (file) appendFileSync(file, `${label}: ${milliseconds.toFixed(3)} ms\n`);
 }
 
-describe('SolidScript search speed', () => {
+describe.skipIf(HARNESS_SPEED_SKIPPED)('SolidScript search speed', () => {
   it('filters the script palette within a few milliseconds per keystroke', () => {
     const palette = new SolidScriptEditorPalette(
       () => undefined,

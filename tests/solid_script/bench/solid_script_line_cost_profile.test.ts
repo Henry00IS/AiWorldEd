@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { solidScriptProgramRun } from '@/solid_script/language/solid_script_program.js';
 import { solidScriptDocumentCreate, type SolidScriptLine } from '@/solid_script/document/solid_script_document.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 /** Folder the timing reports are written to, only when this variable names one. */
 const LINE_COST_LOG_DIR = process.env['AIWORLDED_SOLID_SCRIPT_BENCH_OUT'] ?? '';
@@ -139,7 +140,7 @@ const SCATTER: SolidScriptLine = {
 /** Project Box UVs, the other last line Henry compared. */
 const PROJECT: SolidScriptLine = { command: 'project_box_uvs', values: { size: '1' } };
 
-describe('SolidScript line cost on a heavy scene', () => {
+describe.skipIf(HARNESS_SPEED_SKIPPED)('SolidScript line cost on a heavy scene', () => {
   it('keeps a cheap last line cheap after many faces, and Project UVs too', () => {
     const base = heavyScene([]);
     const withProject = heavyScene([PROJECT]);
