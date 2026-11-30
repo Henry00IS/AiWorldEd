@@ -318,36 +318,4 @@ describe('ControllerViewportToolChrome', () => {
     expect(controller.getActiveTool()).not.toBe(EditorToolId.CLIP_PLANE);
     expect(showStatus).toHaveBeenCalledWith('Face Select, Clip, and Grid are Object Mode tools');
   });
-
-  it('syncs Generator button availability from isGeneratorEditable and invokes onGeneratorMode on click', () => {
-    let editable = false;
-    const onGeneratorMode = vi.fn();
-    const localPane = document.createElement('div');
-    document.body.appendChild(localPane);
-    const wired = new ControllerViewportToolChrome({
-      faceExtrusionController: faceController,
-      clipPlaneTool: clipTool,
-      clipPlaneHandler: {} as HandlerClipPlane,
-      selectionManager,
-      editorOverlayPolicy: overlayPolicy,
-      modalToolSessionRegistry: modalRegistry,
-      showStatusMessage: showStatus,
-      onTransformMode: () => undefined,
-      onOpenUvEditor: () => undefined,
-      onExtrudeFaces: () => undefined,
-      isGeneratorEditable: () => editable,
-      onGeneratorMode,
-    });
-    wired.attachPane(localPane);
-    const generator = [...localPane.querySelectorAll('button')].find(
-      (b) => b.getAttribute('aria-label') === 'Generator',
-    )!;
-    expect(generator.hidden).toBe(true);
-    editable = true;
-    wired.refreshChromeContext();
-    expect(generator.hidden).toBe(false);
-    generator.click();
-    expect(onGeneratorMode).toHaveBeenCalledTimes(1);
-    wired.dispose();
-  });
 });

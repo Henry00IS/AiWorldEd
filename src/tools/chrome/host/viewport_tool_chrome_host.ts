@@ -45,7 +45,6 @@ export class ViewportToolChromeHost {
     this.hoverOwned = false;
     this.optionsBar = new ViewportToolOptionsBar(container, {
       onTransformMode: (mode) => handlers.onTransformMode(mode),
-      onGeneratorMode: () => handlers.onGeneratorMode?.(),
       onFlipClipPlane: () => handlers.onFlipClipPlane(),
       onCommitClip: () => handlers.onCommitClip(),
       onCommitSplit: () => handlers.onCommitSplit(),
@@ -102,7 +101,6 @@ export class ViewportToolChromeHost {
     this.rail.setHandlers({ onSelectTool: (toolId) => handlers.onSelectTool(toolId) });
     this.optionsBar.setHandlers({
       onTransformMode: (mode) => handlers.onTransformMode(mode),
-      onGeneratorMode: () => handlers.onGeneratorMode?.(),
       onFlipClipPlane: () => handlers.onFlipClipPlane(),
       onCommitClip: () => handlers.onCommitClip(),
       onCommitSplit: () => handlers.onCommitSplit(),
@@ -179,16 +177,6 @@ export class ViewportToolChromeHost {
    */
   setGeneratorEditing(editing: boolean): void {
     this.optionsBar.setGeneratorEditing(editing);
-  }
-
-  /**
-   * Updates whether the Generator button is available for the current
-   * selection.
-   *
-   * @param editable True when an editable generator or path is selected.
-   */
-  setGeneratorEditable(editable: boolean): void {
-    this.optionsBar.setGeneratorEditable(editable);
   }
 
   /**

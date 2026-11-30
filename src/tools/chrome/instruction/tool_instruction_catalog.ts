@@ -46,8 +46,7 @@ export function toolInstructionForEditorTool(toolId: EditorToolId): ToolInstruct
 export const TOOL_INSTRUCTION_GENERATOR: ToolInstruction = {
   title: 'Generator',
   shortcut: 'Esc Returns to Bounds',
-  description:
-    'Edit the widgets of the selected generator or path. Click Edit or Generator to start; press Esc or pick a transform mode to return.',
+  description: 'Editing the widgets of the selected object. Click Edit on an object in Bounds to start.',
 };
 
 /**

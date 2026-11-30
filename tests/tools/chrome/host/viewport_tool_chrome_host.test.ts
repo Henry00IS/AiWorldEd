@@ -227,32 +227,6 @@ describe('ViewportToolChromeHost', () => {
     expect(findOptionsButton(options, 'Seat')).toBeUndefined();
     host.dispose();
   });
-
-  it('shows the Generator button when an editable generator is selected and enters generator mode on click', () => {
-    let entered = 0;
-    const host = new ViewportToolChromeHost(
-      container,
-      {
-        ...createHostHandlers(),
-        onGeneratorMode: () => {
-          entered++;
-        },
-      } as never,
-      () => undefined,
-    );
-    host.setHoverOwned(true);
-    const options = container.querySelector('.editor-viewport-tool-options-bar') as HTMLElement;
-    const generator = findOptionsButton(options, 'Generator');
-    expect(generator?.hidden).toBe(true);
-    (host as unknown as { setGeneratorEditable: (editable: boolean) => void }).setGeneratorEditable(true);
-    expect(generator?.hidden).toBe(false);
-    generator?.click();
-    expect(entered).toBe(1);
-    host.setGeneratorEditing(true);
-    generator?.click();
-    expect(entered).toBe(1);
-    host.dispose();
-  });
 });
 
 /**

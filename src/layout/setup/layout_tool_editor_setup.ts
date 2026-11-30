@@ -189,20 +189,6 @@ export interface LayoutToolEditorSystem {
    */
   switchToTransformMode: (mode: TransformMode) => boolean;
   /**
-   * Enters generator widget editing for the selected editable generator or
-   * path.
-   *
-   * @returns True when generator editing started.
-   */
-  switchToGeneratorTool: () => boolean;
-  /**
-   * Returns whether the current selection has an editable generator or path
-   * outside mesh Edit Mode.
-   *
-   * @returns True when Generator editing can be entered.
-   */
-  isGeneratorEditable: () => boolean;
-  /**
    * Returns to the default object-select tool.
    *
    * @returns True when object-select is active.
@@ -345,9 +331,6 @@ export function createLayoutToolEditorSystem(deps: LayoutToolEditorSetupDeps): L
     editorWindow,
     inputBridge,
     switchToTransformMode: (mode) => switchPermanentTransformMode(editorWindow, mode),
-    switchToGeneratorTool: () => editorWindow.userSwitchToGeneratorTool(),
-    isGeneratorEditable: () =>
-      !services.isEditModeActive() && services.getGeneratorEditHost?.()?.selectedEditable() != null,
     switchToObjectSelect: () => {
       editorWindow.userSwitchToBoundsTool();
       return true;

@@ -962,19 +962,6 @@ export class EditorWindow {
   }
 
   /**
-   * Switches to the generator widget editing tool when an editable generator or
-   * path is selected outside mesh Edit Mode.
-   *
-   * @returns True when generator editing started.
-   */
-  userSwitchToGeneratorTool(): boolean {
-    const host = this.services?.getGeneratorEditHost?.();
-    if (!host || this.services?.isEditModeActive() || !host.selectedEditable()) return false;
-    this.switchTool(this.getBoundsTool().getGeneratorTool());
-    return true;
-  }
-
-  /**
    * Switches to the stored clip tool when one is stored.
    *
    * @returns True when a clip tool was present and switched to.

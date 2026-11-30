@@ -83,15 +83,6 @@ export class BoundsTool extends BoxSelectTool {
   }
 
   /** Enters the Generator tool while Bounds is still the active tool. */
-  /**
-   * Returns the generator widget editing tool owned by this bounds tool.
-   *
-   * @returns Generator tool instance.
-   */
-  getGeneratorTool(): GeneratorTool {
-    return this.generatorTool;
-  }
-
   private editGenerator(): void {
     if (this.editor?.activeTool === this) this.editor.switchTool(this.generatorTool);
   }
