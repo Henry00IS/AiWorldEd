@@ -1,4 +1,5 @@
 import { solidScriptExamplesAsk } from './solid_script_examples_dialog.js';
+import { SolidScriptDialog } from './solid_script_dialog.js';
 import type * as THREE from 'three';
 import type { ModifierStackActionTarget } from '@/modifier/stack/modifier_stack_types.js';
 import { PanelFloating } from '@/ui/floating_panel/panel_floating.js';
@@ -285,6 +286,7 @@ export class SolidScriptEditor extends PanelFloating {
     this.presenceUnsub = solidScriptPresenceSubscribe(() => this.remotePresenceRefresh());
     this.remotePresenceRefresh();
     this.presencePublish();
+    if (!this.root.contains(this.root.ownerDocument.activeElement)) this.lines.focusIn();
   }
 
   /** Stops debugging and closes the window. */
@@ -397,6 +399,12 @@ export class SolidScriptEditor extends PanelFloating {
   private key(event: KeyboardEvent): void {
     const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
     event.stopPropagation();
+    if (event.key === 'Escape') {
+      if (this.hasOpenInnerPopup()) return;
+      event.preventDefault();
+      this.close();
+      return;
+    }
     const key = event.key.toLowerCase();
     if (!typing && (event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
       event.preventDefault();
@@ -422,6 +430,19 @@ export class SolidScriptEditor extends PanelFloating {
    * @param event Key event.
    * @returns Action, or null for any other key.
    */
+  /**
+   * Returns whether an inner popup or modal dialog is open above the editor.
+   *
+   * @returns True when Escape should stay with an inner popup instead of
+   *   closing the editor.
+   */
+  private hasOpenInnerPopup(): boolean {
+    return (
+      SolidScriptDialog.hasOpen() ||
+      this.root.ownerDocument.querySelector('[data-curve-editor], [role="menu"]') !== null
+    );
+  }
+
   private keyAction(event: KeyboardEvent): (() => void) | null {
     const ctrl = event.ctrlKey || event.metaKey;
     if (event.key === 'F5') {

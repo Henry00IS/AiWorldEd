@@ -303,12 +303,17 @@ export class SolidScriptConfiguratorNames {
    * @param event Key event.
    */
   private key(event: KeyboardEvent): void {
-    if (!this.host.isConnected || this.shown.length === 0) return;
+    if (!this.host.isConnected) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      return this.close();
+    }
+    if (this.shown.length === 0) return;
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-    if (step === 0 && !['Enter', 'Tab', 'Escape'].includes(event.key)) return;
+    if (step === 0 && !['Enter', 'Tab'].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.key === 'Escape') return this.close();
     if (step !== 0) {
       this.active = (this.active + step + this.shown.length) % this.shown.length;
       return solidScriptSuggestionRowsHighlight(this.list, this.active);
