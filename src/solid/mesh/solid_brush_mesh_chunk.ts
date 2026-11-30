@@ -117,7 +117,8 @@ export class SolidBrushMeshChunkBuilder {
   }
 
   /**
-   * Counts non-indexed vertices produced by fan triangulation.
+   * Counts non-indexed vertices: the polygon's own triangle order when it has
+   * one, else its fan triangulation.
    *
    * @param polygons Input polygons.
    * @returns Vertex count.
@@ -125,8 +126,7 @@ export class SolidBrushMeshChunkBuilder {
   private countVertices(polygons: SolidCompiledPolygon[]): number {
     let count = 0;
     for (const polygon of polygons) {
-      const triangleCount = Math.max(0, polygon.vertices.length - 2);
-      count += triangleCount * 3;
+      count += polygon.triangleCorners?.length ?? Math.max(0, polygon.vertices.length - 2) * 3;
     }
     return count;
   }
