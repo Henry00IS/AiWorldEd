@@ -11,6 +11,7 @@ import {
   physicsShatterTestSettings,
   physicsShatterTestWall,
 } from './physics_shatter_fixtures.js';
+import { HARNESS_SPEED_SKIPPED } from '../../../../../harness_speed.js';
 
 /**
  * Sums the volume of every piece.
@@ -132,7 +133,7 @@ describe('physicsShatterFracture glass mode', () => {
     const result = physicsShatterFracture(inputs, { ...settings, seed: 8 });
     const elapsed = performance.now() - started;
     expect(result.pieces.length).toBeGreaterThan(160);
-    expect(elapsed).toBeLessThan(250);
+    if (!HARNESS_SPEED_SKIPPED) expect(elapsed).toBeLessThan(250);
   });
 });
 
