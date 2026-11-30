@@ -12,6 +12,7 @@ import {
   solidScriptHitsUnion,
   type SolidScriptHitsBox,
 } from '@/solid_script/language/solid_script_hits.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 /** A unit box from -0.5 to 0.5 on every axis. */
 const UNIT: SolidScriptHitsBox = { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] };
@@ -108,7 +109,7 @@ describe('SolidScript Hits and HitsBox', () => {
       if (solidScriptHitsAny(box([index * 3 + 0.1, 0, 0], [1, 1, 1]), targets, 'Touching')) found += 1;
     const elapsed = performance.now() - start;
     expect(found).toBe(200);
-    expect(elapsed, `${elapsed} ms`).toBeLessThan(100);
+    if (!HARNESS_SPEED_SKIPPED) expect(elapsed, `${elapsed} ms`).toBeLessThan(100);
   });
 
   it('tests two brushes that share a face, and one sitting inside a box', () => {

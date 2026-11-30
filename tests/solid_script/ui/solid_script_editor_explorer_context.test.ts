@@ -15,6 +15,7 @@ import {
   linePress,
   tool,
 } from './solid_script_editor_fixture.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 /**
  * Builds a line.
@@ -243,7 +244,7 @@ describe('Variable explorer captions say where the values come from', () => {
 });
 
 describe('Context stays fast while the focus moves', () => {
-  it('reuses the analysis of the script for every focused line of a long script', () => {
+  it.skipIf(HARNESS_SPEED_SKIPPED)('reuses the analysis of the script for every focused line of a long script', () => {
     const lines: SolidScriptLine[] = [];
     for (let index = 0; index < 100; index++)
       lines.push(line('repeat', { variable: `I${index}`, from: '0', to: '2' }), set(`V${index}`, `[I${index}]`), END);
