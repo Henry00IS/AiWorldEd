@@ -233,6 +233,15 @@ export class ControllerViewportToolChrome {
   }
 
   /**
+   * Suspends or restores per-pane hover tool chrome across all viewports.
+   *
+   * @param suspended True while a fullscreen mode such as play mode is active.
+   */
+  setHoverChromeSuspended(suspended: boolean): void {
+    this.hoverOwner.setSuspended(suspended);
+  }
+
+  /**
    * Returns the active interactive tool.
    *
    * @returns Current EditorToolId.

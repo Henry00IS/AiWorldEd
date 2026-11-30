@@ -93,6 +93,7 @@ import { SolidModelPanel } from '@/solid/ui/panel/solid_model_panel.js';
 import { SolidModelController } from '@/solid/controller/solid_model_controller.js';
 import { setupSolidModelLayout } from '@/solid/layout/solid_model_layout_setup.js';
 import { setupPlayerLayout } from '@/player/player_layout_setup.js';
+import { applyPlayModeEditorChrome } from '@/layout/setup/layout_play_mode_chrome.js';
 import type { PlayerSystem } from '@/player/player_system.js';
 import { setupLayoutAi } from '@/layout/setup/layout_ai_setup.js';
 import { PanelDebugMenu } from '@/ui/debug_menu/panel_debug_menu.js';
@@ -1298,6 +1299,19 @@ export abstract class ViewportLayoutCore {
       showStatusMessage: (message) => this.showStatusMessage(message),
       helperAdd: (object) => this.sharedWorldScene.addHelper(object),
       helperRemove: (object) => this.sharedWorldScene.removeHelper(object),
+      onPlayModeChanged: (isPlaying) => {
+        applyPlayModeEditorChrome(isPlaying, {
+          editorOverlayPolicy: this.editorOverlayPolicy,
+          selectionVisualController: this.selectionVisualController,
+          toolsPaletteController: this.toolsPaletteController,
+          isEditModeActive: () => this.isEditModeActive(),
+          refreshOverlays: () => {
+            this.refreshCadRulersFromSelection();
+            this.updateGizmoVisibility();
+            this.updateGizmoPivot();
+          },
+        });
+      },
     });
   }
 
