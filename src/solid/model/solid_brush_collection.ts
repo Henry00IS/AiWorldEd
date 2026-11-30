@@ -157,6 +157,26 @@ export class SolidBrushCollection {
   }
 
   /**
+   * Appends brushes to the end of the evaluation list, ensuring preview meshes,
+   * and restores root-level sibling order once after the last one. Ends in the
+   * same list and scene order as registering each at the end in turn, without
+   * re-adding every root brush mesh once per new brush.
+   *
+   * @param instances Brush instances to own, in order.
+   * @param previewSize Default box preview edge length when mesh is missing.
+   */
+  registerBrushesAtEnd(instances: readonly SolidBrushInstance[], previewSize: number): void {
+    let registered = false;
+    for (const instance of instances) {
+      if (this.findBrush(instance.id)) continue;
+      this.ensureBrushPreviewMesh(instance, previewSize);
+      this.brushes.push(instance);
+      registered = true;
+    }
+    if (registered) this.applyBrushMeshSiblingOrder();
+  }
+
+  /**
    * Parents a brush mesh under a hierarchy node at a sibling index.
    *
    * @param mesh Brush preview mesh, or null when missing.
