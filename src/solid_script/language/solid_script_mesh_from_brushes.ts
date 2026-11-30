@@ -275,7 +275,8 @@ function solidScriptMeshPolygonsGridSplit(polygons: readonly SolidCompiledPolygo
 
 /**
  * Inserts every corner that lies inside another polygon's edge into that edge,
- * through the editor's seam conformer.
+ * through the editor's seam conformer. Corners are not snapped together: Merge
+ * by Distance is how a script chooses which nearby corners become one.
  *
  * @param polygons Compiled polygons of every baked brush.
  * @returns Polygons with their conformed outlines, grouped by brush.
@@ -283,7 +284,7 @@ function solidScriptMeshPolygonsGridSplit(polygons: readonly SolidCompiledPolygo
 function solidScriptMeshPolygonsConformed(polygons: readonly SolidCompiledPolygon[]): SolidCompiledPolygon[] {
   const byBrush = solidScriptMeshPolygonsByBrush(polygons);
   const brushOrder = [...byBrush.keys()];
-  const conformer = new SeamModelConformer();
+  const conformer = new SeamModelConformer(0);
   conformer.refresh(brushOrder, brushOrder, (brushId) => byBrush.get(brushId));
   return brushOrder.flatMap((brushId) => conformer.polygonsForMesh(brushId, byBrush.get(brushId) ?? []));
 }

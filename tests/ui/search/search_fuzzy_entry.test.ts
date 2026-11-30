@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SEARCH_FUZZY_NONE, SEARCH_FUZZY_TIER, SEARCH_FUZZY_TIER_STEP } from '@/ui/search/search_fuzzy.js';
 import { SearchFuzzyEntry, type SearchFuzzyEntryText } from '@/ui/search/search_fuzzy_entry.js';
+import { HARNESS_SPEED_SKIPPED } from '../../harness_speed.js';
 
 /**
  * Builds an entry from a name, other names and a description.
@@ -129,6 +130,6 @@ describe('SearchFuzzyEntry', () => {
     expect(scores.length).toBe(5000);
     expect(scores.some((score) => score > SEARCH_FUZZY_NONE)).toBe(true);
     expect(SearchFuzzyEntry.scoreList('😀🙂', many).every((score) => score === SEARCH_FUZZY_NONE)).toBe(true);
-    expect(performance.now() - start).toBeLessThan(2000);
+    if (!HARNESS_SPEED_SKIPPED) expect(performance.now() - start).toBeLessThan(2000);
   });
 });

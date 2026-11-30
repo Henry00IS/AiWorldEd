@@ -53,4 +53,11 @@ describe('Blur Data', () => {
       /whole number/,
     );
   });
+
+  it('stops at once on more rounds than a Repeat may run, and runs exactly that many', () => {
+    expect(heated({ command: 'blur_data', values: { key: 'Heat', rounds: '1e9', of: '[All]' } })).toMatch(
+      /^line 4: Blur Data would run 1,000,000,000 rounds, more than 10,000\. Change Rounds/,
+    );
+    expect(heated({ command: 'blur_data', values: { key: 'Heat', rounds: '10000', of: '[All]' } })).toEqual([]);
+  });
 });

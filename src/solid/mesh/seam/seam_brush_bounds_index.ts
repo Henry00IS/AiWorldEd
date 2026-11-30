@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SEAM_CORNER_ON_EDGE_DISTANCE } from './seam_constants.js';
+import { SEAM_CHANGE_REACH } from './seam_constants.js';
 
 /** Values stored per slot: min x, y, z, max x, y, z. */
 const SEAM_BOUNDS_STRIDE = 6;
@@ -53,7 +53,7 @@ export class SeamBrushBoundsIndex {
   overlapping(box: THREE.Box3): string[] {
     const found: string[] = [];
     if (box.isEmpty()) return found;
-    const reach = SEAM_CORNER_ON_EDGE_DISTANCE;
+    const reach = SEAM_CHANGE_REACH;
     const values = this.values;
     for (let slot = 0; slot < this.brushIds.length; slot++) {
       const offset = slot * SEAM_BOUNDS_STRIDE;

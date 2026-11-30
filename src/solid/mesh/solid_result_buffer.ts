@@ -5,6 +5,7 @@ import { SolidBrushMeshChunk } from './solid_brush_mesh_chunk.js';
 import { SolidBrushMeshRange, SolidMeshUpdateRange } from './solid_brush_mesh_range.js';
 import { SolidMeshChunkCache } from './solid_mesh_chunk_cache.js';
 import { SolidResultUploadRanges } from './solid_result_upload_ranges.js';
+import { solidResultBoundsCompute } from './solid_result_bounds.js';
 
 /**
  * Combined solid result mesh with per-brush ranges so live edits patch only
@@ -293,8 +294,7 @@ export class SolidResultBuffer {
       this.expandBoundsFromUpdateRanges(geometry);
       return;
     }
-    geometry.computeBoundingSphere();
-    geometry.computeBoundingBox();
+    solidResultBoundsCompute(geometry);
   }
 
   /**

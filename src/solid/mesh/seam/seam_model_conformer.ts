@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { SolidCompiledPolygon } from '@/solid/algorithm/compile/solid_compiled_polygon.js';
 import { SeamCornerGrid } from './seam_corner_grid.js';
 import { SeamEdgeCornerCollector } from './seam_edge_corner_collector.js';
+import { SeamCornerSnapper } from './seam_corner_snapper.js';
+import { SEAM_CORNER_SNAP_DISTANCE } from './seam_constants.js';
 import { SeamConformedOutline, SeamPolygonConformer, seamOutlinesEqual } from './seam_polygon_conformer.js';
 import { SeamChangedCornerRegion } from './seam_changed_corner_region.js';
 import { SeamBrushBoundsIndex } from './seam_brush_bounds_index.js';
@@ -40,12 +42,25 @@ export type SeamPolygonLookup = (brushId: string) => readonly SolidCompiledPolyg
  */
 export class SeamModelConformer {
   private readonly grid = new SeamCornerGrid();
-  private readonly conformer = new SeamPolygonConformer(new SeamEdgeCornerCollector(this.grid));
+  private readonly conformer: SeamPolygonConformer;
   private readonly entries = new Map<string, SeamBrushEntry>();
   private readonly changedCorners = new SeamChangedCornerRegion();
   private readonly slotBounds = new SeamBrushBoundsIndex();
   private lastOrder: readonly string[] = [];
   private nextSlot = 0;
+
+  /**
+   * Creates a conformer.
+   *
+   * @param snapDistance Largest distance a corner moves onto a neighbour's
+   *   corner; 0 keeps every corner where the compiler put it.
+   */
+  constructor(snapDistance: number = SEAM_CORNER_SNAP_DISTANCE) {
+    this.conformer = new SeamPolygonConformer(
+      new SeamEdgeCornerCollector(this.grid),
+      new SeamCornerSnapper(this.grid, snapDistance),
+    );
+  }
 
   /** Forgets every brush. */
   clear(): void {
