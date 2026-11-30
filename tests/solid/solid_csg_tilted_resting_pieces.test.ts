@@ -4,8 +4,10 @@ import { SolidBrushFactory } from '@/solid/brush/solid_brush_factory.js';
 import type { SolidBrush } from '@/solid/brush/solid_brush.js';
 import { SolidBrushInstance } from '@/solid/model/solid_brush_instance.js';
 import { SolidCsgCompiler } from '@/solid/algorithm/compile/solid_csg_compiler.js';
+import { SolidModel } from '@/solid/model/solid_model.js';
 import { SolidOperation } from '@/solid/types/solid_operation.js';
 import { solidCsgCoverageCheck, type SolidCsgCoverageBrush } from './solid_csg_coverage_oracle.js';
+import { solidResultOpenEdgeLength } from './solid_result_open_edge_oracle.js';
 import blastedBrickWall from './fixtures/blasted_brick_wall.json';
 
 /** One brush of the blasted brick wall fixture, in model space. */
@@ -113,6 +115,17 @@ describe('CSG of pieces resting tilted against each other', () => {
     expect(report.missingFaces.filter((face) => reported.includes(face.split(':')[0]!))).toEqual([]);
     expect(report.missingSamples).toBe(0);
     expect(report.extraPolygons).toBe(0);
+  });
+
+  it('leaves no gap in the corner where a brick sinks into the side of the brick in front of it (Brush.50F, Brush.285)', () => {
+    // 50F sticks out in front of 285 and reaches slightly into it. 285's front face is cut exactly by 50F's side,
+    // so 50F's side must be cut exactly at 285's front face too, not 0.6 mm or more past it.
+    const model = new SolidModel('BlastedWallCorner');
+    const pair = wall.filter(({ name }) => name === 'Brush.50F' || name === 'Brush.285');
+    model.addBrushInstancesBatch(additiveInstances(pair), 2, false);
+    model.markDirty();
+    model.rebuild(true);
+    expect(solidResultOpenEdgeLength(model.getResultMesh())).toBe(0);
   });
 
   it.each([

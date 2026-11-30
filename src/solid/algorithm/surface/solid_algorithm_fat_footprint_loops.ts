@@ -14,10 +14,14 @@ interface SolidAlgorithmFatFootprintDistanceRange {
 
 /**
  * Builds fat footprint loops: the part of a subject face that lies inside a
- * peer brush grown outward by the fat-plane width. Such a loop is only made for
- * faces that a nearly parallel peer plane crosses or tilts through within the
- * fat band, so the face also gets cut where the fat peer volume ends and every
- * fragment lies either fully within the fat peer or clearly outside it.
+ * peer brush whose planes nearly parallel to the face are grown outward by the
+ * fat-plane width. Such a loop is only made for faces that a nearly parallel
+ * peer plane crosses or tilts through within the fat band, so the face also
+ * gets cut where the fat peer volume ends and every fragment lies either fully
+ * within the fat peer or clearly outside it. Peer planes that cross the face
+ * are not grown: the face is cut exactly where the peer's side is, which is
+ * also where the peer's own faces are cut by this face, so no gap strip opens
+ * in the corner.
  */
 export class SolidAlgorithmFatFootprintLoops {
   /**
@@ -46,7 +50,7 @@ export class SolidAlgorithmFatFootprintLoops {
       if (!face || !facePlane) continue;
       const faceVertices = subject.brush.getFaceVertices(face);
       if (!this.faceNeedsFatFootprint(faceVertices, facePlane, peer, fatPlaneEpsilon)) continue;
-      const footprint = this.fatFootprintPolygon(faceVertices, peer, fatPlaneEpsilon);
+      const footprint = this.fatFootprintPolygon(faceVertices, facePlane, peer, fatPlaneEpsilon);
       if (footprint.length < 3) continue;
       const surfaceInfo = solidAlgorithmSurfaceInfoBase(subjectIndex, faceIndex);
       output.push(solidAlgorithmSurfaceLoopCreate(subjectIndex, peerIndex, surfaceInfo, footprint));
@@ -101,22 +105,26 @@ export class SolidAlgorithmFatFootprintLoops {
   }
 
   /**
-   * Clips the face polygon to the peer volume grown outward by the fat-plane
-   * width.
+   * Clips the face polygon to the peer volume, with the peer planes nearly
+   * parallel to the face grown outward by the fat-plane width and all other
+   * peer planes clipped exactly.
    *
    * @param faceVertices Ordered face polygon.
+   * @param facePlane Plane of the face.
    * @param peer Peer prepared brush.
    * @param fatPlaneEpsilon Fat-plane width.
    * @returns Clipped polygon, or an empty array when nothing remains.
    */
   static fatFootprintPolygon(
     faceVertices: readonly THREE.Vector3[],
+    facePlane: SolidPlane,
     peer: PreparedBrush,
     fatPlaneEpsilon: number,
   ): THREE.Vector3[] {
     let footprint = faceVertices.map((vertex) => vertex.clone());
     for (const peerPlane of peer.brush.planes) {
-      const grownPlane = new SolidPlane(peerPlane.normal, peerPlane.offset - fatPlaneEpsilon);
+      const nearlyParallel = Math.abs(peerPlane.normal.dot(facePlane.normal)) >= SOLID_NORMAL_ALIGN_EPSILON;
+      const grownPlane = new SolidPlane(peerPlane.normal, peerPlane.offset - (nearlyParallel ? fatPlaneEpsilon : 0));
       footprint = ConvexPolygonClipper.clipByPlane(footprint, grownPlane, SOLID_PLANE_CUT_EPSILON).inside;
       if (footprint.length < 3) return [];
     }

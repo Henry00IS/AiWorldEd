@@ -88,16 +88,42 @@ describe('SolidAlgorithmFatFootprintLoops', () => {
     expect(bounds.max.x).toBeLessThan(0.5 + 1e-9);
   });
 
-  it('grows the footprint by the fat band past the peer sides', () => {
+  it('cuts the footprint exactly at the peer sides that cross the face', () => {
     const lower = preparedBox('lower', new THREE.Vector3(0, 0, 0));
     const tilted = preparedBox('tilted', new THREE.Vector3(0.5, 1, 0.3), 0.0005);
-    const top = lower.brush.faces[faceFacing(lower, up)]!;
+    const topIndex = faceFacing(lower, up);
+    const top = lower.brush.faces[topIndex]!;
     const footprint = SolidAlgorithmFatFootprintLoops.fatFootprintPolygon(
       lower.brush.getFaceVertices(top),
+      lower.brush.planes[topIndex]!,
       tilted,
       SOLID_FAT_PLANE_EPSILON,
     );
     const bounds = new THREE.Box3().setFromPoints(footprint);
-    expect(bounds.min.z).toBeCloseTo(-0.2 - SOLID_FAT_PLANE_EPSILON, 6);
+    expect(bounds.min.z).toBeCloseTo(-0.2, 9);
+    expect(bounds.max.z).toBeCloseTo(0.5, 9);
+  });
+
+  it('still grows the footprint by the fat band across the nearly parallel peer face', () => {
+    const lower = preparedBox('lower', new THREE.Vector3(0, 0, 0));
+    const tilted = preparedBox('tilted', new THREE.Vector3(0.5, 1, 0.3), -0.002);
+    const topIndex = faceFacing(lower, up);
+    const top = lower.brush.faces[topIndex]!;
+    const grown = SolidAlgorithmFatFootprintLoops.fatFootprintPolygon(
+      lower.brush.getFaceVertices(top),
+      lower.brush.planes[topIndex]!,
+      tilted,
+      SOLID_FAT_PLANE_EPSILON,
+    );
+    const exact = SolidAlgorithmFatFootprintLoops.fatFootprintPolygon(
+      lower.brush.getFaceVertices(top),
+      lower.brush.planes[topIndex]!,
+      tilted,
+      0,
+    );
+    const grownBounds = new THREE.Box3().setFromPoints(grown);
+    expect(grownBounds.min.x).toBeCloseTo(0.5 - SOLID_FAT_PLANE_EPSILON / 0.002, 2);
+    expect(grownBounds.min.z).toBeCloseTo(-0.2, 9);
+    expect(exact.length === 0 || new THREE.Box3().setFromPoints(exact).min.x > 0.49).toBe(true);
   });
 });
