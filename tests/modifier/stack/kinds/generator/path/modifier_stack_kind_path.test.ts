@@ -221,10 +221,13 @@ describe('Path objects', () => {
     expect(stored).not.toHaveProperty('path');
   });
 
-  it('names Edit and the Generator tool in its description instead of a nonexistent Path tool', () => {
+  it('tells the user to click Edit without referring to a Path tool or Generator tool button', () => {
     const kind = modifierStackKindFind(MODIFIER_STACK_PATH_KIND)!;
-    expect(kind.description).toContain('Edit');
-    expect(kind.description).toContain('Generator tool');
+    const pathField = kind.fields.find((field) => field.key === 'path');
+    expect(kind.description).toContain('Click Edit to draw and shape it.');
     expect(kind.description).not.toContain('Path tool');
+    expect(kind.description).not.toContain('Generator tool');
+    expect(pathField?.hint).toContain('Edit');
+    expect(pathField?.hint).not.toContain('Generator tool');
   });
 });
