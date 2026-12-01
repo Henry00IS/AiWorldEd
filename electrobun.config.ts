@@ -1,5 +1,6 @@
 import type { ElectrobunConfig } from 'electrobun';
 import packageMetadata from './package.json';
+import { desktopViewWorkerEntries } from './src/desktop/desktop_view_workers.js';
 
 const electrobunConfig: ElectrobunConfig = {
   app: {
@@ -17,6 +18,8 @@ const electrobunConfig: ElectrobunConfig = {
       main_ui: {
         entrypoint: 'src/desktop/main_ui/index.ts',
       },
+      // Thumbnail workers, as views/main_ui/<name>/index.js (see desktop_view_workers.ts).
+      ...desktopViewWorkerEntries(),
     },
     copy: {
       'src/desktop/main_ui/index.html': 'views/main_ui/index.html',

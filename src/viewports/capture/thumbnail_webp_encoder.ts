@@ -41,11 +41,10 @@ export interface ThumbnailWebpEncoderOptions {
 /**
  * Encodes thumbnails as WebP in a worker, and on the main thread whenever the
  * worker cannot: when it cannot start, fails to load its script, stays silent
- * or answers without an image. The desktop app bundles its view with Bun, which
- * leaves `new URL('./x_worker.ts', import.meta.url)` as it is, so its worker
- * scripts do not exist and every thumbnail goes the main-thread way there. The
- * bitmap is copied to the worker (not transferred), so it is still at hand for
- * the main thread when the worker fails; it is closed once encoded.
+ * or answers without an image (a desktop build without its worker views, see
+ * desktop_view_workers.ts, or a webview that refuses workers). The bitmap is
+ * copied to the worker (not transferred), so it is still at hand for the main
+ * thread when the worker fails; it is closed once encoded.
  */
 export class ThumbnailWebpEncoder {
   private readonly create: ThumbnailWebpWorkerCreate;
