@@ -8,6 +8,7 @@ import { vrFrameRender } from '@/vr/frame/vr_frame_render.js';
 import { VrFramePump } from '@/vr/frame/vr_frame_pump.js';
 import { VrFrameStats } from '@/vr/frame/vr_frame_stats.js';
 import { VrHandSlots } from '@/vr/input/vr_hand_slots.js';
+import { VrHands } from '@/vr/hands/vr_hands.js';
 import { VrLocomotion } from '@/vr/locomotion/vr_locomotion.js';
 import { VrRig } from '@/vr/rig/vr_rig.js';
 import { VrViewportCameraLease } from '@/vr/rig/vr_viewport_camera_lease.js';
@@ -28,7 +29,8 @@ export class VrSessionRuntime {
   readonly pump = new VrFramePump();
   readonly layer: PlayerHelperLayer;
   readonly locomotion: VrLocomotion;
-  hands: VrHandSlots | null = null;
+  slots: VrHandSlots | null = null;
+  hands: VrHands | null = null;
   /** True when a feature placed the borrowed camera this frame. */
   isCameraPlacedByFeature = false;
   private readonly features: VrFeature[] = [];
@@ -36,6 +38,7 @@ export class VrSessionRuntime {
   private readonly headPosition = new THREE.Vector3();
   private readonly headQuaternion = new THREE.Quaternion();
   private lastTime: number | null = null;
+  private context = {} as VrFrameContext;
   private isEnded = false;
 
   /**
@@ -67,7 +70,8 @@ export class VrSessionRuntime {
     renderer.xr.setReferenceSpaceType('local-floor');
     await renderer.xr.setSession(this.session);
     this.host.helperAdd(this.rig.root);
-    this.hands = VrHandSlots.fromRenderer(renderer.xr, this.rig);
+    this.slots = VrHandSlots.fromRenderer(renderer.xr, this.rig);
+    this.hands = new VrHands(this.slots, this.layer);
     this.player.setExternalPlay(this.locomotion.body);
     this.spawnPlace();
     this.pump.install(this.host.targetWindow);
@@ -104,13 +108,15 @@ export class VrSessionRuntime {
    * @param time Frame time in milliseconds.
    */
   private frame(time: number): void {
-    if (this.isEnded || !this.hands) return;
+    if (this.isEnded || !this.slots || !this.hands) return;
     const started = performance.now();
-    const context = this.frameContext(time, this.hands);
+    const context = this.frameContext(time, this.slots, this.hands);
     this.posesUpdate();
-    this.hands.sample();
-    this.locomotion.update(this.rig, this.hands, context.world, context.deltaSeconds);
-    this.features.forEach((feature) => feature.update(context));
+    this.slots.sample();
+    this.locomotion.update(this.rig, this.slots, context.world, context.deltaSeconds);
+    this.rig.root.updateMatrixWorld(true);
+    this.hands.update(context.deltaSeconds);
+    this.featuresUpdate(context);
     this.host.frameLoop.externalFrameStep(this.external);
     this.stats.frameRecord(started, performance.now() - started, this.pump.getLastFlushMilliseconds());
     this.pump.flushAfterFrame();
@@ -120,14 +126,32 @@ export class VrSessionRuntime {
    * Builds this frame's context.
    *
    * @param time Frame time in milliseconds.
+   * @param slots Hand input slots.
    * @param hands Hands.
    * @returns Context.
    */
-  private frameContext(time: number, hands: VrHandSlots): VrFrameContext {
+  private frameContext(time: number, slots: VrHandSlots, hands: VrHands): VrFrameContext {
     const step = this.lastTime === null ? 0 : (time - this.lastTime) / 1000;
     this.lastTime = time;
     const deltaSeconds = Math.min(VR_SESSION_MAX_STEP_SECONDS, Math.max(0, step));
-    return { rig: this.rig, hands, world: this.player.getCollisionWorld(), deltaSeconds, nowSeconds: time / 1000 };
+    const world = this.player.getCollisionWorld();
+    const context = this.context;
+    context.rig = this.rig;
+    context.slots = slots;
+    context.hands = hands;
+    context.world = world;
+    context.deltaSeconds = deltaSeconds;
+    context.nowSeconds = time / 1000;
+    return context;
+  }
+
+  /**
+   * Updates every feature in order.
+   *
+   * @param context Frame context.
+   */
+  private featuresUpdate(context: VrFrameContext): void {
+    for (let index = 0; index < this.features.length; index++) this.features[index]?.update(context);
   }
 
   /** Applies this frame's headset pose to the rig camera. */
@@ -174,6 +198,7 @@ export class VrSessionRuntime {
     this.features.forEach((feature) => feature.dispose());
     this.features.length = 0;
     this.hands?.dispose();
+    this.slots?.dispose();
     this.locomotion.dispose();
     this.host.helperRemove(this.rig.root);
     this.player.setExternalPlay(null);

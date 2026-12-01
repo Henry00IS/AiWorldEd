@@ -4,7 +4,10 @@ import { VrInputHand, vrInputValuesFromGamepad, vrInputValuesIdle, type VrInputV
 /** Which hand a slot follows. */
 export type VrHandedness = 'left' | 'right';
 
-/** Forward of a WebXR target ray space. */
+/** Values of a hand with nothing pressed. */
+const VR_HAND_SLOT_IDLE: Readonly<VrInputValues> = vrInputValuesIdle();
+
+/** Aim direction of the ray space. */
 const VR_HAND_SLOT_RAY_FORWARD = new THREE.Vector3(0, 0, -1);
 
 /**
@@ -86,9 +89,31 @@ export class VrHandSlot {
    * tracked hands, whose pinch is read from the fingers).
    */
   sampleFromSource(): void {
+    if (this.isSimulated) return this.input.sample(this.values);
     const gamepad = this.source?.gamepad;
     if (gamepad) this.input.sample(vrInputValuesFromGamepad(gamepad, this.values));
-    else this.input.sample(Object.assign(this.values, vrInputValuesIdle()));
+    else this.input.sample(Object.assign(this.values, VR_HAND_SLOT_IDLE));
+  }
+
+  /**
+   * Turns the slot into a simulated controller (no headset): its buttons come
+   * from simulateValues and its spaces are moved by the simulator.
+   *
+   * @param isSimulated Whether it is simulated.
+   */
+  simulate(isSimulated: boolean): void {
+    this.isSimulated = isSimulated;
+    Object.assign(this.values, VR_HAND_SLOT_IDLE);
+    this.input.reset();
+  }
+
+  /**
+   * Sets the buttons a simulated controller reports next frame.
+   *
+   * @param values Button values (copied).
+   */
+  simulateValues(values: Partial<VrInputValues>): void {
+    Object.assign(this.values, values);
   }
 
   /**

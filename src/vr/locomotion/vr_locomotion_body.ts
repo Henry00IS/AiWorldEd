@@ -21,6 +21,7 @@ export class VrLocomotionBody implements PlayerExternalPlay {
   readonly controls = new VrLocomotionStickControls();
   private readonly headWorld = new THREE.Vector3();
   private readonly roomStep = new THREE.Vector3();
+  private readonly motion = { feet: new THREE.Vector3(), velocity: new THREE.Vector3() };
   private readonly focus: THREE.Vector3[] = [this.body.getFeetPosition()];
 
   /**
@@ -76,7 +77,17 @@ export class VrLocomotionBody implements PlayerExternalPlay {
 
   /** @inheritdoc */
   getBodyMotion(): PlayerBallMotion {
-    const velocity = this.body.copyHorizontalVelocityTo(new THREE.Vector3()).setY(this.body.getVerticalVelocity());
-    return { feet: this.body.getFeetPosition().clone(), velocity };
+    this.body.copyHorizontalVelocityTo(this.motion.velocity).setY(this.body.getVerticalVelocity());
+    this.motion.feet.copy(this.body.getFeetPosition());
+    return this.motion;
+  }
+
+  /**
+   * Returns the body's speed.
+   *
+   * @returns Meters per second.
+   */
+  getSpeed(): number {
+    return this.getBodyMotion().velocity.length();
   }
 }

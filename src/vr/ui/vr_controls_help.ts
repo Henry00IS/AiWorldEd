@@ -11,4 +11,14 @@ export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
   { input: 'Right Stick Forward', action: 'Aim a teleport arc, let go to jump there' },
   { input: 'A / X', action: 'Jump' },
   { input: 'Walk In Your Room', action: 'The body follows you; walls push you back' },
+  {
+    input: 'Grip (Or Make A Fist)',
+    action: 'Pick up a toy near your hand, or take a fresh one; let go mid-swing to throw',
+  },
+  {
+    input: 'Left Trigger (Or Left Pinch)',
+    action: 'Fire the grapple beam where the left hand aims; hold to be pulled, let go to release',
+  },
+  { input: 'Left Y', action: 'Set up the keyboard in front of you, or put it away' },
+  { input: 'Fingertips On The Keys', action: 'Play the keyboard (each finger is its own key)' },
 ];
