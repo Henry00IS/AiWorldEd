@@ -40,6 +40,7 @@ export class VrToolgunFeature implements VrFeature {
    * @param load Loaded tool.
    * @param layer Helper layer.
    * @param showStatusMessage Status bar.
+   * @param defer Runs editor work right after the headset frame.
    */
   constructor(
     private readonly bench: VrWorkbenchFeature,
@@ -47,6 +48,7 @@ export class VrToolgunFeature implements VrFeature {
     private readonly load: VrToolgunLoad,
     private readonly layer: PlayerHelperLayer,
     private readonly showStatusMessage: (message: string) => void,
+    private readonly defer: (run: () => void) => void = (run) => run(),
   ) {
     this.model.root.visible = false;
     layer.helperAdd(this.model.root);
@@ -108,7 +110,7 @@ export class VrToolgunFeature implements VrFeature {
     this.model.fire(now);
     vrHapticPulse(hand.slot, VR_HAPTIC_PRESS);
     if (!tool.isEnabled()) return this.showStatusMessage(`${tool.label} is not available right now`);
-    tool.run();
+    this.defer(tool.run);
     this.showStatusMessage(`VR: ${tool.label}`);
   }
 

@@ -27,10 +27,15 @@ export function vrPointerShieldFind(doc: Document): HTMLElement | null {
  * element, the shield of its document, and its camera.
  *
  * @param lease Borrowed viewport camera.
+ * @param defer Runs event dispatches right after the headset frame.
  * @returns Surface.
  */
-export function vrPointerSurfaceViewport(lease: VrViewportCameraLease): VrPointerSurface {
+export function vrPointerSurfaceViewport(
+  lease: VrViewportCameraLease,
+  defer: (run: () => void) => void,
+): VrPointerSurface {
   return {
+    defer,
     element: () => lease.viewport.getContentElement(),
     shield: () => vrPointerShieldFind(lease.viewport.getContentElement().ownerDocument),
     camera: () => lease.camera(),

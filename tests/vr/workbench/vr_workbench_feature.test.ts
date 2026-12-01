@@ -36,6 +36,7 @@ function benchBuild(fixture: VrFeatureFixture) {
     layer: fixture.layer,
     load,
     showStatusMessage: status,
+    defer: (run: () => void) => run(),
   });
   return { bench, load, editor, status };
 }

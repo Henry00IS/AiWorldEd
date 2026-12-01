@@ -12,7 +12,6 @@ import { VrLocomotion } from '@/vr/locomotion/vr_locomotion.js';
 import { vrLocomotionHasGroundBelow } from '@/vr/locomotion/vr_locomotion_body.js';
 import { VR_LOCOMOTION_VOID_FLOOR_Y } from '@/vr/locomotion/vr_locomotion_constants.js';
 import { VrRig } from '@/vr/rig/vr_rig.js';
-import { vrFloorGridCreate, vrFloorGridDispose } from '@/vr/rig/vr_floor_grid.js';
 import { VrViewportCameraLease } from '@/vr/rig/vr_viewport_camera_lease.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
@@ -43,7 +42,6 @@ export class VrSessionRuntime {
   private lastTime: number | null = null;
   private context = {} as VrFrameContext;
   private isEnded = false;
-  private readonly floorGrid = vrFloorGridCreate();
 
   /**
    * Prepares a runtime for a session.
@@ -71,7 +69,6 @@ export class VrSessionRuntime {
    */
   async start(): Promise<void> {
     this.host.helperAdd(this.rig.root);
-    this.host.helperAdd(this.floorGrid);
     this.slots = await this.backend.start(this.rig, (time) => this.frame(time));
     this.hands = new VrHands(this.slots, this.layer);
     this.player.setExternalPlay(this.locomotion.body);
@@ -199,8 +196,6 @@ export class VrSessionRuntime {
     this.slots?.dispose();
     this.locomotion.dispose();
     this.host.helperRemove(this.rig.root);
-    this.host.helperRemove(this.floorGrid);
-    vrFloorGridDispose(this.floorGrid);
     this.player.setExternalPlay(null);
     this.lease.release();
     this.pump.uninstall();

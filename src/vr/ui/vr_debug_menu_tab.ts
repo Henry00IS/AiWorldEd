@@ -64,9 +64,14 @@ function vrDebugMenuHelpTable(lines: readonly VrControlsHelpLine[]): HTMLTableEl
  *
  * @param stats Figures.
  * @param queued Editor frame callbacks waiting for the next deferred batch.
+ * @param held Headset frames that held editor work back after heavy work.
  * @returns Label, value and note rows.
  */
-export function vrDebugMenuStatsRows(stats: VrFrameStatsSnapshot, queued: number): [string, string, string][] {
+export function vrDebugMenuStatsRows(
+  stats: VrFrameStatsSnapshot,
+  queued: number,
+  held = 0,
+): [string, string, string][] {
   return [
     ['Headset Frames', `${stats.framesPerSecond.toFixed(1)} fps`, 'Frames the headset asked for in the last second'],
     ['Frame Work', `${stats.frameWorkAverageMilliseconds.toFixed(2)} ms avg`, 'Body, hands, tools and the draw call'],
@@ -78,6 +83,7 @@ export function vrDebugMenuStatsRows(stats: VrFrameStatsSnapshot, queued: number
       'CSG rebuilds, toys, resizes between frames',
     ],
     ['Deferred Queue', String(queued), 'Editor frame callbacks waiting'],
+    ['Held Back', String(held), 'Frames that held editor work back after a heavy job (spreads CSG rebuilds)'],
   ];
 }
 
@@ -233,9 +239,11 @@ export class VrDebugMenuTab implements DebugMenuTab {
     if (!runtime || this.system.getState() !== 'running') return [];
     const { table, body } = debugMenuTable(['', 'Value', ''], VR_TAB_NUMERIC);
     table.tHead?.remove();
-    vrDebugMenuStatsRows(runtime.stats.snapshot(), runtime.pump.getQueuedCount()).forEach((row) =>
-      debugMenuRow(body, row, VR_TAB_NUMERIC),
-    );
+    vrDebugMenuStatsRows(
+      runtime.stats.snapshot(),
+      runtime.pump.getQueuedCount(),
+      runtime.pump.getHeldFrameCount(),
+    ).forEach((row) => debugMenuRow(body, row, VR_TAB_NUMERIC));
     return [vrDebugMenuTitle('Headset Frames'), table];
   }
 

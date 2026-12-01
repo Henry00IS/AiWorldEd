@@ -52,6 +52,14 @@ export interface VrPointerSurface {
    * @param fov Vertical field of view in degrees.
    */
   place(position: THREE.Vector3, quaternion: THREE.Quaternion, fov: number): void;
+  /**
+   * Runs a pointer event dispatch later (right after the headset frame, so a
+   * click's editor work such as a CSG commit never runs inside the frame);
+   * without it events are dispatched at once.
+   *
+   * @param run Dispatch.
+   */
+  defer?: (run: () => void) => void;
 }
 
 /**
@@ -243,13 +251,14 @@ export class VrPointerDriver {
   }
 
   /**
-   * Sends one event to the shield (during drags) or the viewport, skipping a
-   * move to where the cursor already is.
+   * Sends one pointer event at the current client point to the shield (while
+   * mounted) or the content element, now or right after the headset frame.
+   * Moves to the point the last event went to are skipped.
    *
    * @param type Event type.
-   * @param pressed Held button.
-   * @param modifiers Modifier keys.
-   * @param force Send even without movement.
+   * @param pressed Held button, or null for a hover move.
+   * @param modifiers Modifier keys (copied when deferred).
+   * @param force Sends even when the point did not change.
    */
   private send(
     type: 'pointerdown' | 'pointermove' | 'pointerup',
@@ -260,10 +269,32 @@ export class VrPointerDriver {
     const isMove = type === 'pointermove' && !force;
     const still = this.client.x === this.lastClient.x && this.client.y === this.lastClient.y;
     if (isMove && still && pressed !== null) return;
+    const { x, y } = this.client;
+    this.lastClient.x = x;
+    this.lastClient.y = y;
+    const defer = this.surface.defer;
+    if (!defer) return this.dispatch(type, x, y, pressed, modifiers);
+    const held = modifiers ? { ...modifiers } : undefined;
+    defer(() => this.dispatch(type, x, y, pressed, held));
+  }
+
+  /**
+   * Dispatches one pointer event to the shield or the content element.
+   *
+   * @param type Event type.
+   * @param x Client X.
+   * @param y Client Y.
+   * @param pressed Held button, or null.
+   * @param modifiers Modifier keys.
+   */
+  private dispatch(
+    type: 'pointerdown' | 'pointermove' | 'pointerup',
+    x: number,
+    y: number,
+    pressed: VrPointerButton | null,
+    modifiers?: VrPointerModifiers,
+  ): void {
     const target = this.surface.shield() ?? this.surface.element();
-    if (!target) return;
-    vrPointerDispatch(target, type, this.client.x, this.client.y, pressed, modifiers);
-    this.lastClient.x = this.client.x;
-    this.lastClient.y = this.client.y;
+    if (target) vrPointerDispatch(target, type, x, y, pressed, modifiers);
   }
 }

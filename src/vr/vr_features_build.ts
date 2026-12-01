@@ -19,11 +19,12 @@ import { VrWorkbenchFeature } from '@/vr/workbench/vr_workbench_feature.js';
  * @returns Features.
  */
 export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): readonly VrFeature[] {
+  const defer = (run: () => void): void => runtime.pump.afterFrame(run);
   const balls = runtime.player.getBallSystem();
   const world = runtime.player.getCollisionWorld();
   const pointer = new VrPointerFeature(
     {
-      surface: vrPointerSurfaceViewport(runtime.lease),
+      surface: vrPointerSurfaceViewport(runtime.lease, defer),
       claimCamera: () => {
         runtime.isCameraPlacedByFeature = true;
       },
@@ -42,11 +43,12 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     layer: runtime.layer,
     load,
     showStatusMessage: (message) => host.showStatusMessage(message),
+    defer,
   });
   return [
     keyboard,
     bench,
-    new VrToolgunFeature(bench, pointer, load, runtime.layer, (message) => host.showStatusMessage(message)),
+    new VrToolgunFeature(bench, pointer, load, runtime.layer, (message) => host.showStatusMessage(message), defer),
     pointer,
     new VrGrappleFeature(world, runtime.locomotion.body, runtime.layer, balls),
     new VrToyFeature(balls, runtime.layer),

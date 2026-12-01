@@ -51,6 +51,12 @@ export interface VrWorkbenchHost extends VrWorkbenchCatalogHost {
    * @param message Message.
    */
   showStatusMessage: (message: string) => void;
+  /**
+   * Runs editor work right after the headset frame (tools can rebuild CSG).
+   *
+   * @param run Work.
+   */
+  defer: (run: () => void) => void;
 }
 
 /**
@@ -194,7 +200,7 @@ export class VrWorkbenchFeature implements VrFeature {
   private toolUse(tool: VrWorkbenchTool | null, hand: VrHand): void {
     if (!tool) return;
     if (!tool.isEnabled()) return this.host.showStatusMessage(`${tool.label} is not available right now`);
-    tool.run();
+    this.host.defer(tool.run);
     this.host.load.set(tool);
     vrHapticPulse(hand.slot, VR_HAPTIC_PRESS);
     this.host.showStatusMessage(`VR: ${tool.label}`);

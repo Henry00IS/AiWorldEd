@@ -5,22 +5,51 @@ export type VrFramePumpPostFrame = (run: () => void) => void;
 const VR_FRAME_PUMP_FIRST_ID = 1_000_000_000;
 
 /**
- * Posts work to run right after the current task through a message channel (no
- * timer clamping), or a zero timeout where channels are missing.
- *
- * @param run Work to run.
+ * Deferred editor work longer than this (milliseconds) is heavy: the pump then
+ * holds the editor's frame callbacks back for a few headset frames, so one slow
+ * job (a live CSG rebuild during a drag) costs one headset frame in several
+ * instead of every frame.
  */
-export function vrFramePumpPostFrameDefault(run: () => void): void {
-  if (typeof MessageChannel !== 'function') {
-    setTimeout(run, 0);
-    return;
-  }
+export const VR_FRAME_PUMP_HEAVY_MILLISECONDS = 4;
+
+/**
+ * Most headset frames the editor's frame callbacks are held back after heavy
+ * work.
+ */
+export const VR_FRAME_PUMP_MAX_HOLD_FRAMES = 6;
+
+/**
+ * Builds a poster that runs work right after the current task through one
+ * reused message channel (no timer clamping, no allocation per frame), or a
+ * zero timeout where channels are missing.
+ *
+ * @returns Poster.
+ */
+export function vrFramePumpPostFrameCreate(): VrFramePumpPostFrame {
+  if (typeof MessageChannel !== 'function') return (run) => void setTimeout(run, 0);
   const channel = new MessageChannel();
+  let pending: (() => void) | null = null;
   channel.port1.onmessage = () => {
-    channel.port1.close();
-    run();
+    const run = pending;
+    pending = null;
+    run?.();
   };
-  channel.port2.postMessage(null);
+  return (run) => {
+    pending = run;
+    channel.port2.postMessage(null);
+  };
+}
+
+/**
+ * Number of headset frames to hold the editor's frame callbacks back after a
+ * flush that took some time.
+ *
+ * @param milliseconds Flush time.
+ * @returns Frames to skip (0 when the flush was light).
+ */
+export function vrFramePumpHoldFrames(milliseconds: number): number {
+  if (milliseconds <= VR_FRAME_PUMP_HEAVY_MILLISECONDS) return 0;
+  return Math.min(VR_FRAME_PUMP_MAX_HOLD_FRAMES, Math.ceil(milliseconds / VR_FRAME_PUMP_HEAVY_MILLISECONDS) - 1);
 }
 
 /**
@@ -40,6 +69,14 @@ export class VrFramePump {
   private originalCancel: Window['cancelAnimationFrame'] | null = null;
   private flushPosted = false;
   private lastFlushMilliseconds = 0;
+  private holdFrames = 0;
+  private heldFrameCount = 0;
+  private readonly tasks: (() => void)[] = [];
+  private readonly taskBatch: (() => void)[] = [];
+  private readonly flushRun = (): void => {
+    this.flushPosted = false;
+    this.flush();
+  };
 
   /**
    * Creates a pump.
@@ -48,7 +85,7 @@ export class VrFramePump {
    * @param now Clock in milliseconds.
    */
   constructor(
-    private readonly postFrame: VrFramePumpPostFrame = vrFramePumpPostFrameDefault,
+    private readonly postFrame: VrFramePumpPostFrame = vrFramePumpPostFrameCreate(),
     private readonly now: () => number = () => performance.now(),
   ) {}
 
@@ -69,10 +106,11 @@ export class VrFramePump {
   }
 
   /**
-   * Gives the window its own animation frame functions back and hands every
-   * still queued callback to them.
+   * Runs the waiting tasks, gives the window its own animation frame functions
+   * back and hands every still queued callback to them.
    */
   uninstall(): void {
+    this.tasksRun();
     const targetWindow = this.targetWindow;
     const realRequest = this.realRequest;
     if (!targetWindow || !realRequest || !this.originalRequest || !this.originalCancel) return;
@@ -127,23 +165,70 @@ export class VrFramePump {
   flushAfterFrame(): void {
     if (this.flushPosted) return;
     this.flushPosted = true;
-    this.postFrame(() => {
-      this.flushPosted = false;
-      this.flush();
-    });
+    this.postFrame(this.flushRun);
   }
 
   /**
-   * Runs every callback queued so far; callbacks they queue wait for the next
-   * flush. A throwing callback does not stop the others.
+   * Queues work for right after the current headset frame, ahead of the
+   * editor's frame callbacks and never held back (laser clicks, tool runs).
+   *
+   * @param task Work.
+   */
+  afterFrame(task: () => void): void {
+    this.tasks.push(task);
+  }
+
+  /**
+   * Runs the queued tasks, then every frame callback queued so far unless heavy
+   * work just ran; callbacks they queue wait for the next flush. A throwing
+   * callback does not stop the others.
    */
   flush(): void {
+    this.tasksRun();
     if (this.queued.size === 0) return;
+    if (this.holdFrames > 0) {
+      this.holdFrames--;
+      this.heldFrameCount++;
+      return;
+    }
     const started = this.now();
     const batch = [...this.queued.values()];
     this.queued.clear();
     batch.forEach((callback) => this.callbackRun(callback, started));
     this.lastFlushMilliseconds = this.now() - started;
+    this.holdFrames = vrFramePumpHoldFrames(this.lastFlushMilliseconds);
+  }
+
+  /** Runs the tasks queued so far, in order. */
+  private tasksRun(): void {
+    if (this.tasks.length === 0) return;
+    this.taskBatch.push(...this.tasks);
+    this.tasks.length = 0;
+    for (const task of this.taskBatch) this.taskRun(task);
+    this.taskBatch.length = 0;
+  }
+
+  /**
+   * Runs one task, reporting instead of throwing.
+   *
+   * @param task Task.
+   */
+  private taskRun(task: () => void): void {
+    try {
+      task();
+    } catch (error) {
+      console.error('VR deferred task failed', error);
+    }
+  }
+
+  /**
+   * Returns how many headset frames held the editor's callbacks back after
+   * heavy work, since the session started.
+   *
+   * @returns Count.
+   */
+  getHeldFrameCount(): number {
+    return this.heldFrameCount;
   }
 
   /**
