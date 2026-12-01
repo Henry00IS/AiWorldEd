@@ -38,6 +38,14 @@ describe('AudioSoundMetalFootstep', () => {
     expect(context.bufferSource.start).toHaveBeenCalledTimes(1);
   });
 
+  it('strikes 25% quieter than before (level 0.5625 instead of 0.75)', () => {
+    const { player, context, host } = createMetalFootstepPlayer();
+    latchPlaybackTestClock(host, context);
+    player.play(1);
+    const strike = context.createGain.mock.results.at(-1)?.value;
+    expect(strike?.gain.setValueAtTime).toHaveBeenCalledWith(expect.closeTo(0.9 * 0.5625, 6), expect.any(Number));
+  });
+
   it('stays silent at zero or invalid gain', () => {
     const { player, context, host } = createMetalFootstepPlayer();
     latchPlaybackTestClock(host, context);

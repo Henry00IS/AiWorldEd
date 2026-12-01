@@ -17,7 +17,7 @@ const METAL_FOOTSTEP_PARTIALS: readonly (readonly [number, number, number])[] = 
 const METAL_FOOTSTEP_STRIKE_PEAK = 0.9;
 
 /** Overall level of the clang. */
-const METAL_FOOTSTEP_LEVEL = 0.75;
+const METAL_FOOTSTEP_LEVEL = 0.5625;
 
 /**
  * Gravity boots foot plant: a deep metallic clang (a few inharmonic ringing
