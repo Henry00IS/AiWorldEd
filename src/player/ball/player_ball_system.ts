@@ -27,7 +27,7 @@ import {
   playerGrappleMissEntry,
 } from '@/player/grapple/player_grapple_remote.js';
 import { PLAYER_TOY_GRAPPLE, type PlayerToyKind } from '@/player/toy/player_toy_kind.js';
-import { PlayerBallAuthority, playerBallThrowStart } from './player_ball_authority.js';
+import { PlayerBallAuthority, playerBallThrowStart, type PlayerBallBody } from './player_ball_authority.js';
 import {
   PLAYER_BALL_MAXIMUM_PER_MEMBER,
   PLAYER_BALL_OFFLINE_COLOR,
@@ -263,9 +263,61 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
       power * (plane ? 0 : PHYSICS_BALL_THROW_LIFT_METERS_PER_SECOND),
     );
     const velocity = start.velocity.add(plane ? playerBallPlaneCarry(carried, forward) : carried);
-    this.authority.spawn(this.throwClear(eye, from ?? start.position, kind), velocity, kind);
+    return this.releaseWithVelocity(eye, from ?? start.position, velocity, kind);
+  }
+
+  /**
+   * Lets a toy go from a hand with the hand's own velocity (play mode only), as
+   * in a VR throw: it starts at the hand, moved back toward the eye when the
+   * hand is in a wall.
+   *
+   * @param eye Eye position (inside the player, never in a wall).
+   * @param from Hand position.
+   * @param velocity Release velocity in meters per second.
+   * @param kind Toy kind.
+   * @returns True when the toy was let go.
+   */
+  releaseWithVelocity(eye: THREE.Vector3, from: THREE.Vector3, velocity: THREE.Vector3, kind: PhysicsToyKind): boolean {
+    if (this.options.isPlaying() === false) return false;
+    this.authority.spawn(this.throwClear(eye, from, kind), velocity.clone(), kind);
     this.wake();
     return true;
+  }
+
+  /**
+   * Takes the own toy closest to a point out of the world, as a hand grabbing
+   * it (play mode only).
+   *
+   * @param point Grab point (the hand).
+   * @param reach Largest gap between the point and the toy's surface.
+   * @returns The grabbed toy's kind, or null when none is in reach.
+   */
+  grabNearest(point: THREE.Vector3, reach: number): PhysicsToyKind | null {
+    if (this.options.isPlaying() === false) return null;
+    const body = this.nearestOwnBody(point, reach);
+    if (!body) return null;
+    this.authority.removeWhere((each) => each === body);
+    this.wake();
+    return body.kind;
+  }
+
+  /**
+   * Finds the own toy whose surface is closest to a point, within reach.
+   *
+   * @param point Point.
+   * @param reach Largest gap to the surface.
+   * @returns Closest body, or null.
+   */
+  private nearestOwnBody(point: THREE.Vector3, reach: number): PlayerBallBody | null {
+    let best: PlayerBallBody | null = null;
+    let bestGap = reach;
+    for (const body of this.authority.getBodies()) {
+      const gap = body.ball.position.distanceTo(point) - PHYSICS_TOY_SHAPES[body.kind].radius;
+      if (gap > bestGap) continue;
+      best = body;
+      bestGap = gap;
+    }
+    return best;
   }
 
   /**

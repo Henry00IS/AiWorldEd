@@ -1,0 +1,217 @@
+import { debugMenuNote, debugMenuRow, debugMenuTable, type DebugMenuTab } from '@/ui/debug_menu/debug_menu_tab.js';
+import { DebugMenuScroll } from '@/ui/debug_menu/debug_menu_scroll.js';
+import { styleFloatingPanelChromeButton } from '@/ui/floating_panel/panel_floating_title_bar.js';
+import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
+import type { VrFrameStatsSnapshot } from '@/vr/frame/vr_frame_stats.js';
+import type { VrSystem } from '@/vr/vr_system.js';
+import { VR_CONTROLS_HELP } from './vr_controls_help.js';
+
+/** Numeric column of the figure tables. */
+const VR_TAB_NUMERIC = new Set([1]);
+
+/**
+ * Builds a Debug Menu button.
+ *
+ * @param text Label.
+ * @param title Tooltip.
+ * @param onClick Click handler.
+ * @returns Button.
+ */
+function vrDebugMenuButton(text: string, title: string, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = text;
+  button.title = title;
+  styleFloatingPanelChromeButton(button);
+  button.style.padding = '3px 10px';
+  button.style.fontSize = '12px';
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+/**
+ * Builds a section title.
+ *
+ * @param text Title.
+ * @returns Element.
+ */
+function vrDebugMenuTitle(text: string): HTMLElement {
+  const title = document.createElement('div');
+  title.textContent = text;
+  title.style.margin = '10px 0 4px';
+  title.style.fontSize = '11px';
+  title.style.fontWeight = '600';
+  title.style.color = ThemeCss.textColor;
+  return title;
+}
+
+/**
+ * Formats the headset frame figures as table rows.
+ *
+ * @param stats Figures.
+ * @param queued Editor frame callbacks waiting for the next deferred batch.
+ * @returns Label, value and note rows.
+ */
+export function vrDebugMenuStatsRows(stats: VrFrameStatsSnapshot, queued: number): [string, string, string][] {
+  return [
+    ['Headset Frames', `${stats.framesPerSecond.toFixed(1)} fps`, 'Frames the headset asked for in the last second'],
+    ['Frame Work', `${stats.frameWorkAverageMilliseconds.toFixed(2)} ms avg`, 'Body, hands, tools and the draw call'],
+    ['Frame Work Max', `${stats.frameWorkMaxMilliseconds.toFixed(2)} ms`, 'Longest frame in the last second'],
+    ['Over Budget', String(stats.slowFrames), 'Frames longer than the headset frame time'],
+    [
+      'Deferred Work Max',
+      `${stats.deferredWorkMaxMilliseconds.toFixed(2)} ms`,
+      'CSG rebuilds, toys, resizes between frames',
+    ],
+    ['Deferred Queue', String(queued), 'Editor frame callbacks waiting'],
+  ];
+}
+
+/**
+ * The Debug Menu's VR tab: starts and stops VR, says whether a headset can be
+ * used, shows headset frame timing while VR runs and lists the controls.
+ */
+export class VrDebugMenuTab implements DebugMenuTab {
+  readonly label = 'VR';
+  readonly element = document.createElement('div');
+  private readonly body = document.createElement('div');
+  private readonly scroll = new DebugMenuScroll(this.body, 10);
+  private readonly toggleButton: HTMLButtonElement;
+  private unsubscribe: (() => void) | null = null;
+
+  /**
+   * Creates the tab.
+   *
+   * @param system VR system.
+   */
+  constructor(private readonly system: VrSystem) {
+    this.element.style.cssText = 'flex:1;min-height:0;min-width:0;display:flex;flex-direction:column';
+    this.body.style.padding = '6px 10px 10px';
+    this.element.appendChild(this.scroll.host);
+    this.toggleButton = vrDebugMenuButton('Start VR', 'Enter or leave VR with a connected headset', () =>
+      this.toggleClick(),
+    );
+  }
+
+  /** Starts listening and builds the contents. */
+  show(): void {
+    this.unsubscribe ??= this.system.subscribe(() => this.refresh());
+    this.scroll.bind();
+    if (this.system.getSupport() === null) void this.system.supportCheck();
+    this.refresh();
+  }
+
+  /** Stops listening and drops the contents. */
+  hide(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.body.replaceChildren();
+    this.scroll.unbind();
+  }
+
+  /** Rebuilds the contents. */
+  refresh(): void {
+    this.toggleButton.textContent = this.toggleLabel();
+    this.toggleButton.disabled = this.system.getState() === 'starting';
+    this.body.replaceChildren(...this.sectionsBuild());
+    this.scroll.sync();
+  }
+
+  /**
+   * Status bar line.
+   *
+   * @returns Text.
+   */
+  status(): string {
+    if (this.system.getState() !== 'running') return this.system.getSupport()?.message ?? 'Checking for a headset…';
+    const stats = this.system.getRuntime()?.stats.snapshot();
+    return stats ? `VR running · ${stats.framesPerSecond.toFixed(0)} fps` : 'VR running';
+  }
+
+  /** Stops listening. */
+  dispose(): void {
+    this.hide();
+  }
+
+  /**
+   * Returns the toggle button's label for the state.
+   *
+   * @returns Label.
+   */
+  private toggleLabel(): string {
+    const state = this.system.getState();
+    if (state === 'running') return 'Stop VR';
+    return state === 'starting' ? 'Starting VR…' : 'Start VR';
+  }
+
+  /** Starts or stops VR (inside the click, as browsers require). */
+  private toggleClick(): void {
+    void this.system.toggle();
+  }
+
+  /**
+   * Builds every section.
+   *
+   * @returns Nodes.
+   */
+  private sectionsBuild(): HTMLElement[] {
+    const nodes: HTMLElement[] = [this.actionsBuild(), this.availabilityBuild()];
+    const error = this.system.getLastError();
+    if (error) nodes.push(debugMenuNote(error));
+    nodes.push(...this.statsBuild(), ...this.controlsBuild());
+    return nodes;
+  }
+
+  /**
+   * Builds the button row.
+   *
+   * @returns Row.
+   */
+  private actionsBuild(): HTMLElement {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;padding:2px 0 6px';
+    const recheck = vrDebugMenuButton('Check Again', 'Ask the browser again whether a headset is available', () => {
+      void this.system.supportCheck();
+    });
+    row.append(this.toggleButton, recheck);
+    return row;
+  }
+
+  /**
+   * Builds the availability line.
+   *
+   * @returns Line.
+   */
+  private availabilityBuild(): HTMLElement {
+    return debugMenuNote(this.system.getSupport()?.message ?? 'Checking for a headset…');
+  }
+
+  /**
+   * Builds the frame timing table while VR runs.
+   *
+   * @returns Title and table, or nothing.
+   */
+  private statsBuild(): HTMLElement[] {
+    const runtime = this.system.getRuntime();
+    if (!runtime || this.system.getState() !== 'running') return [];
+    const { table, body } = debugMenuTable(['', 'Value', ''], VR_TAB_NUMERIC);
+    table.tHead?.remove();
+    vrDebugMenuStatsRows(runtime.stats.snapshot(), runtime.pump.getQueuedCount()).forEach((row) =>
+      debugMenuRow(body, row, VR_TAB_NUMERIC),
+    );
+    return [vrDebugMenuTitle('Headset Frames'), table];
+  }
+
+  /**
+   * Builds the controls list.
+   *
+   * @returns Title and table.
+   */
+  private controlsBuild(): HTMLElement[] {
+    const { table, body } = debugMenuTable(['Input', 'Action']);
+    VR_CONTROLS_HELP.forEach((line) =>
+      debugMenuRow(body, [line.input, line.action]).cells[1]?.style.setProperty('white-space', 'normal'),
+    );
+    return [vrDebugMenuTitle('Controls'), table];
+  }
+}

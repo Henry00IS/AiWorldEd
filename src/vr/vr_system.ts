@@ -1,0 +1,231 @@
+import type { PlayerSystem } from '@/player/player_system.js';
+import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
+import { VrViewportCameraLease } from '@/vr/rig/vr_viewport_camera_lease.js';
+import { vrSessionRequest } from '@/vr/session/vr_session_request.js';
+import { VrSessionRuntime } from '@/vr/session/vr_session_runtime.js';
+import {
+  vrSessionSupportCheck,
+  vrSessionXrSystem,
+  vrSupportReport,
+  type VrSupportReport,
+} from '@/vr/session/vr_session_support.js';
+import type { VrFeature } from '@/vr/vr_feature.js';
+import type { VrSystemHost } from '@/vr/vr_system_host.js';
+
+/** Where the VR mode is in its life. */
+export type VrSystemState = 'idle' | 'starting' | 'running';
+
+/** What a starting session borrows from the editor. */
+interface VrSystemStartParts {
+  player: PlayerSystem;
+  viewport: Viewport3D;
+}
+
+/** Builds the VR features of a starting session. */
+export type VrSystemFeatureFactory = (runtime: VrSessionRuntime, host: VrSystemHost) => readonly VrFeature[];
+
+/**
+ * VR mode of the editor: checks whether a headset can be used, opens and ends
+ * the immersive session, and runs the session's runtime. The Debug Menu's VR
+ * tab is its only control.
+ */
+export class VrSystem {
+  private runtime: VrSessionRuntime | null = null;
+  private state: VrSystemState = 'idle';
+  private support: VrSupportReport | null = null;
+  private lastError: string | null = null;
+  private readonly listeners = new Set<() => void>();
+
+  /**
+   * Creates the VR system.
+   *
+   * @param host Editor host.
+   * @param featureFactory Builds the features of each session.
+   */
+  constructor(
+    private readonly host: VrSystemHost,
+    private readonly featureFactory: VrSystemFeatureFactory = () => [],
+  ) {}
+
+  /**
+   * Asks the browser whether a headset can be used and remembers the answer.
+   *
+   * @returns Report.
+   */
+  async supportCheck(): Promise<VrSupportReport> {
+    const xr = vrSessionXrSystem(this.host.targetWindow);
+    this.support = await vrSessionSupportCheck(xr, this.host.targetWindow.isSecureContext);
+    this.changed();
+    return this.support;
+  }
+
+  /**
+   * Returns the last availability answer.
+   *
+   * @returns Report, or null before the first check.
+   */
+  getSupport(): VrSupportReport | null {
+    return this.support;
+  }
+
+  /**
+   * Returns the state.
+   *
+   * @returns State.
+   */
+  getState(): VrSystemState {
+    return this.state;
+  }
+
+  /**
+   * Returns why the last start failed.
+   *
+   * @returns Message, or null.
+   */
+  getLastError(): string | null {
+    return this.lastError;
+  }
+
+  /**
+   * Returns the running session's runtime.
+   *
+   * @returns Runtime, or null.
+   */
+  getRuntime(): VrSessionRuntime | null {
+    return this.runtime;
+  }
+
+  /**
+   * Starts VR, or stops it while it runs. Call from a click (browsers only open
+   * headset sessions inside a user gesture).
+   *
+   * @returns Resolves when the session started, failed or ended.
+   */
+  async toggle(): Promise<void> {
+    if (this.state === 'running') return this.stop();
+    if (this.state === 'idle') return this.start();
+  }
+
+  /**
+   * Opens the headset session and starts the runtime.
+   *
+   * @returns Resolves when started or failed.
+   */
+  async start(): Promise<void> {
+    const parts = this.startParts();
+    if (typeof parts === 'string') return this.startFailed(parts);
+    const xr = vrSessionXrSystem(this.host.targetWindow);
+    if (!xr) return this.startFailed(vrSupportReport('no_webxr').message);
+    this.stateSet('starting');
+    try {
+      const session = await vrSessionRequest(xr);
+      await this.runtimeStart(session, parts);
+    } catch (error) {
+      this.runtimeDrop();
+      this.startFailed(`Could not start VR: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /**
+   * Builds and starts the runtime of an opened session.
+   *
+   * @param session Session.
+   * @param parts Play-mode system and viewport the session uses.
+   */
+  private async runtimeStart(session: XRSession, parts: VrSystemStartParts): Promise<void> {
+    const lease = new VrViewportCameraLease(parts.viewport);
+    const runtime = new VrSessionRuntime(this.host, session, parts.player, lease);
+    this.runtime = runtime;
+    session.addEventListener('end', () => this.sessionEnded(runtime));
+    await runtime.start();
+    this.featureFactory(runtime, this.host).forEach((feature) => runtime.featureAdd(feature));
+    this.lastError = null;
+    this.stateSet('running');
+    this.host.showStatusMessage('VR started');
+  }
+
+  /**
+   * Collects what a session needs, or says why VR cannot start right now.
+   *
+   * @returns Parts, or the reason VR cannot start.
+   */
+  private startParts(): VrSystemStartParts | string {
+    if (this.state !== 'idle') return 'VR is already starting or running.';
+    const player = this.host.playerSystem();
+    if (!player) return 'VR needs the play-mode system, which is not ready yet.';
+    if (player.getIsPlaying()) return 'Leave play mode (Esc) before starting VR.';
+    const viewport = this.host.perspectiveViewport();
+    if (!viewport) return 'VR needs a perspective viewport.';
+    return { player, viewport };
+  }
+
+  /**
+   * Reports a failed start.
+   *
+   * @param message Reason.
+   */
+  private startFailed(message: string): void {
+    this.lastError = message;
+    this.stateSet('idle');
+    this.host.showStatusMessage(message);
+  }
+
+  /** Ends the headset session; the runtime is torn down when it ended. */
+  stop(): void {
+    this.runtime?.end();
+  }
+
+  /**
+   * Tears the runtime down after its session ended.
+   *
+   * @param runtime Runtime of the session.
+   */
+  private sessionEnded(runtime: VrSessionRuntime): void {
+    runtime.teardown();
+    if (this.runtime !== runtime) return;
+    this.runtime = null;
+    this.stateSet('idle');
+    this.host.showStatusMessage('VR stopped');
+  }
+
+  /** Tears down a runtime whose start failed. */
+  private runtimeDrop(): void {
+    const runtime = this.runtime;
+    this.runtime = null;
+    if (!runtime) return;
+    runtime.teardown();
+    void runtime.session.end().catch(() => undefined);
+  }
+
+  /**
+   * Listens for state and availability changes.
+   *
+   * @param listener Called after each change.
+   * @returns Stops listening.
+   */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /**
+   * Changes the state and tells the listeners.
+   *
+   * @param state New state.
+   */
+  private stateSet(state: VrSystemState): void {
+    this.state = state;
+    this.changed();
+  }
+
+  /** Tells the listeners something changed. */
+  private changed(): void {
+    this.listeners.forEach((listener) => listener());
+  }
+
+  /** Ends a running session and forgets the listeners. */
+  dispose(): void {
+    this.runtimeDrop();
+    this.listeners.clear();
+  }
+}

@@ -1209,6 +1209,8 @@ export class ManagerViewportLayout extends ViewportLayoutCore {
     this.isDisposed = true;
     this.projectHost?.dispose();
     this.sceneDropTarget.dispose();
+    this.vrSystem?.dispose();
+    this.vrSystem = null;
     this.renderLoop.dispose();
     this.playerSystem?.dispose();
     this.playerSystem = null;

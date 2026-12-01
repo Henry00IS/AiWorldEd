@@ -14,6 +14,7 @@ import { playerCharacterEnsureModelLoaded } from './character/player_character_m
 import { PlayerBallSystem } from './ball/player_ball_system.js';
 import type { PlayerBallLink } from './ball/player_ball_link.js';
 import type { PlayerHelperLayer } from './player_helper_layer.js';
+import type { PlayerBallMotion } from './ball/player_ball_players.js';
 
 /** Host surface used to wire the player system into the editor layout. */
 export interface PlayerSystemHost {
@@ -43,6 +44,19 @@ export function playerSystemSpawnPlaced(refresh: () => void, showStatusMessage: 
   showStatusMessage(PLAYER_SYSTEM_SPAWN_SET_STATUS);
 }
 
+/**
+ * Play that runs outside the desktop play session, such as VR, sharing the
+ * collision world and the toys.
+ */
+export interface PlayerExternalPlay {
+  /**
+   * Returns where the outside player's body stands and how fast it moves.
+   *
+   * @returns Feet and velocity, or null while it has no body yet.
+   */
+  getBodyMotion(): PlayerBallMotion | null;
+}
+
 /** Self-contained play-mode system: figurine placement, Space enter, ESC exit. */
 export class PlayerSystem {
   private readonly host: PlayerSystemHost;
@@ -55,6 +69,7 @@ export class PlayerSystem {
   private readonly playTool: PlayerPlayTool;
   private readonly toolbarButtons: HTMLButtonElement[];
   private isDisposed: boolean;
+  private externalPlay: PlayerExternalPlay | null = null;
 
   /**
    * Creates the player system and wires figurine buttons onto viewports.
@@ -69,8 +84,8 @@ export class PlayerSystem {
     this.ballSystem = new PlayerBallSystem({
       view: { helperAdd: host.helperAdd, helperRemove: host.helperRemove },
       collisionWorld: this.collisionWorld,
-      isPlaying: () => this.session.getIsActive(),
-      localPlayer: () => this.session.getBodyMotion(),
+      isPlaying: () => this.getIsAnyPlayActive(),
+      localPlayer: () => this.externalPlay?.getBodyMotion() ?? this.session.getBodyMotion(),
     });
     const helperLayer: PlayerHelperLayer = { helperAdd: host.helperAdd, helperRemove: host.helperRemove };
     this.figurineMarker = new PlayerFigurineMarker(helperLayer);
@@ -111,7 +126,7 @@ export class PlayerSystem {
     if (this.isDisposed) {
       return false;
     }
-    if (this.session.getIsActive()) {
+    if (this.getIsAnyPlayActive()) {
       return false;
     }
     if (event.code !== 'Space' && event.key !== ' ') {
@@ -141,6 +156,46 @@ export class PlayerSystem {
    */
   getIsPlaying(): boolean {
     return this.session.getIsActive();
+  }
+
+  /**
+   * Returns whether desktop play mode or an outside play (VR) is active.
+   *
+   * @returns True while any play runs.
+   */
+  getIsAnyPlayActive(): boolean {
+    return this.session.getIsActive() || this.externalPlay !== null;
+  }
+
+  /**
+   * Starts or ends an outside play (VR), which then owns the toys and the
+   * collision world like desktop play mode does. Callers start it only while
+   * desktop play mode is off.
+   *
+   * @param play Outside play, or null when it ended.
+   */
+  setExternalPlay(play: PlayerExternalPlay | null): void {
+    this.externalPlay = play;
+    if (play) this.collisionWorld.activate();
+    else this.collisionWorld.release();
+  }
+
+  /**
+   * Returns the level collision the player bodies move in.
+   *
+   * @returns Collision world.
+   */
+  getCollisionWorld(): PlayerCollisionWorld {
+    return this.collisionWorld;
+  }
+
+  /**
+   * Returns the toys (balls, keyboard, grapple beams).
+   *
+   * @returns Ball system.
+   */
+  getBallSystem(): PlayerBallSystem {
+    return this.ballSystem;
   }
 
   /**

@@ -32,6 +32,7 @@ export class PanelDebugMenu extends PanelFloating {
   private readonly tabs: DebugMenuTab[];
   private readonly tabButtons: HTMLButtonElement[] = [];
   private readonly content = document.createElement('div');
+  private readonly tabBar = document.createElement('div');
   private readonly statusBar = document.createElement('div');
   private selected = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -111,6 +112,17 @@ export class PanelDebugMenu extends PanelFloating {
   }
 
   /**
+   * Adds a tab after the built-in ones, such as the VR tab.
+   *
+   * @param tab Tab to add.
+   */
+  tabAdd(tab: DebugMenuTab): void {
+    const index = this.tabs.length;
+    this.tabs.push(tab);
+    this.tabBar.appendChild(this.tabButtonBuild(tab, index));
+  }
+
+  /**
    * Returns the selected tab's label.
    *
    * @returns Label.
@@ -167,19 +179,27 @@ export class PanelDebugMenu extends PanelFloating {
    */
   private tabBarBuild(): HTMLElement {
     ensureSettingsDialogStyles();
-    const bar = document.createElement('div');
-    styleSettingsTabBar(bar);
-    this.tabs.forEach((tab, index) => {
-      const button = document.createElement('button');
-      button.textContent = tab.label;
-      button.setAttribute('role', 'tab');
-      button.setAttribute('aria-selected', index === this.selected ? 'true' : 'false');
-      styleSettingsTabButton(button);
-      button.addEventListener('click', () => this.tabSelect(index));
-      this.tabButtons.push(button);
-      bar.appendChild(button);
-    });
+    styleSettingsTabBar(this.tabBar);
+    this.tabs.forEach((tab, index) => this.tabBar.appendChild(this.tabButtonBuild(tab, index)));
     this.content.replaceChildren(this.tabs[this.selected]!.element);
-    return bar;
+    return this.tabBar;
+  }
+
+  /**
+   * Builds one tab button and remembers it.
+   *
+   * @param tab Tab the button selects.
+   * @param index Tab index.
+   * @returns Button.
+   */
+  private tabButtonBuild(tab: DebugMenuTab, index: number): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.textContent = tab.label;
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-selected', index === this.selected ? 'true' : 'false');
+    styleSettingsTabButton(button);
+    button.addEventListener('click', () => this.tabSelect(index));
+    this.tabButtons.push(button);
+    return button;
   }
 }

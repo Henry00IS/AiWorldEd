@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from 'vitest';
+import { VrDebugMenuTab, vrDebugMenuStatsRows } from '@/vr/ui/vr_debug_menu_tab.js';
+import { VrSystem } from '@/vr/vr_system.js';
+import type { VrSystemHost } from '@/vr/vr_system_host.js';
+import { VR_SUPPORT_MESSAGES } from '@/vr/session/vr_session_support.js';
+
+/**
+ * Builds a VR system whose window has no WebXR.
+ *
+ * @returns System.
+ */
+function systemWithoutXr(): VrSystem {
+  const host = {
+    targetWindow: { navigator: {}, isSecureContext: true } as unknown as Window,
+    playerSystem: () => ({ getIsPlaying: () => false }),
+    perspectiveViewport: () => ({}),
+    showStatusMessage: vi.fn(),
+  } as unknown as VrSystemHost;
+  return new VrSystem(host);
+}
+
+describe('VrDebugMenuTab', () => {
+  it('shows the button, the availability and the controls', async () => {
+    const system = systemWithoutXr();
+    const tab = new VrDebugMenuTab(system);
+    tab.show();
+    await Promise.resolve();
+    await Promise.resolve();
+    const text = tab.element.textContent ?? '';
+    expect(text).toContain('Start VR');
+    expect(text).toContain(VR_SUPPORT_MESSAGES.no_webxr);
+    expect(text).toContain('Snap turn 45°');
+    expect(tab.status()).toBe(VR_SUPPORT_MESSAGES.no_webxr);
+    tab.dispose();
+  });
+
+  it('reports a refused start under the buttons', async () => {
+    const system = systemWithoutXr();
+    const tab = new VrDebugMenuTab(system);
+    tab.show();
+    const button = [...tab.element.querySelectorAll('button')].find((item) => item.textContent === 'Start VR');
+    button?.click();
+    await Promise.resolve();
+    expect(tab.element.textContent).toContain(VR_SUPPORT_MESSAGES.no_webxr);
+    expect(system.getLastError()).toBe(VR_SUPPORT_MESSAGES.no_webxr);
+    tab.hide();
+  });
+});
+
+describe('vrDebugMenuStatsRows', () => {
+  it('formats the frame figures', () => {
+    const rows = vrDebugMenuStatsRows(
+      {
+        framesPerSecond: 89.6,
+        frameWorkMaxMilliseconds: 9.25,
+        frameWorkAverageMilliseconds: 4,
+        deferredWorkMaxMilliseconds: 31,
+        slowFrames: 2,
+      },
+      3,
+    );
+    expect(rows[0]?.[1]).toBe('89.6 fps');
+    expect(rows.find((row) => row[0] === 'Over Budget')?.[1]).toBe('2');
+    expect(rows.find((row) => row[0] === 'Deferred Queue')?.[1]).toBe('3');
+  });
+});

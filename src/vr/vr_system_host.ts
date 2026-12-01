@@ -1,0 +1,38 @@
+import type * as THREE from 'three';
+import type { EditorWindow } from '@/editor/window/editor_window.js';
+import type { LayoutRenderLoopExternalRender } from '@/layout/setup/layout_render_loop.js';
+import type { PlayerSystem } from '@/player/player_system.js';
+import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
+
+/** The editor's frame loop as the VR system drives it. */
+export interface VrSystemFrameLoop {
+  externalDriverBegin(): void;
+  externalDriverEnd(): void;
+  externalFrameStep(external: LayoutRenderLoopExternalRender): void;
+}
+
+/** What the editor layout hands the VR system. */
+export interface VrSystemHost {
+  /** Window the editor runs in. */
+  targetWindow: Window;
+  /** Shared WebGL renderer of the editor canvas. */
+  renderer: () => THREE.WebGLRenderer;
+  /** Shared editor scene. */
+  scene: () => THREE.Scene;
+  /** Adds an object to the scene outside the level. */
+  helperAdd: (object: THREE.Object3D) => void;
+  /** Removes a helper object. */
+  helperRemove: (object: THREE.Object3D) => void;
+  /** The editor's frame loop. */
+  frameLoop: VrSystemFrameLoop;
+  /** Play-mode system (body collision and toys), when built. */
+  playerSystem: () => PlayerSystem | null;
+  /** Main perspective viewport the VR pointer drives. */
+  perspectiveViewport: () => Viewport3D | null;
+  /** Editor tool window. */
+  editorWindow: () => EditorWindow | null;
+  /** Shows a status bar message. */
+  showStatusMessage: (message: string) => void;
+  /** Background color of the headset view. */
+  clearColor: () => number;
+}

@@ -23,8 +23,8 @@ import {
   playerMovementIsJumpHeld,
   playerMovementReadAxes,
   playerMovementResolveSpeed,
+  type PlayerMovementSource,
 } from './player_movement_input.js';
-import type { ManagerInput } from '@/input/manager_input.js';
 import {
   PLAYER_GRAPPLE_CLIMB_AFTER_RELEASE_SECONDS,
   PLAYER_GRAPPLE_FLIGHT_DRAG_PER_SECOND,
@@ -79,6 +79,8 @@ export class PlayerBodyState {
   private readonly scratchRight: THREE.Vector3;
   private readonly scratchTargetVelocity: THREE.Vector3;
   private readonly scratchVelocity = new THREE.Vector3();
+  /** Horizontal move owed outside the velocity (VR room-scale steps). */
+  private readonly pendingDisplacement = new THREE.Vector3();
   private readonly collisionScratch: PlayerCollisionScratch;
 
   /** Creates a body at the world origin. */
@@ -126,6 +128,7 @@ export class PlayerBodyState {
     this.wallNormal.set(0, 0, 0);
     this.moveIntent.set(0, 0, 0);
     this.horizontalVelocity.set(0, 0, 0);
+    this.pendingDisplacement.set(0, 0, 0);
     this.planarSpeed = 0;
     this.facingYawRadians = facingYawRadians;
     this.wantsRun = false;
@@ -251,14 +254,14 @@ export class PlayerBodyState {
   /**
    * Advances movement, jump, gravity, facing, and collision for one frame.
    *
-   * @param inputManager Shared keyboard input.
+   * @param inputManager Keyboard input or other movement controls.
    * @param look Look state for camera-relative move basis.
    * @param world Collision world.
    * @param deltaSeconds Frame delta in seconds.
    * @param lockFacingToLookYaw When true, body facing follows camera yaw (FP).
    */
   update(
-    inputManager: ManagerInput,
+    inputManager: PlayerMovementSource,
     look: PlayerLookState,
     world: PlayerCollisionWorld,
     deltaSeconds: number,
@@ -272,7 +275,8 @@ export class PlayerBodyState {
     }
     this.buildHorizontalMotion(inputManager, look, deltaSeconds);
     this.applyPull(deltaSeconds);
-    this.horizontalDelta.copy(this.horizontalVelocity).multiplyScalar(deltaSeconds);
+    this.horizontalDelta.copy(this.horizontalVelocity).multiplyScalar(deltaSeconds).add(this.pendingDisplacement);
+    this.pendingDisplacement.set(0, 0, 0);
     const wasStable = this.isGrounded && this.groundSnapSuppressionTimeRemaining <= 0;
     const result = playerCollisionIntegrateStep(
       world,
@@ -295,6 +299,17 @@ export class PlayerBodyState {
     }
     this.planarSpeed = this.horizontalVelocity.length();
     this.updateFacingYaw(look, deltaSeconds, lockFacingToLookYaw);
+  }
+
+  /**
+   * Adds a horizontal step that the next update moves through collision on top
+   * of the velocity, such as the player walking in their VR play space.
+   *
+   * @param displacement Horizontal step in meters (Y is ignored).
+   */
+  displaceHorizontally(displacement: THREE.Vector3): void {
+    this.pendingDisplacement.x += displacement.x;
+    this.pendingDisplacement.z += displacement.z;
   }
 
   /**
@@ -367,9 +382,9 @@ export class PlayerBodyState {
   /**
    * Starts a jump on the rising edge of Space while grounded or in coyote time.
    *
-   * @param inputManager Shared keyboard input.
+   * @param inputManager Keyboard input or other movement controls.
    */
-  private applyJumpEdge(inputManager: ManagerInput): void {
+  private applyJumpEdge(inputManager: PlayerMovementSource): void {
     const jumpHeld = this.lockedYawRadians === null && playerMovementIsJumpHeld(inputManager);
     const canJump = this.isGrounded || this.coyoteTimeRemaining > 0;
     if (jumpHeld && !this.jumpWasHeld && canJump) {
@@ -384,11 +399,11 @@ export class PlayerBodyState {
   /**
    * Builds camera-relative move intent and accelerates planar velocity.
    *
-   * @param inputManager Shared keyboard input.
+   * @param inputManager Keyboard input or other movement controls.
    * @param look Look state for camera yaw basis.
    * @param deltaSeconds Frame delta.
    */
-  private buildHorizontalMotion(inputManager: ManagerInput, look: PlayerLookState, deltaSeconds: number): void {
+  private buildHorizontalMotion(inputManager: PlayerMovementSource, look: PlayerLookState, deltaSeconds: number): void {
     const axes = this.lockedYawRadians === null ? playerMovementReadAxes(inputManager) : { forward: 0, right: 0 };
     const targetSpeed = playerMovementResolveSpeed(inputManager);
     this.wantsRun = targetSpeed >= PLAYER_RUN_SPEED_METERS_PER_SECOND * 0.9;

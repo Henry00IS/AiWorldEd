@@ -1,0 +1,123 @@
+import * as THREE from 'three';
+import { VrInputHand, vrInputValuesFromGamepad, vrInputValuesIdle, type VrInputValues } from './vr_input_hand.js';
+
+/** Which hand a slot follows. */
+export type VrHandedness = 'left' | 'right';
+
+/** Forward of a WebXR target ray space. */
+const VR_HAND_SLOT_RAY_FORWARD = new THREE.Vector3(0, 0, -1);
+
+/**
+ * One of the player's hands: its WebXR input source, the spaces the renderer
+ * keeps posed (aim ray, grip, tracked hand joints, all children of the play
+ * space) and its buttons. A simulated hand poses the same spaces itself.
+ */
+export class VrHandSlot {
+  readonly input = new VrInputHand();
+  ray: THREE.Object3D;
+  grip: THREE.Object3D;
+  hand: THREE.Object3D;
+  source: XRInputSource | null = null;
+  /** True while the hand is driven by the Debug Menu instead of a headset. */
+  isSimulated = false;
+  private readonly values: VrInputValues = vrInputValuesIdle();
+
+  /**
+   * Creates a slot.
+   *
+   * @param handedness Hand.
+   * @param spaces Aim, grip and hand spaces (the renderer's, or plain groups
+   *   for a simulated hand).
+   * @param spaces.ray Aim ray space.
+   * @param spaces.grip Grip space.
+   * @param spaces.hand Tracked hand space.
+   */
+  constructor(
+    readonly handedness: VrHandedness,
+    spaces: { ray: THREE.Object3D; grip: THREE.Object3D; hand: THREE.Object3D },
+  ) {
+    this.ray = spaces.ray;
+    this.grip = spaces.grip;
+    this.hand = spaces.hand;
+  }
+
+  /**
+   * Tells whether the slot has a live input source (or a simulated one).
+   *
+   * @returns True when connected.
+   */
+  isConnected(): boolean {
+    return this.source !== null || this.isSimulated;
+  }
+
+  /**
+   * Moves the hand onto a connected input source and its spaces.
+   *
+   * @param source Input source, or null when it disconnected.
+   * @param spaces Its aim, grip and hand spaces.
+   * @param spaces.ray Aim space.
+   * @param spaces.grip Grip space.
+   * @param spaces.hand Hand space.
+   */
+  bind(
+    source: XRInputSource | null,
+    spaces: { ray: THREE.Object3D; grip: THREE.Object3D; hand: THREE.Object3D } | null,
+  ): void {
+    this.source = source;
+    if (spaces) {
+      this.ray = spaces.ray;
+      this.grip = spaces.grip;
+      this.hand = spaces.hand;
+    }
+    this.input.reset();
+  }
+
+  /**
+   * Tells whether this hand is tracked fingers rather than a controller.
+   *
+   * @returns True for hand tracking.
+   */
+  isHandTracked(): boolean {
+    return this.source?.hand !== undefined && this.source?.hand !== null;
+  }
+
+  /**
+   * Reads this frame's buttons from the input source's gamepad (none for
+   * tracked hands, whose pinch is read from the fingers).
+   */
+  sampleFromSource(): void {
+    const gamepad = this.source?.gamepad;
+    if (gamepad) this.input.sample(vrInputValuesFromGamepad(gamepad, this.values));
+    else this.input.sample(Object.assign(this.values, vrInputValuesIdle()));
+  }
+
+  /**
+   * Writes the aim ray origin in world space.
+   *
+   * @param target Destination.
+   * @returns The target.
+   */
+  copyRayOriginTo(target: THREE.Vector3): THREE.Vector3 {
+    return target.setFromMatrixPosition(this.ray.matrixWorld);
+  }
+
+  /**
+   * Writes the unit aim direction in world space.
+   *
+   * @param target Destination.
+   * @returns The target.
+   */
+  copyRayDirectionTo(target: THREE.Vector3): THREE.Vector3 {
+    return target.copy(VR_HAND_SLOT_RAY_FORWARD).transformDirection(this.ray.matrixWorld);
+  }
+
+  /**
+   * Writes the grip (palm) position in world space.
+   *
+   * @param target Destination.
+   * @returns The target.
+   */
+  copyGripPositionTo(target: THREE.Vector3): THREE.Vector3 {
+    return target.setFromMatrixPosition(this.grip.matrixWorld);
+  }
+}

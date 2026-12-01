@@ -97,6 +97,8 @@ import { applyPlayModeEditorChrome } from '@/layout/setup/layout_play_mode_chrom
 import type { PlayerSystem } from '@/player/player_system.js';
 import { setupLayoutAi } from '@/layout/setup/layout_ai_setup.js';
 import { PanelDebugMenu } from '@/ui/debug_menu/panel_debug_menu.js';
+import { setupLayoutVr } from '@/layout/setup/layout_vr_setup.js';
+import type { VrSystem } from '@/vr/vr_system.js';
 import {
   setupCameraAndShadingCoordinators as createCameraAndShadingCoordinators,
   setupFaceModeCoordinator as createFaceModeCoordinator,
@@ -253,6 +255,7 @@ export abstract class ViewportLayoutCore {
   protected solidModelPanel!: SolidModelPanel | null;
   protected solidModelController!: SolidModelController | null;
   protected playerSystem: PlayerSystem | null = null;
+  protected vrSystem: VrSystem | null = null;
   protected aiCaptureDebugPanel!: PanelDebugMenu | null;
   protected cadRulerSystem!: CadRulerSystem;
   protected rulerBoundsBuilder!: BuilderOrientedBounds;
@@ -633,6 +636,7 @@ export abstract class ViewportLayoutCore {
     this.setupSolidModelPanel();
     this.setupPlayerSystem();
     this.setupAiBridge();
+    this.setupVrSystem();
     this.setupSnapSettingsController();
     this.installToolEditorFocusSystem();
   }
@@ -1313,6 +1317,26 @@ export abstract class ViewportLayoutCore {
         });
       },
     });
+  }
+
+  /** Creates the VR mode and its Debug Menu tab. */
+  protected setupVrSystem(): void {
+    this.setupAiCaptureDebugPanel();
+    this.vrSystem = setupLayoutVr(
+      {
+        targetWindow: window,
+        renderer: () => this.sharedSurface.getRenderer(),
+        scene: () => this.sharedWorldScene.getScene(),
+        helperAdd: (object) => this.sharedWorldScene.addHelper(object),
+        helperRemove: (object) => this.sharedWorldScene.removeHelper(object),
+        frameLoop: this.renderLoop,
+        playerSystem: () => this.playerSystem,
+        perspectiveViewport: () => this.getPrimaryPerspectiveViewport(),
+        editorWindow: () => this.toolEditorSystem?.editorWindow ?? null,
+        showStatusMessage: (message) => this.showStatusMessage(message),
+      },
+      this.aiCaptureDebugPanel,
+    );
   }
 
   /**

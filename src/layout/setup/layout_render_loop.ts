@@ -23,9 +23,28 @@ interface ReusableMultiViewPass extends MultiViewPanePass {
   viewport: ViewportEditor;
 }
 
+/**
+ * Outside renderer that draws a frame instead of the multi-view panes, such as
+ * a VR headset session.
+ */
+export interface LayoutRenderLoopExternalRender {
+  /**
+   * Returns the viewport whose pane helpers (grid, headlight, gizmo sizing,
+   * rulers) are prepared around the outside render.
+   *
+   * @returns Viewport to prepare, or null for none.
+   */
+  viewport(): ViewportEditor | null;
+
+  /** Draws the frame. Must leave the renderer drawing to the canvas again. */
+  render(): void;
+}
+
 /** Owns the editor animation frame loop and resize disconnect helpers. */
 export class LayoutRenderLoop {
   private isRunning: boolean;
+  /** True while an outside clock (a VR session) advances the frames. */
+  private isExternallyDriven = false;
   private isDisposed: boolean;
   private animationFrameId: number | null;
   private lastTime: number;
@@ -163,7 +182,7 @@ export class LayoutRenderLoop {
 
   /** Starts the continuous render loop. */
   start(): void {
-    if (this.isRunning || this.isDisposed) return;
+    if (this.isRunning || this.isDisposed || this.isExternallyDriven) return;
     this.isRunning = true;
     this.lastTime = performance.now();
     this.scheduleNextFrame();
@@ -203,21 +222,50 @@ export class LayoutRenderLoop {
 
   /** Advances one frame of viewport updates and multi-view rendering. */
   private onAnimationFrame(): void {
-    if (
-      !this.isRunning ||
-      this.isDisposed ||
-      !this.getActiveViewports ||
-      !this.multiViewComposer ||
-      !this.sharedScene
-    ) {
+    if (!this.isRunning || !this.isFrameSourceReady()) {
       this.animationFrameId = null;
       return;
     }
+    this.frameAdvance(null);
+    this.scheduleNextFrame();
+  }
+
+  /**
+   * Tells whether the viewports, composer and scene a frame needs are bound.
+   *
+   * @returns True when a frame can run.
+   */
+  private isFrameSourceReady(): boolean {
+    if (this.isDisposed || !this.getActiveViewports) return false;
+    return this.multiViewComposer !== null && this.sharedScene !== null;
+  }
+
+  /**
+   * Runs one frame: camera and tool updates, then either the multi-view panes
+   * or the outside render, then the after-render work.
+   *
+   * @param external Outside render, or null for the multi-view panes.
+   */
+  private frameAdvance(external: LayoutRenderLoopExternalRender | null): void {
     notificationFrameEvents.beginFrame();
+    const activeViewports = this.frameUpdate();
+    if (external) this.renderExternal(external);
+    else this.renderMultiView(activeViewports);
+    this.afterRenderRun();
+    this.updateMouseCursorForFrame();
+    controllerAudioPlayback.endFrame();
+  }
+
+  /**
+   * Advances cameras, animations and tool repaint for one frame.
+   *
+   * @returns Active viewports this frame.
+   */
+  private frameUpdate(): readonly ViewportEditor[] {
     const now = performance.now();
     const delta = (now - this.lastTime) / 1000;
     this.lastTime = now;
-    const activeViewports = this.getActiveViewports();
+    const activeViewports = this.getActiveViewports?.() ?? [];
     this.updatePerspectiveViewports(activeViewports, delta);
     this.cameraFitCoordinator?.updateAnimations();
     this.editorOrientationCoordinator?.updateAnimations();
@@ -225,11 +273,56 @@ export class LayoutRenderLoop {
     this.onBeforeRender?.();
     this.updateClipPreviewScales(activeViewports);
     this.gridOrientationHandler?.updatePreviewScreenScales();
-    this.renderMultiView(activeViewports);
-    this.afterRenderRun();
-    this.updateMouseCursorForFrame();
-    controllerAudioPlayback.endFrame();
-    this.scheduleNextFrame();
+    return activeViewports;
+  }
+
+  /**
+   * Prepares the outside render's viewport helpers, draws, then hides them.
+   *
+   * @param external Outside render.
+   */
+  private renderExternal(external: LayoutRenderLoopExternalRender): void {
+    const viewport = external.viewport();
+    if (viewport) this.prepareViewportPass(viewport);
+    external.render();
+    if (viewport) this.finalizeViewportPass(viewport);
+  }
+
+  /**
+   * Hands frame timing to an outside clock (a VR session): browser animation
+   * frames stop and every frame comes from externalFrameStep instead.
+   */
+  externalDriverBegin(): void {
+    if (this.isExternallyDriven || this.isDisposed) return;
+    this.isExternallyDriven = true;
+    this.stop();
+    this.lastTime = performance.now();
+  }
+
+  /** Takes frame timing back from the outside clock and restarts the loop. */
+  externalDriverEnd(): void {
+    if (!this.isExternallyDriven) return;
+    this.isExternallyDriven = false;
+    this.start();
+  }
+
+  /**
+   * Tells whether an outside clock currently drives the frames.
+   *
+   * @returns True between externalDriverBegin and externalDriverEnd.
+   */
+  getIsExternallyDriven(): boolean {
+    return this.isExternallyDriven;
+  }
+
+  /**
+   * Runs one frame for the outside clock, drawn by the outside render.
+   *
+   * @param external Outside render.
+   */
+  externalFrameStep(external: LayoutRenderLoopExternalRender): void {
+    if (!this.isExternallyDriven || !this.isFrameSourceReady()) return;
+    this.frameAdvance(external);
   }
 
   /**
