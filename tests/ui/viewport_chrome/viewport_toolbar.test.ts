@@ -222,6 +222,21 @@ describe('ViewportToolbar', () => {
     expect(toolbar.getMaximizeButton().title).toBe('Restore viewport layout');
   });
 
+  it('should use panel tooltips on panel-pane toolbars after layoutControlsOnlyApply', () => {
+    toolbar.layoutControlsOnlyApply();
+    expect(toolbar.getTitleElement().title).toBe('Change Pane Type');
+    expect(toolbar.getMaximizeButton().title).toBe('Maximize Pane');
+    expect(toolbar.getMaximizeButton().getAttribute('aria-label')).toBe('Maximize Pane');
+
+    toolbar.setMaximized(true);
+    expect(toolbar.getMaximizeButton().title).toBe('Restore Layout');
+    expect(toolbar.getMaximizeButton().getAttribute('aria-label')).toBe('Restore Layout');
+
+    toolbar.setMaximized(false);
+    expect(toolbar.getMaximizeButton().title).toBe('Maximize Pane');
+    expect(toolbar.getMaximizeButton().getAttribute('aria-label')).toBe('Maximize Pane');
+  });
+
   it('should remove itself on dispose', () => {
     toolbar.dispose();
     expect(parent.children.length).toBe(0);
