@@ -141,6 +141,25 @@ describe('EditorApi solid hierarchy', () => {
     expect(tree.ok).toBe(true);
   });
 
+  it('reparents a brush into another solid model, keeping its world placement', () => {
+    const { api, model, brushA, stack } = createModelWithTwoBrushes();
+    const world = model.root.parent as THREE.Group;
+    const other = new SolidModel('OtherModel');
+    other.root.position.set(3, 1, -2);
+    other.root.rotation.set(0, 0.5, 0);
+    stack.push(new CommandSolidModelCreate(other, world));
+    const mesh = model.findBrush(brushA)!.mesh!;
+    mesh.position.set(0.4, 0.2, 0.1);
+    world.updateMatrixWorld(true);
+    const worldBefore = mesh.matrixWorld.clone();
+    const reparent = api.invokeTool('scene_hierarchy_reparent', { nodeIds: [brushA], parentId: other.root.uuid });
+    expect(reparent.ok).toBe(true);
+    expect(other.findBrush(brushA)?.mesh).toBe(mesh);
+    expect(model.findBrush(brushA)).toBeUndefined();
+    mesh.updateWorldMatrix(true, false);
+    mesh.matrixWorld.elements.forEach((value, index) => expect(value).toBeCloseTo(worldBefore.elements[index]!, 6));
+  });
+
   it('duplicates a CSG group with nested brushes and can ungroup', () => {
     const { api, model, brushA, brushB } = createModelWithTwoBrushes();
     const created = api.invokeTool('csg_group_create', {

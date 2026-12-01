@@ -36,7 +36,7 @@ export class McpToolsScene extends McpToolGroup {
       {
         name: 'scene_hierarchy_reparent',
         description:
-          'Move solid brushes and/or CSG groups under a solid model root or another CSG group in the same solid (outliner drag). parentId = modelId or groupId. Optional nodeIdBefore (brush or group) for sibling order. Same solid only; no cycles.',
+          'Move solid brushes and/or CSG groups under a solid model root or a CSG group, in the same solid or another solid (outliner drag). Moved nodes keep their world placement, ids and surfaces. parentId = modelId or groupId. Optional nodeIdBefore (brush or group) for sibling order. No cycles.',
         inputSchema: {
           type: 'object',
           properties: {

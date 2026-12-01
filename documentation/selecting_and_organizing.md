@@ -61,15 +61,29 @@ Grouping is useful when several objects should move together or belong to one lo
 Drag an item in the hierarchy onto another suitable item to change its parent. Parenting affects hierarchy and can affect how transforms are inherited.
 
 Inside a solid model the hierarchy order is the CSG order. Brushes, CSG groups
-and generators (such as Column or Arch) can be dragged into CSG groups of their
-own solid model and dropped before or after their siblings to reorder them; the
-solid rebuilds with the new order. The Properties panel's **To First** and **To
+and generators (such as Column or Arch) can be dragged into CSG groups and
+dropped before or after their siblings to reorder them; the solid rebuilds with
+the new order. The Properties panel's **To First** and **To
 Last** buttons do the same for a selected generator. A generator's pieces
 combine exactly where its node sits, like a brush there: inside an additive
 group a subtractive generator only cuts that group's own contents, so put it in
 a subtractive group, or at the solid root after the walls, to cut the world.
-Brushes and generators can never be dragged out of their solid model; such a
+Brushes and generators can never leave solid models for the world; such a
 drop is refused. Modifier volumes can be dropped in and out of a solid.
+
+### Move content to another solid model
+
+Brushes, CSG groups (with everything inside them), generators and modifier
+volumes can move to another solid model: drag them onto the other solid's root,
+into one of its CSG groups, or before or after one of its rows. Or right-click
+them and choose **Move To Model**, then the solid, which puts them at the end of
+that solid. A multi-selection moves together, even from several solids.
+
+Moved content stays exactly where it was in the world, even when the two solids
+have different positions, rotations or scales, and keeps its names, operations,
+materials and UVs. It joins the CSG order of the receiving solid where you drop
+it, so the result is the same as if it had been built there. Only the two solids
+involved rebuild, and one **Undo** moves everything back.
 
 A modifier volume (such as a Bevel Volume) inside a solid model follows the
 same order. It affects only brushes and generators of its own parent (the CSG

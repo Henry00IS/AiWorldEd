@@ -79,14 +79,23 @@ function hierarchyMutationStackModels(seedRoots: readonly THREE.Object3D[]): Set
   const models = new Set<SolidModel>();
   for (const root of seedRoots) {
     const model = SolidModel.fromObject(root);
-    if (!model) continue;
-    let holds = modifierStackDerivedByRoot.has(model.root);
-    root.traverse((node) => {
-      holds ||= ModifierVolume.isVolume(node);
-    });
-    if (holds) models.add(model);
+    if (model && (modifierStackDerivedByRoot.has(model.root) || hierarchySubtreeHoldsVolume(root))) models.add(model);
   }
   return models;
+}
+
+/**
+ * Returns whether a hierarchy subtree holds a generator or modifier volume.
+ *
+ * @param root Subtree root to scan.
+ * @returns True when the root or a descendant is a volume.
+ */
+export function hierarchySubtreeHoldsVolume(root: THREE.Object3D): boolean {
+  let holds = false;
+  root.traverse((node) => {
+    holds ||= ModifierVolume.isVolume(node);
+  });
+  return holds;
 }
 
 /**

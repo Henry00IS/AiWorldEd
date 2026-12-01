@@ -173,8 +173,8 @@ export interface UngroupCsgGroupsArgs {
 }
 
 /**
- * Reparent solid brushes and/or CSG groups under a solid root or another CSG
- * group in the same solid model.
+ * Reparent solid brushes and/or CSG groups under a solid root or a CSG group,
+ * in the same solid model or another one (world placement is kept).
  */
 export interface ReparentSolidNodesArgs {
   /** Brush ids and/or solid CSG group uuids. */

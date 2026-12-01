@@ -67,6 +67,20 @@ describe('MenuContext', () => {
     legacy.dispose();
   });
 
+  it('should render a submenu parent whose flyout rows invoke their callbacks', () => {
+    const nested = new MenuContext(container, [
+      { kind: 'submenu', label: 'Move To Model', children: [{ label: 'Solid A', callback: callback1 }] },
+    ]);
+    nested.show(30, 30);
+    const flyout = nested.getElement().querySelector('.editor-toolbar-dropdown-submenu');
+    const labels = Array.from(flyout?.querySelectorAll('.editor-toolbar-dropdown-label') ?? []);
+    expect(labels.map((label) => label.textContent)).toEqual(['Solid A']);
+    const row = flyout?.querySelector('.editor-toolbar-dropdown-item') as HTMLButtonElement;
+    row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(callback1).toHaveBeenCalled();
+    nested.dispose();
+  });
+
   it('should invoke correct callback on item click', () => {
     menu.show(100, 100);
     const menuEl = menu.getElement();
