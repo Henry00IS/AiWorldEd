@@ -59,6 +59,18 @@ export class ModifierVolume {
   }
 
   /**
+   * Returns whether the stored stack is enabled, as {@link ModifierVolume.read}
+   * would report it, without copying the whole stack.
+   *
+   * @param volume Modifier volume.
+   * @returns True unless the stack is switched off.
+   */
+  static isEnabled(volume: THREE.Object3D): boolean {
+    const stored = volume.userData[MODIFIER_STACK_USERDATA_KEY] as Partial<ModifierStackSettings> | undefined;
+    return stored?.enabled !== false;
+  }
+
+  /**
    * Stores normalized stack settings. A changed generator operation raises the
    * same CSG operation flip notification as a brush, whatever made the edit.
    *
@@ -206,7 +218,7 @@ export function modifierVolumesActive(root: THREE.Object3D): THREE.Object3D[] {
 export function modifierGeneratorsActive(root: THREE.Object3D): THREE.Object3D[] {
   const output: THREE.Object3D[] = [];
   root.traverse((object) => {
-    if (ModifierVolume.isGenerator(object) && modifierVolumeVisible(object) && ModifierVolume.read(object).enabled)
+    if (ModifierVolume.isGenerator(object) && modifierVolumeVisible(object) && ModifierVolume.isEnabled(object))
       output.push(object);
   });
   return output;
@@ -221,7 +233,7 @@ export function modifierGeneratorsActive(root: THREE.Object3D): THREE.Object3D[]
 export function modifierStackNodesActive(root: THREE.Object3D): THREE.Object3D[] {
   const output: THREE.Object3D[] = [];
   root.traverse((object) => {
-    if (ModifierVolume.isVolume(object) && modifierVolumeVisible(object) && ModifierVolume.read(object).enabled)
+    if (ModifierVolume.isVolume(object) && modifierVolumeVisible(object) && ModifierVolume.isEnabled(object))
       output.push(object);
   });
   return output.sort((left, right) => left.uuid.localeCompare(right.uuid));

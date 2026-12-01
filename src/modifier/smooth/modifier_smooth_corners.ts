@@ -6,6 +6,12 @@ const MODIFIER_SMOOTH_CELL = 1e-3;
 /** Largest distance at which two corners count as the same point, in metres. */
 const MODIFIER_SMOOTH_WELD = 1e-4;
 
+/**
+ * Distance from a point within which a neighbouring cell is searched: twice the
+ * weld distance, so rounding can never hide a corner that welds.
+ */
+const MODIFIER_SMOOTH_REACH = 2 * MODIFIER_SMOOTH_WELD;
+
 /** A face meeting at a corner. */
 export interface ModifierSmoothFace {
   /** Model-space outward normal. */
@@ -58,18 +64,30 @@ export class ModifierSmoothCorners {
   }
 
   /**
-   * Finds the welded corner at a point in its cell or a neighbouring one.
+   * Finds the welded corner at a point in its cell or a neighbouring one. A
+   * neighbouring cell is only looked up when the point lies near enough to the
+   * shared cell side for a corner across it to weld; cells are still visited in
+   * the same order, so the same corner is found.
    *
    * @param point Model-space point.
    * @returns Corner, or undefined.
    */
   private find(point: THREE.Vector3): ModifierSmoothCorner | undefined {
-    for (let x = -1; x <= 1; x++)
-      for (let y = -1; y <= 1; y++)
-        for (let z = -1; z <= 1; z++) {
-          const hit = this.cells
-            .get(this.cellKey(point, x, y, z))
-            ?.find((corner) => corner.point.distanceTo(point) < MODIFIER_SMOOTH_WELD);
+    const cx = modifierSmoothCell(point.x);
+    const cy = modifierSmoothCell(point.y);
+    const cz = modifierSmoothCell(point.z);
+    const x0 = modifierSmoothCell(point.x - MODIFIER_SMOOTH_REACH) < cx ? -1 : 0;
+    const x1 = modifierSmoothCell(point.x + MODIFIER_SMOOTH_REACH) > cx ? 1 : 0;
+    const y0 = modifierSmoothCell(point.y - MODIFIER_SMOOTH_REACH) < cy ? -1 : 0;
+    const y1 = modifierSmoothCell(point.y + MODIFIER_SMOOTH_REACH) > cy ? 1 : 0;
+    const z0 = modifierSmoothCell(point.z - MODIFIER_SMOOTH_REACH) < cz ? -1 : 0;
+    const z1 = modifierSmoothCell(point.z + MODIFIER_SMOOTH_REACH) > cz ? 1 : 0;
+    for (let x = x0; x <= x1; x++)
+      for (let y = y0; y <= y1; y++)
+        for (let z = z0; z <= z1; z++) {
+          const list = this.cells.get(`${cx + x},${cy + y},${cz + z}`);
+          if (!list) continue;
+          const hit = list.find((corner) => corner.point.distanceTo(point) < MODIFIER_SMOOTH_WELD);
           if (hit) return hit;
         }
     return undefined;
@@ -85,7 +103,16 @@ export class ModifierSmoothCorners {
    * @returns Cell key.
    */
   private cellKey(point: THREE.Vector3, x: number, y: number, z: number): string {
-    const cell = (value: number, shift: number) => Math.floor(value / MODIFIER_SMOOTH_CELL) + shift;
-    return `${cell(point.x, x)},${cell(point.y, y)},${cell(point.z, z)}`;
+    return `${modifierSmoothCell(point.x) + x},${modifierSmoothCell(point.y) + y},${modifierSmoothCell(point.z) + z}`;
   }
+}
+
+/**
+ * Returns the corner hash cell index of one coordinate.
+ *
+ * @param value Coordinate, in metres.
+ * @returns Cell index.
+ */
+function modifierSmoothCell(value: number): number {
+  return Math.floor(value / MODIFIER_SMOOTH_CELL);
 }

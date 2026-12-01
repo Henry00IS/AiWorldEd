@@ -98,47 +98,115 @@ export function modifierSmoothTagCopy(source: SolidBrushInstance, copy: SolidBru
   if (tag) modifierSmoothTags.set(copy, tag);
 }
 
+/** Corners of one smoothing group and the face corners they were built from. */
+interface ModifierSmoothGroupBuilt {
+  /**
+   * Per face: corner count, model-space normal, smoothing class, then the
+   * model-space corners.
+   */
+  input: number[];
+  /** Corners welded from the input. */
+  corners: ModifierSmoothCorners;
+}
+
+/** Groups each solid built last, reused while their face corners stay the same. */
+const modifierSmoothGroupsByScope = new Map<string, Map<string, ModifierSmoothGroupBuilt>>();
+
 /**
- * Publishes the smoothing of a solid's final brushes for its mesh chunks.
+ * Publishes the smoothing of a solid's final brushes for its mesh chunks. A
+ * group whose face corners are exactly those of the last compile keeps the
+ * corners it welded then, so a drag elsewhere does not reweld every generated
+ * piece.
  *
  * @param scopeId Solid identity.
  * @param instances Final brushes of the compile.
  */
 export function modifierSmoothPublish(scopeId: string, instances: readonly SolidBrushInstance[]): void {
   for (const id of modifierSmoothIdsByScope.get(scopeId) ?? []) modifierSmoothRecords.delete(id);
-  const groups = new Map<string, ModifierSmoothCorners>();
-  const ids: string[] = [];
+  const inputs = new Map<string, number[]>();
+  const tagged: { brush: SolidBrushInstance; tag: ModifierSmoothTag }[] = [];
   for (const brush of instances) {
     const tag = modifierSmoothTagOf(brush);
     if (!tag) continue;
-    const corners = groups.get(tag.group) ?? new ModifierSmoothCorners();
-    groups.set(tag.group, corners);
-    modifierSmoothCornersAdd(corners, brush, tag);
+    const input = inputs.get(tag.group) ?? [];
+    inputs.set(tag.group, input);
+    modifierSmoothCornersCollect(input, brush, tag);
+    tagged.push({ brush, tag });
+  }
+  const previous = modifierSmoothGroupsByScope.get(scopeId);
+  const groups = new Map<string, ModifierSmoothGroupBuilt>();
+  for (const [group, input] of inputs) {
+    const kept = previous?.get(group);
+    groups.set(group, kept && modifierSmoothInputSame(kept.input, input) ? kept : modifierSmoothGroupBuild(input));
+  }
+  const ids: string[] = [];
+  for (const { brush, tag } of tagged) {
     const cosine = Math.cos(THREE.MathUtils.degToRad(Math.min(tag.maxAngle, 180)));
-    modifierSmoothRecords.set(brush.id, { cosine, classes: tag.classes, corners });
+    modifierSmoothRecords.set(brush.id, { cosine, classes: tag.classes, corners: groups.get(tag.group)!.corners });
     ids.push(brush.id);
   }
   modifierSmoothIdsByScope.set(scopeId, ids);
+  modifierSmoothGroupsByScope.set(scopeId, groups);
 }
 
 /**
- * Adds every face corner of a brush, in model space.
+ * Appends every face corner of a brush, in model space, to a group's input.
  *
- * @param corners Group corners.
+ * @param input Group input.
  * @param brush Brush.
  * @param tag Its smoothing.
  */
-function modifierSmoothCornersAdd(corners: ModifierSmoothCorners, brush: SolidBrushInstance, tag: ModifierSmoothTag) {
+function modifierSmoothCornersCollect(input: number[], brush: SolidBrushInstance, tag: ModifierSmoothTag): void {
   const matrix = brush.getModelSpaceMatrix();
   const normalMatrix = new THREE.Matrix3().getNormalMatrix(matrix);
-  brush.brush.faces.forEach((face, index) => {
-    const plane = brush.brush.planes[index];
+  const { faces, planes, wingEdges, vertices } = brush.brush;
+  const normal = new THREE.Vector3();
+  const point = new THREE.Vector3();
+  faces.forEach((face, index) => {
+    const plane = planes[index];
     if (!plane) return;
-    const normal = plane.normal.clone().applyMatrix3(normalMatrix).normalize();
-    const smoothClass = tag.classes?.[index] ?? 0;
-    for (const vertex of brush.brush.getFaceVertices(face))
-      corners.add(vertex.clone().applyMatrix4(matrix), { normal, smoothClass });
+    normal.copy(plane.normal).applyMatrix3(normalMatrix).normalize();
+    input.push(face.edgeCount, normal.x, normal.y, normal.z, tag.classes?.[index] ?? 0);
+    const lastEdge = face.firstEdge + face.edgeCount;
+    for (let edge = face.firstEdge; edge < lastEdge; edge++) {
+      point.copy(vertices[wingEdges[edge]!.vertexIndex]!).applyMatrix4(matrix);
+      input.push(point.x, point.y, point.z);
+    }
   });
+}
+
+/**
+ * Welds a group's corners from its input.
+ *
+ * @param input Group input.
+ * @returns Input and corners.
+ */
+function modifierSmoothGroupBuild(input: number[]): ModifierSmoothGroupBuilt {
+  const corners = new ModifierSmoothCorners();
+  let at = 0;
+  while (at < input.length) {
+    const count = input[at]!;
+    const normal = new THREE.Vector3(input[at + 1], input[at + 2], input[at + 3]);
+    const smoothClass = input[at + 4]!;
+    at += 5;
+    for (let vertex = 0; vertex < count; vertex++, at += 3)
+      corners.add(new THREE.Vector3(input[at], input[at + 1], input[at + 2]), { normal, smoothClass });
+  }
+  return { input, corners };
+}
+
+/**
+ * Returns whether two group inputs hold the very same numbers, telling zero
+ * from negative zero.
+ *
+ * @param a First input.
+ * @param b Second input.
+ * @returns True when equal.
+ */
+function modifierSmoothInputSame(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) if (!Object.is(a[index], b[index])) return false;
+  return true;
 }
 
 /**
