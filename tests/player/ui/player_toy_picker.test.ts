@@ -60,4 +60,20 @@ describe('PlayerToyPicker', () => {
     picker.unmount();
     expect(element.parentElement).toBeNull();
   });
+
+  it('shows the worn gear in its own slot (key 7) with an item block raised above it, and names it', () => {
+    const picker = new PlayerToyPicker(document, null);
+    const gear = picker.getElement().querySelector<HTMLElement>('.player-toy-picker-gear');
+    const block = () => gear?.querySelector<HTMLElement>('.player-toy-picker-gear-block');
+    expect(gear?.dataset['gear']).toBe('boots');
+    expect(gear?.textContent).toBe('7');
+    expect(block()?.style.display).toBe('flex');
+    picker.setGear('climb');
+    expect(gear?.dataset['gear']).toBe('climb');
+    expect(gear?.title).toBe('Wall Climbing Kit');
+    expect(picker.getElement().textContent).toContain('Wall Climbing Kit');
+    picker.setGear('none');
+    expect(block()?.style.display).toBe('none');
+    expect(picker.getElement().querySelectorAll('[role="option"]')).toHaveLength(6);
+  });
 });

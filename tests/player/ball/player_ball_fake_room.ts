@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { toyFrameCheck, toyFrameDecode, toyFrameEncode, toyFrameRelay } from '@/collaboration/shared/toy_frame.js';
 import { toyTennisBallDecode, toyTennisBallEncode } from '@/collaboration/toys/toy_tennis_ball.js';
+import type { PlayerGravityWire } from '@/player/gravity/player_gravity_remote.js';
 import type { PlayerBallLink, PlayerBallLinkListener, PlayerBallSnapshot } from '@/player/ball/player_ball_link.js';
 import { PlayerBallSystem } from '@/player/ball/player_ball_system.js';
 import { PlayerCollisionWorld } from '@/player/collision/player_collision_world.js';
@@ -30,6 +31,8 @@ export interface PlayerBallFakeClient {
    * (false).
    */
   readonly hands: [number, boolean][];
+  /** Gear states the link showed per member (null: the default). */
+  readonly gears: [number, PlayerGravityWire | null][];
 }
 
 /** One snapshot as it went over the fake relay. */
@@ -84,7 +87,18 @@ export class PlayerBallFakeRoom {
     collision.setWorldRoot(world);
     const helpers = new THREE.Group();
     const client: PlayerBallFakeClient = {
-      ...{ user, helpers, world, collision, sounds: [], syncs: 0, playing: false, listener: null, hands: [] },
+      ...{
+        user,
+        helpers,
+        world,
+        collision,
+        sounds: [],
+        syncs: 0,
+        playing: false,
+        listener: null,
+        hands: [],
+        gears: [],
+      },
       feet: new THREE.Vector3(-1, 0, -1.5 * user),
       velocity: new THREE.Vector3(),
       system: undefined as never,
@@ -199,6 +213,7 @@ export class PlayerBallFakeRoom {
       publish: (snapshot) => this.publish(client.user, snapshot),
       listen: (listener) => (client.listener = listener),
       handsSet: (member, hands) => client.hands.push([member, hands !== null]),
+      gearSet: (member, wire) => client.gears.push([member, wire]),
     };
   }
 
