@@ -1,3 +1,4 @@
+import { PlayerKeyboardSynth } from '@/player/keyboard/player_keyboard_synth.js';
 import { VrGrappleFeature } from '@/vr/grapple/vr_grapple_feature.js';
 import { VrKeyboardFeature } from '@/vr/keyboard/vr_keyboard_feature.js';
 import { VrPointerFeature } from '@/vr/pointer/vr_pointer_feature.js';
@@ -9,6 +10,16 @@ import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import { VrToolgunFeature } from '@/vr/workbench/vr_toolgun_feature.js';
 import { VrToolgunLoad } from '@/vr/workbench/vr_toolgun_load.js';
 import { VrWorkbenchFeature } from '@/vr/workbench/vr_workbench_feature.js';
+
+/**
+ * Prepares the keyboard's sample slots and choir once, outside the headset
+ * frames.
+ */
+function vrKeyboardSoundsPreload(): void {
+  const synth = new PlayerKeyboardSynth();
+  synth.preload();
+  synth.dispose();
+}
 
 /**
  * Builds every VR feature of a starting session, in update order (a feature
@@ -32,7 +43,7 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     },
     runtime.layer,
   );
-  const keyboard = new VrKeyboardFeature(balls, runtime.locomotion);
+  const keyboard = new VrKeyboardFeature(balls, runtime.locomotion, vrKeyboardSoundsPreload);
   const load = new VrToolgunLoad();
   const bench = new VrWorkbenchFeature({
     editor: () => host.editorWindow(),

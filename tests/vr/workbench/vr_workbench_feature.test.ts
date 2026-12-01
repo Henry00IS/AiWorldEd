@@ -13,7 +13,12 @@ import {
   VR_WORKBENCH_WIDTH,
   vrWorkbenchButtons,
 } from '@/vr/workbench/vr_workbench_layout.js';
-import { VR_WORKBENCH_HANDLE_OFFSET } from '@/vr/workbench/vr_workbench_model.js';
+import {
+  VR_WORKBENCH_HANDLE_OFFSET,
+  VR_WORKBENCH_LIFT_MAX,
+  VR_WORKBENCH_LIFT_MIN,
+  vrWorkbenchSummonLift,
+} from '@/vr/workbench/vr_workbench_model.js';
 import { VrFeatureFixture } from '../vr_feature_fixture.js';
 import { vrHandAt, vrIndexAt, vrTestTool } from './vr_workbench_test_tools.js';
 
@@ -65,7 +70,8 @@ describe('VrWorkbenchFeature', () => {
     pressB(fixture, [bench]);
     expect(bench.isVisible()).toBe(true);
     expect(bench.model.root.position.z).toBeCloseTo(-0.55);
-    expect(bench.model.root.position.y).toBeCloseTo(0);
+    expect(bench.model.root.position.y).toBeCloseTo(vrWorkbenchSummonLift(1.6));
+    expect(VR_WORKBENCH_TOP_HEIGHT + bench.model.root.position.y).toBeCloseTo(0.9);
     expect(bench.model.root.rotation.y).toBeCloseTo(0);
     pressB(fixture, [bench]);
     expect(bench.isVisible()).toBe(false);
@@ -101,11 +107,28 @@ describe('VrWorkbenchFeature', () => {
     const moved = handle.clone().add(new THREE.Vector3(0.2, 0.3, -0.1));
     fixture.frame([bench], 1 / 90, () => vrHandAt(fixture.hands.left, moved));
     expect(bench.model.root.position.x).toBeCloseTo(0.2);
-    expect(bench.model.root.position.y).toBeCloseTo(0);
+    expect(bench.model.root.position.y).toBeCloseTo(VR_WORKBENCH_LIFT_MAX);
+    expect(bench.model.legs.position.y).toBeCloseTo(-VR_WORKBENCH_LIFT_MAX);
     expect(bench.model.root.position.z).toBeCloseTo(-0.65);
     fixture.buttons('left', { squeeze: 0 });
     fixture.frame([bench], 1 / 90, () => vrHandAt(fixture.hands.left, moved));
     expect(fixture.hands.left.owner).toBeNull();
+    pressB(fixture, [bench]);
+    pressB(fixture, [bench]);
+    expect(bench.model.root.position.y).toBeCloseTo(VR_WORKBENCH_LIFT_MAX);
+  });
+
+  it('stretches its legs to the floor at any height', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench } = benchBuild(fixture);
+    expect(bench.model.liftSet(-1)).toBeCloseTo(VR_WORKBENCH_LIFT_MIN);
+    expect(bench.model.liftSet(0.1)).toBeCloseTo(0.1);
+    const leg = bench.model.legs.children[0] as THREE.Mesh;
+    bench.model.root.position.y = 0.1;
+    bench.model.root.updateMatrixWorld(true);
+    const bottom = new THREE.Box3().setFromObject(leg).min.y;
+    expect(bottom).toBeCloseTo(0);
+    expect(vrWorkbenchSummonLift(1.2)).toBeCloseTo(VR_WORKBENCH_LIFT_MIN);
   });
 
   it('shows disabled and toggled tools differently', () => {

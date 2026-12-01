@@ -29,7 +29,9 @@ describe('VrKeyboardFeature', () => {
   it('sets the keyboard up with Y and plays a key under a sinking fingertip', () => {
     const fixture = new VrFeatureFixture();
     const locomotion = new VrLocomotion(fixture.layer);
-    const keyboard = new VrKeyboardFeature(fixture.balls, locomotion);
+    const preload = vi.fn();
+    const keyboard = new VrKeyboardFeature(fixture.balls, locomotion, preload);
+    expect(preload).toHaveBeenCalledOnce();
     const play = vi.spyOn(fixture.balls, 'keyboardKey');
     fixture.buttons('left', { secondaryPressed: true });
     fixture.frame([keyboard]);

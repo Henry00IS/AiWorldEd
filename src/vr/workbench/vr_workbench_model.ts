@@ -26,6 +26,29 @@ export const VR_WORKBENCH_HOLSTER = new THREE.Vector3(
 /** The resting toolgun points to the player's right, along the bench. */
 export const VR_WORKBENCH_HOLSTER_YAW = -Math.PI / 2;
 
+/** Lowest lift: the top at 0.60 m, for a seated player. */
+export const VR_WORKBENCH_LIFT_MIN = 0.6 - VR_WORKBENCH_TOP_HEIGHT;
+
+/** Highest lift: the top at 1.10 m. */
+export const VR_WORKBENCH_LIFT_MAX = 1.1 - VR_WORKBENCH_TOP_HEIGHT;
+
+/**
+ * How far below the eyes the top goes when summoned: forearms rest low, about
+ * at the hips.
+ */
+export const VR_WORKBENCH_EYE_DROP = 0.7;
+
+/**
+ * Returns the lift that puts the top a comfortable distance below the eyes.
+ *
+ * @param eyeHeight Eye height above the floor.
+ * @returns Clamped lift.
+ */
+export function vrWorkbenchSummonLift(eyeHeight: number): number {
+  const lift = eyeHeight - VR_WORKBENCH_EYE_DROP - VR_WORKBENCH_TOP_HEIGHT;
+  return THREE.MathUtils.clamp(lift, VR_WORKBENCH_LIFT_MIN, VR_WORKBENCH_LIFT_MAX);
+}
+
 /** Button looks. */
 export type VrWorkbenchButtonLook = 'idle' | 'on' | 'disabled' | 'empty';
 
@@ -44,6 +67,8 @@ interface VrWorkbenchButtonMesh {
  */
 export class VrWorkbenchModel {
   readonly root = new THREE.Group();
+  readonly legs = new THREE.Group();
+  private lift = 0;
   readonly display = new VrLabelCanvas(1024, 96);
   private readonly buttons: VrWorkbenchButtonMesh[] = [];
   private readonly geometries: THREE.BufferGeometry[] = [];
@@ -70,6 +95,31 @@ export class VrWorkbenchModel {
     });
   }
 
+  /**
+   * Raises or lowers the top above the bench's floor point; the legs stretch so
+   * they still stand on the floor. The caller moves the root by the same lift.
+   *
+   * @param lift Meters above the standard height (clamped to the allowed
+   *   range).
+   * @returns The clamped lift.
+   */
+  liftSet(lift: number): number {
+    this.lift = THREE.MathUtils.clamp(lift, VR_WORKBENCH_LIFT_MIN, VR_WORKBENCH_LIFT_MAX);
+    const legHeight = VR_WORKBENCH_TOP_HEIGHT - VR_WORKBENCH_TOP_THICKNESS;
+    this.legs.position.y = -this.lift;
+    this.legs.scale.y = (legHeight + this.lift) / legHeight;
+    return this.lift;
+  }
+
+  /**
+   * Returns how far the top sits above the standard height.
+   *
+   * @returns Lift in meters.
+   */
+  getLift(): number {
+    return this.lift;
+  }
+
   /** Builds the top, trim, legs, handles and the toolgun cradle. */
   private tableBuild(): void {
     const top = this.material(VR_THEME.benchTop, 0.6);
@@ -82,9 +132,10 @@ export class VrWorkbenchModel {
     [-1, 1].forEach((sx) =>
       [-1, 1].forEach((sz) => {
         const at = new THREE.Vector3((sx * VR_WORKBENCH_WIDTH) / 2.2, legY, (sz * VR_WORKBENCH_DEPTH) / 2.4);
-        this.box(0.04, legY * 2, 0.04, at, frame);
+        this.box(0.04, legY * 2, 0.04, at, frame, this.legs);
       }),
     );
+    this.root.add(this.legs);
     [-1, 1].forEach((side) => this.handleBuild(side, frame, trim));
     this.box(
       0.2,
@@ -197,6 +248,7 @@ export class VrWorkbenchModel {
    * @param depth Depth.
    * @param position Center.
    * @param material Material.
+   * @param parent Group the box goes into.
    * @returns Mesh.
    */
   private box(
@@ -205,10 +257,11 @@ export class VrWorkbenchModel {
     depth: number,
     position: THREE.Vector3,
     material: THREE.Material,
+    parent: THREE.Object3D = this.root,
   ): THREE.Mesh {
     const mesh = new THREE.Mesh(this.keep(new THREE.BoxGeometry(width, height, depth)), material);
     mesh.position.copy(position);
-    this.root.add(mesh);
+    parent.add(mesh);
     return mesh;
   }
 

@@ -19,6 +19,7 @@ import {
   VR_WORKBENCH_HOLSTER,
   VR_WORKBENCH_HOLSTER_YAW,
   VrWorkbenchModel,
+  vrWorkbenchSummonLift,
   type VrWorkbenchButtonLook,
 } from './vr_workbench_model.js';
 import { VrWorkbenchPages } from './vr_workbench_pages.js';
@@ -84,15 +85,18 @@ export class VrWorkbenchFeature implements VrFeature {
   private refreshAt = 0;
 
   /**
-   * Creates the bench (hidden until summoned).
+   * Creates the bench (hidden until summoned) and draws its labels now, before
+   * the first headset frame, so the first summon does not draw them all at
+   * once.
    *
    * @param host Session host.
    */
   constructor(private readonly host: VrWorkbenchHost) {
     this.model = new VrWorkbenchModel(this.layout);
     this.model.root.visible = false;
-    this.grab = new VrWorkbenchGrab(this.model.root);
+    this.grab = new VrWorkbenchGrab(this.model);
     host.layer.helperAdd(this.model.root);
+    this.refresh(0, true);
   }
 
   /** @inheritdoc */
@@ -128,7 +132,9 @@ export class VrWorkbenchFeature implements VrFeature {
   }
 
   /**
-   * Brings the bench in front of the player, or sends it away.
+   * Brings the bench in front of the player with its top a comfortable drop
+   * below the eyes (or at the height the player last carried it to), or sends
+   * it away.
    *
    * @param context Frame context.
    */
@@ -140,7 +146,9 @@ export class VrWorkbenchFeature implements VrFeature {
     this.forward.normalize();
     const root = this.model.root;
     root.position.copy(this.head).addScaledVector(this.forward, VR_WORKBENCH_SUMMON_DISTANCE);
-    root.position.y = context.rig.root.position.y;
+    const floorY = context.rig.root.position.y;
+    const lift = this.grab.getIsLiftChosen() ? this.model.getLift() : vrWorkbenchSummonLift(this.head.y - floorY);
+    root.position.y = floorY + this.model.liftSet(lift);
     root.rotation.set(0, Math.atan2(-this.forward.x, -this.forward.z), 0);
     this.show(true);
     this.refresh(context.nowSeconds, true);

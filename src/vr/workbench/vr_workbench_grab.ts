@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { VrHand } from '@/vr/hands/vr_hand.js';
 import { VR_HAPTIC_TICK, vrHapticPulse } from '@/vr/input/vr_haptics.js';
 import { VR_WORKBENCH_TOP_HEIGHT, VR_WORKBENCH_WIDTH } from './vr_workbench_layout.js';
-import { VR_WORKBENCH_HANDLE_OFFSET } from './vr_workbench_model.js';
+import { VR_WORKBENCH_HANDLE_OFFSET, type VrWorkbenchModel } from './vr_workbench_model.js';
 
 /** Owner name of a hand carrying the bench. */
 export const VR_WORKBENCH_OWNER = 'workbench';
@@ -11,8 +11,9 @@ export const VR_WORKBENCH_OWNER = 'workbench';
 const VR_WORKBENCH_HANDLE_REACH = 0.13;
 
 /**
- * Carrying the bench by a side handle: it slides with the hand over the floor
- * and turns with the hand's heading, staying upright.
+ * Carrying the bench by a side handle: it slides with the hand over the floor,
+ * rises and sinks with it inside the comfortable height range (the legs stretch
+ * to the floor), and turns with the hand's heading, staying upright.
  */
 export class VrWorkbenchGrab {
   private hand: VrHand | null = null;
@@ -23,13 +24,24 @@ export class VrWorkbenchGrab {
   private readonly aim = new THREE.Vector3();
   private startYaw = 0;
   private startHandYaw = 0;
+  private startLift = 0;
+  private isLiftChosen = false;
 
   /**
    * Creates the grab for a bench.
    *
-   * @param root Bench root.
+   * @param model Bench model (its root moves, its legs stretch).
    */
-  constructor(private readonly root: THREE.Object3D) {}
+  constructor(private readonly model: VrWorkbenchModel) {}
+
+  /**
+   * Tells whether the player set the height by carrying the bench.
+   *
+   * @returns True after a carry.
+   */
+  getIsLiftChosen(): boolean {
+    return this.isLiftChosen;
+  }
 
   /**
    * Picks the bench up, carries it or puts it down.
@@ -43,6 +55,15 @@ export class VrWorkbenchGrab {
   }
 
   /** Lets go of the bench. */
+  /**
+   * Returns the bench root.
+   *
+   * @returns Root.
+   */
+  private get root(): THREE.Object3D {
+    return this.model.root;
+  }
+
   cancel(): void {
     if (this.hand?.owner === VR_WORKBENCH_OWNER) this.hand.owner = null;
     this.hand = null;
@@ -61,6 +82,7 @@ export class VrWorkbenchGrab {
     this.startPalm.copy(this.palm);
     this.startPosition.copy(this.root.position);
     this.startYaw = this.root.rotation.y;
+    this.startLift = this.model.getLift();
     this.startHandYaw = this.handYaw(hand);
     vrHapticPulse(hand.slot, VR_HAPTIC_TICK);
     return true;
@@ -87,9 +109,11 @@ export class VrWorkbenchGrab {
    */
   private carry(hand: VrHand): void {
     hand.copyPalmTo(this.palm);
+    const lift = this.model.liftSet(this.startLift + this.palm.y - this.startPalm.y);
+    if (lift !== this.startLift) this.isLiftChosen = true;
     this.root.position.set(
       this.startPosition.x + this.palm.x - this.startPalm.x,
-      this.startPosition.y,
+      this.startPosition.y - this.startLift + lift,
       this.startPosition.z + this.palm.z - this.startPalm.z,
     );
     this.root.rotation.y = this.startYaw + this.handYaw(hand) - this.startHandYaw;

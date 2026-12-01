@@ -38,11 +38,16 @@ export class VrKeyboardFeature implements VrFeature {
    *
    * @param balls Toy system that owns the keyboard.
    * @param locomotion Locomotion (held still while the keyboard is up).
+   * @param preload Prepares the keyboard's sounds now, before the first headset
+   *   frame (the first choir setup takes hundreds of milliseconds).
    */
   constructor(
     private readonly balls: PlayerBallSystem,
     private readonly locomotion: VrLocomotion,
-  ) {}
+    preload: () => void = () => undefined,
+  ) {
+    preload();
+  }
 
   /** @inheritdoc */
   update(context: VrFrameContext): void {
