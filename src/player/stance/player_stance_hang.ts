@@ -26,6 +26,10 @@ const SHIMMY_RISE_SLACK_METERS = 0.2;
 const SHIMMY_CLEARANCE_METERS = 0.05;
 const SHIMMY_HAND_SPREAD_METERS = 0.3;
 const CORNER_REACH_METERS = PLAYER_COLLIDER_RADIUS_METERS + PLAYER_STANCE_WALL_GAP_METERS + 0.35;
+const REACH_OUT_METERS = 0.8;
+const REACH_OUT_MIN_RISE_METERS = 1.2;
+const REACH_OUT_MAX_RISE_METERS = 3;
+const SETTLE_LEVEL_METERS = 0.05;
 const GROUND_LIFT_METERS = 0.05;
 const GROUND_REACH_METERS = 0.1;
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -110,6 +114,38 @@ export class PlayerStanceHang {
     this.hold(body);
     this.pullStart();
     return true;
+  }
+
+  /**
+   * Reaches out from a climbed wall for the outer edge of an overhang above and
+   * hangs from it (hands only, legs dangling). The body first swings out from
+   * under the overhang, then rises into the hang, and only where it fits.
+   *
+   * @param body Body.
+   * @param world Collision world.
+   * @param normal Outward normal of the wall climbed.
+   * @returns True when the body now hangs from the overhang's edge.
+   */
+  reachOut(body: PlayerBodyState, world: PlayerCollisionWorld, normal: THREE.Vector3): boolean {
+    this.target.copy(body.getFeetPosition()).addScaledVector(normal, REACH_OUT_METERS);
+    const facing = this.turned.copy(normal).negate();
+    const [low, high] = [REACH_OUT_MIN_RISE_METERS, REACH_OUT_MAX_RISE_METERS];
+    if (!playerStanceLedgeFind(world, this.target, facing, low, high, this.candidate)) return false;
+    if (!this.roomAt(world, playerStanceLedgeHangFeet(this.candidate, this.target))) return false;
+    if (!this.roomAt(world, this.target.setY(body.getFeetPosition().y))) return false;
+    this.hold(body);
+    return true;
+  }
+
+  /**
+   * Returns whether a hanging body fits at a spot, clear of the ground.
+   *
+   * @param world Collision world.
+   * @param feet Feet position.
+   * @returns True when the body fits there.
+   */
+  private roomAt(world: PlayerCollisionWorld, feet: THREE.Vector3): boolean {
+    return playerGravityFits(world, feet, THREE.Object3D.DEFAULT_UP) && !this.grounded(world, feet);
   }
 
   /**
@@ -213,8 +249,7 @@ export class PlayerStanceHang {
   private turnCorner(world: PlayerCollisionWorld, spot: THREE.Vector3, facing: THREE.Vector3): void {
     if (!this.ledgeAt(world, spot, facing)) return;
     if (this.candidate.normal.dot(this.ledge.normal) > 0.5) return;
-    playerStanceLedgeHangFeet(this.candidate, this.target);
-    if (!playerGravityFits(world, this.target, THREE.Object3D.DEFAULT_UP) || this.grounded(world, this.target)) return;
+    if (!this.roomAt(world, playerStanceLedgeHangFeet(this.candidate, this.target))) return;
     this.copyLedge();
     const gap = this.scratch.subVectors(this.ledge.wall, this.feet).dot(this.ledge.normal);
     this.feet.addScaledVector(this.ledge.normal, gap + PLAYER_COLLIDER_RADIUS_METERS + PLAYER_STANCE_WALL_GAP_METERS);
@@ -257,14 +292,20 @@ export class PlayerStanceHang {
   }
 
   /**
-   * Eases the feet into the hanging spot and holds the body there.
+   * Eases the feet into the hanging spot, level first and then up or down (so
+   * swinging out from under an overhang never cuts through it), and holds the
+   * body there.
    *
    * @param body Body.
    * @param deltaSeconds Step in seconds.
    */
   private settle(body: PlayerBodyState, deltaSeconds: number): void {
     playerStanceLedgeHangFeet(this.ledge, this.target);
-    this.feet.lerp(this.target, 1 - Math.exp(-PLAYER_STANCE_HANG_SETTLE_RATE_PER_SECOND * deltaSeconds));
+    const share = 1 - Math.exp(-PLAYER_STANCE_HANG_SETTLE_RATE_PER_SECOND * deltaSeconds);
+    const level = Math.hypot(this.target.x - this.feet.x, this.target.z - this.feet.z) < SETTLE_LEVEL_METERS;
+    this.feet.x += (this.target.x - this.feet.x) * share;
+    this.feet.z += (this.target.z - this.feet.z) * share;
+    if (level) this.feet.y += (this.target.y - this.feet.y) * share;
     body.holdAt(this.feet);
     body.faceToward(this.scratch.copy(this.ledge.normal).negate());
   }

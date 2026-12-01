@@ -36,8 +36,10 @@ const DOWN = new THREE.Vector3(0, -1, 0);
  * left and right go sideways, jump pushes off, and climbing down onto a floor
  * stands there. Climbing up stops at the top as high as a ledge is hung from
  * (hands on the edge, arms straight) and pulls up onto it from there. The body
- * only moves where its capsule fits, so a wall that steps out below (a wall on
- * a wider bar) stops the climb instead of sinking the feet into it.
+ * only moves where its whole capsule fits, head included, so a wall that steps
+ * out below (a wall on a wider bar) or above (an overhang) stops the climb
+ * instead of sinking the body into it; under an overhang with an edge the body
+ * reaches out and hangs from that edge instead.
  */
 export class PlayerStanceClimb {
   private readonly normal = new THREE.Vector3();
@@ -118,7 +120,31 @@ export class PlayerStanceClimb {
     )
       return 'pull';
     if (axes.forward < 0 && this.onFloor(world)) return this.standDown(body);
-    if (!this.slide(world) && axes.forward !== 0) return 'none';
+    if (!this.slide(world)) return this.cramped(body, world, hang, axes.forward);
+    this.lean(body, world);
+    return 'climb';
+  }
+
+  /**
+   * Handles a climb step the body does not fit into: climbing up under an
+   * overhang reaches out for its outer edge and hangs from it (hands only, so
+   * it can be climbed over), climbing down lets go, and otherwise the body
+   * stays where it is.
+   *
+   * @param body Body.
+   * @param world Collision world.
+   * @param hang Ledge hanging.
+   * @param forward Up (positive) or down (negative) input along the wall.
+   * @returns Stance after the step.
+   */
+  private cramped(
+    body: PlayerBodyState,
+    world: PlayerCollisionWorld,
+    hang: PlayerStanceHang,
+    forward: number,
+  ): PlayerStanceKind {
+    if (forward < 0) return 'none';
+    if (forward > 0 && hang.reachOut(body, world, this.normal)) return 'hang';
     this.lean(body, world);
     return 'climb';
   }

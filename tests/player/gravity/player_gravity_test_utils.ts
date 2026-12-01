@@ -10,6 +10,9 @@ import { PlayerStanceControl } from '@/player/stance/player_stance_control.js';
 /** A box of a test level: size, center and a turn about the x axis in radians. */
 export type PlayerGravityTestBox = readonly [size: readonly number[], center: readonly number[], turnX?: number];
 
+/** A shape of a test level: a box, or a mesh such as a deformed brush. */
+export type PlayerGravityTestShape = PlayerGravityTestBox | THREE.Mesh;
+
 /** Body with gear and stance in a test level. */
 export interface PlayerGravityTestRig {
   body: PlayerBodyState;
@@ -35,14 +38,19 @@ export function playerGravityTestInput(downKeys: readonly string[]): ManagerInpu
 }
 
 /**
- * Builds a collision world from boxes.
+ * Builds a collision world from boxes and meshes.
  *
- * @param boxes Boxes of the level.
+ * @param boxes Shapes of the level.
  * @returns Active collision world.
  */
-export function playerGravityTestWorld(boxes: readonly PlayerGravityTestBox[]): PlayerCollisionWorld {
+export function playerGravityTestWorld(boxes: readonly PlayerGravityTestShape[]): PlayerCollisionWorld {
   const root = new THREE.Group();
-  for (const [size, center, turnX] of boxes) {
+  for (const shape of boxes) {
+    if (shape instanceof THREE.Mesh) {
+      root.add(shape);
+      continue;
+    }
+    const [size, center, turnX] = shape;
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]));
     mesh.position.set(center[0] ?? 0, center[1] ?? 0, center[2] ?? 0);
     mesh.rotation.x = turnX ?? 0;
@@ -64,7 +72,7 @@ export function playerGravityTestWorld(boxes: readonly PlayerGravityTestBox[]): 
  * @returns Rig.
  */
 export function playerGravityTestRig(
-  boxes: readonly PlayerGravityTestBox[],
+  boxes: readonly PlayerGravityTestShape[],
   feet: THREE.Vector3,
   gear: PlayerGravityGear,
 ): PlayerGravityTestRig {
@@ -173,3 +181,27 @@ export const PLAYER_GRAVITY_TEST_ROOM: readonly PlayerGravityTestBox[] = [
     [0, 4.5, 0],
   ],
 ];
+
+/**
+ * Builds a deformed box brush from its eight corners, in the editor's corner
+ * order: bottom (-x +z), (-x -z), (+x -z), (+x +z), then top in the same
+ * order.
+ *
+ * @param corners Corners as x, y, z triples (24 numbers), in level space.
+ * @returns Brush mesh.
+ */
+export function playerGravityTestBrush(corners: readonly number[]): THREE.Mesh {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const position = geometry.getAttribute('position');
+  for (let index = 0; index < position.count; index++) {
+    const top = position.getY(index) > 0 ? 4 : 0;
+    const right = position.getX(index) > 0;
+    const front = position.getZ(index) > 0;
+    const corner = top + (right ? (front ? 3 : 2) : front ? 0 : 1);
+    position.setXYZ(index, corners[corner * 3] ?? 0, corners[corner * 3 + 1] ?? 0, corners[corner * 3 + 2] ?? 0);
+  }
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry);
+  mesh.updateMatrixWorld(true);
+  return mesh;
+}

@@ -91,7 +91,7 @@ function playerStanceLedgeWall(
     const hit = world.raycastNearest(probe, inward, WALL_REACH_METERS);
     if (!hit) continue;
     out.normal.set(hit.normal.x, 0, hit.normal.z);
-    if (out.normal.length() < WALL_MIN_LEVEL_NORMAL) return false;
+    if (out.normal.length() < WALL_MIN_LEVEL_NORMAL) continue;
     out.normal.normalize();
     out.wall.copy(hit.point);
     return true;

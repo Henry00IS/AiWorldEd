@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
 import { playerGravityFits } from '@/player/gravity/player_gravity_field.js';
 import { PLAYER_STANCE_HANG_BELOW_TOP_METERS } from '@/player/stance/player_stance_constants.js';
-import type { PlayerGravityTestBox } from '../gravity/player_gravity_test_utils.js';
+import type { PlayerGravityTestBox, PlayerGravityTestShape } from '../gravity/player_gravity_test_utils.js';
 import {
   PLAYER_GRAVITY_TEST_FLOOR,
+  playerGravityTestBrush,
   playerGravityTestRig,
   playerGravityTestRun,
 } from '../gravity/player_gravity_test_utils.js';
@@ -49,6 +50,47 @@ const WALL: readonly PlayerGravityTestBox[] = [
     [8, 4, 1],
     [0, 2, 3.5],
   ],
+];
+
+/**
+ * Builds a brush of Henry's archway from its editor corners, scale and
+ * position, turned so its climbed wall faces -z at z 0 above a floor at y 0
+ * (editor (x, y, z) goes to (20 - z, y - 2, x + 15)).
+ *
+ * @param corners Unit corners as x, y, z triples (24 numbers).
+ * @param scale Brush scale.
+ * @param position Brush position.
+ * @returns Brush mesh.
+ */
+function archwayBrush(corners: readonly number[], scale: readonly number[], position: readonly number[]): THREE.Mesh {
+  const placed = corners.map((value, index) => value * (scale[index % 3] ?? 1) + (position[index % 3] ?? 0));
+  const turned = placed.map((_, index) => {
+    const corner = index - (index % 3);
+    const [x, y, z] = [placed[corner] ?? 0, placed[corner + 1] ?? 0, placed[corner + 2] ?? 0];
+    return [20 - z, y - 2, x + 15][index % 3] ?? 0;
+  });
+  return playerGravityTestBrush(turned);
+}
+
+/** Henry's archway: a slanted rail sticking out of the top of a 90 degree wall. */
+const ARCHWAY: readonly PlayerGravityTestShape[] = [
+  PLAYER_GRAVITY_TEST_FLOOR,
+  archwayBrush(
+    [
+      -0.5, 7.25, 0.5, -0.5, -0.25, -0.5, 0.5, -0.5, -0.5, 0.5, 7, 0.5, -0.5, 8, 0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5,
+      0.5, 8, 0.5,
+    ],
+    [0.5, 1, 16],
+    [-15.25, 5.75, 20],
+  ),
+  archwayBrush(
+    [
+      -0.5, -10.5, 0.5, -0.5, -10.5, -1.6, 0.5, -10.5, -1.6, 0.5, -10.5, 0.5, -0.5, 0.5, 0.5, -0.5, -9.5, -1.6, 0.5,
+      -9.5, -1.6, 0.5, 0.5, 0.5,
+    ],
+    [5, 1, 10],
+    [-12.5, 12.5, 23],
+  ),
 ];
 
 /**
@@ -203,6 +245,31 @@ describe('PlayerStanceControl', () => {
     });
     expect(stuck).toBe(false);
     expect(rig.stance.getKind()).not.toBe('climb');
+  });
+
+  it('climbs under an overhang without the head going into it, reaches out for its edge and climbs over', () => {
+    const rig = playerGravityTestRig(ARCHWAY, new THREE.Vector3(0, 0, -0.8), 'climb');
+    const kinds = new Set<string>();
+    let clipped = false;
+    let over = false;
+    /**
+     * Notes the stance and whether the body is inside the level.
+     *
+     * @param moving Rig after a step.
+     */
+    const watch = (moving: typeof rig): void => {
+      kinds.add(moving.stance.getKind());
+      const feet = moving.body.getFeetPosition();
+      clipped ||= !playerGravityFits(moving.world, feet, moving.body.getUp());
+      over ||= moving.body.getIsGrounded() && feet.y > 7 && feet.z > 2;
+    };
+    playerGravityTestRun(rig, ['KeyW'], 220, watch);
+    expect(rig.stance.getKind()).toBe('hang');
+    playerGravityTestRun(rig, [], 20, watch);
+    playerGravityTestRun(rig, ['KeyW'], 120, watch);
+    expect([...kinds]).toEqual(expect.arrayContaining(['climb', 'hang', 'pull']));
+    expect(clipped).toBe(false);
+    expect(over).toBe(true);
   });
 
   it('leans with a wall that is not upright', () => {
