@@ -24,12 +24,12 @@ export interface GeneratorPathBox {
 /**
  * A press in the Generator tool's path editing: a drag of the selected points
  * or of a handle, a box select, a Ctrl press that adds a point when it stays
- * still, a press on the line of a stretch, or a click that only changes the
- * selection.
+ * still, a press on the line of a stretch, a twist of the selected points by
+ * the tip of an up line, or a click that only changes the selection.
  */
 export interface GeneratorPathGrab {
   /** What the press does. */
-  kind: 'points' | 'handle' | 'add' | 'marquee' | 'line' | 'still';
+  kind: 'points' | 'handle' | 'twist' | 'add' | 'marquee' | 'line' | 'still';
   /** Path pressed on, as it was at the press; null for a box select. */
   path: ModifierStackPath | null;
   /** Point grabbed, the stretch of a handle, or the point a new one follows. */

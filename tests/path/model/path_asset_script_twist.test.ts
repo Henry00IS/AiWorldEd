@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pathAssetEncode, type PathAsset } from '@/path/model/path_asset.js';
 import { pathAssetScriptPath } from '@/path/model/path_asset_script.js';
 import { PATH_ASSET_TWIST_STEP_DEGREES } from '@/path/model/path_asset_script_twist.js';
+import { pathAssetTwistView } from '@/path/model/path_asset_twist_view.js';
 import { solidScriptPathSample, solidScriptPathSampleTilts } from '@/solid_script/language/solid_script_path_model.js';
 import { solidScriptDocumentCreate } from '@/solid_script/document/solid_script_document.js';
 import { solidScriptProgramRun } from '@/solid_script/language/solid_script_program.js';
@@ -109,5 +110,13 @@ describe('a twisted path as a script reads it', () => {
     expect(ran(LINE, '[O.Size]')).toBe('[2, 0.2, 1]');
     expect(ran({ ...LINE, tilts: [90, 90] }, '[O.Size]')).toBe('[2, 1, 0.2]');
     expect(ran({ ...LINE, tilts: [0, 90] }, '[Rail.Tilts]')).toMatch(/^\[0, .*90\]$/);
+  });
+
+  it('turns a sweep the way its up lines show', () => {
+    const shown = pathAssetTwistView({ ...LINE, tilts: [90, 90] }, 1).ups[0]!;
+    const up = shown.to.clone().sub(shown.from);
+    expect(up.z).toBeCloseTo(1);
+    expect(ran({ ...LINE, tilts: [90, 90] }, '[O.Center]')).toBe('[1, 0, 0.1]');
+    expect(ran(LINE, '[O.Center]')).toBe('[1, 0.1, 0]');
   });
 });

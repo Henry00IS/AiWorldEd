@@ -10,6 +10,7 @@ import { pathEditSelected, type PathEditSelection } from '@/path/edit/path_edit_
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import type { GeneratorEditHost } from './generator_edit_host.js';
 import { generatorPathStretchWalks, generatorPathWorld } from './generator_path_geometry.js';
+import { generatorPathTwistHandles } from './generator_path_twist.js';
 
 /** Pointer distance in pixels that still grabs a point or handle. */
 const GENERATOR_PATH_GRAB_PX = 8;
@@ -21,8 +22,11 @@ const GENERATOR_PATH_LINE_PX = 5;
 export interface GeneratorPathTarget {
   /** Path it belongs to. */
   path: ModifierStackPath;
-  /** What was hit: a point, a handle of a stretch, or a stretch's line. */
-  kind: 'point' | 'handle' | 'segment';
+  /**
+   * What was hit: a point, a handle of a stretch, a stretch's line, or the tip
+   * of a selected point's up line, which twists it.
+   */
+  kind: 'point' | 'handle' | 'segment' | 'twist';
   /** Point index, or the stretch of a handle or line. */
   point: number;
   /** Handle, or null for a point or a line. */
@@ -203,7 +207,15 @@ function generatorPathTargets(
       anchor: generatorPathWorld(path, each),
       pane,
     }));
-    return [...handles, ...points];
+    const twists = generatorPathTwistHandles(path).map((line) => ({
+      path,
+      kind: 'twist' as const,
+      point: line.point,
+      handle: null,
+      anchor: line.to,
+      pane,
+    }));
+    return [...twists, ...handles, ...points];
   });
 }
 

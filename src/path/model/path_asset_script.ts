@@ -42,6 +42,17 @@ export function pathAssetScriptPath(asset: PathAsset): SolidScriptPath<number[]>
 }
 
 /**
+ * Returns where each stretch of a path starts among the points of the Path a
+ * script reads, which has more points where an Arc adds them.
+ *
+ * @param asset Path asset.
+ * @returns Script point index of the start of each stretch, in stretch order.
+ */
+export function pathAssetScriptStarts(asset: PathAsset): number[] {
+  return pathAssetScriptParts(asset).starts;
+}
+
+/**
  * Returns the line each stretch of a path is drawn as, from its start to its
  * end, so a stretch can be drawn and picked on its own.
  *

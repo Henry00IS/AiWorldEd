@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { Widget } from '@/editor/widgets/widget.js';
 import { WidgetScreenElements } from '@/editor/widgets/screen_button/widget_screen_elements.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
@@ -44,6 +44,8 @@ import {
 } from './generator_path_grab.js';
 import { GeneratorPathDoubleClick, generatorPathInsertAt, generatorPathLinePart } from './generator_path_insert.js';
 import { generatorPathOutcomeApply } from './generator_path_target.js';
+import { generatorPathTwistDraw, generatorPathTwistHandles } from './generator_path_twist.js';
+import { GeneratorPathTwistDrag } from './generator_path_twist_drag.js';
 
 /** Pointer travel in pixels below which a press and release is a still click. */
 const GENERATOR_PATH_STILL_PX = 2;
@@ -73,6 +75,8 @@ export class GeneratorPathWidget extends Widget {
   private grab: GeneratorPathGrab | null = null;
   /** Box-select rectangle, once shown. */
   private marquee: HTMLElement | null = null;
+  /** Twist drag in progress, or null. */
+  private twisting: GeneratorPathTwistDrag | null = null;
   /** Tells a double click on the line of a stretch from two clicks. */
   private readonly double = new GeneratorPathDoubleClick();
   /** Turns snapping over at once when Shift changes during a drag. */
@@ -80,12 +84,15 @@ export class GeneratorPathWidget extends Widget {
     if (this.grab?.moved) this.dragApply(this.grab);
   });
 
-  /** Draws every path of this frame and hides the rest. */
+  /** Draws every path of this frame, with its twist, and hides the rest. */
   override onRender(): void {
     const host = this.host();
     const shown = new Set<HTMLElement>();
     for (const pane of host?.panes() ?? [])
-      for (const path of host?.paths() ?? []) generatorPathDraw(this.dots, this.lines, pane, path, shown);
+      for (const path of host?.paths() ?? []) {
+        generatorPathDraw(this.dots, this.lines, pane, path, shown);
+        generatorPathTwistDraw(this.dots, this.lines, pane, path, shown);
+      }
     this.dots.hideOthers(shown);
     this.lines.hideOthers(shown);
   }
@@ -136,7 +143,7 @@ export class GeneratorPathWidget extends Widget {
     if (button !== 0 || !grab || !host || !editor) return;
     this.grabStop();
     if (!grab.moved) this.click(host, grab);
-    else if (grab.kind === 'points' || grab.kind === 'handle') host.changeEnd();
+    else if (grab.kind === 'points' || grab.kind === 'handle' || grab.kind === 'twist') host.changeEnd();
     else if (grab.kind !== 'still') this.boxSelect(host, grab, editor.lastPointerClientX, editor.lastPointerClientY);
   }
 
@@ -176,6 +183,7 @@ export class GeneratorPathWidget extends Widget {
   private hitPress(hit: GeneratorPathTarget, mode: PathEditSelectMode): GeneratorPathPress {
     const base = { ...hit, kind: 'still' as const, points: [], collapse: false };
     if (hit.kind === 'handle') return { ...base, kind: 'handle' };
+    if (hit.kind === 'twist') return this.twistPress(hit, base);
     if (hit.kind === 'segment') {
       this.select(hit.path, { points: [], segments: [hit.point] }, mode);
       return { ...base, kind: 'line' };
@@ -225,10 +233,44 @@ export class GeneratorPathWidget extends Widget {
    */
   private dragApply(grab: GeneratorPathGrab): void {
     const host = this.host();
+    if (host && this.twisting && grab.kind === 'twist') return this.twistApply(host, this.twisting);
     if (!host || !this.editor || !grab.path || (grab.kind !== 'points' && grab.kind !== 'handle')) return;
     const world = this.pointerWorld(host, grab.pane, grab.anchor, grab.axis);
     const moved = world ? generatorPathDragged(grab, world) : null;
     if (moved) host.pathWrite(grab.path, moved);
+  }
+
+  /**
+   * Starts a twist of the selected points by the tip of a point's up line.
+   *
+   * @param hit Tip pressed.
+   * @param base Press without a drag.
+   * @returns Press.
+   */
+  private twistPress(hit: GeneratorPathTarget, base: GeneratorPathPress): GeneratorPathPress {
+    const line = generatorPathTwistHandles(hit.path).find((each) => each.point === hit.point);
+    const points = generatorPathPicked(this.host()!)?.selection.points ?? [hit.point];
+    const press = new THREE.Vector2(this.editor!.lastPointerClientX, this.editor!.lastPointerClientY);
+    if (!line) return base;
+    this.twisting = new GeneratorPathTwistDrag(hit.path, points, line, hit.pane, press);
+    return { ...base, kind: 'twist', points };
+  }
+
+  /**
+   * Twists the grabbed points as far as the pointer went round, snapped by the
+   * rotation step.
+   *
+   * @param host Edit host.
+   * @param twisting Twist drag.
+   */
+  private twistApply(host: GeneratorEditHost, twisting: GeneratorPathTwistDrag): void {
+    const editor = this.editor!;
+    const invert = generatorShiftHeld(editor);
+    const pointer = new THREE.Vector2(editor.lastPointerClientX, editor.lastPointerClientY);
+    host.pathWrite(
+      twisting.path,
+      twisting.follow(pointer, (degrees) => host.snapAngle(degrees, invert)),
+    );
   }
 
   /**
@@ -317,7 +359,8 @@ export class GeneratorPathWidget extends Widget {
   private escape(host: GeneratorEditHost | null): boolean {
     const grab = this.grab;
     if (grab) {
-      if (grab.moved && (grab.kind === 'points' || grab.kind === 'handle')) host?.changeCancel();
+      if (grab.moved && (grab.kind === 'points' || grab.kind === 'handle' || grab.kind === 'twist'))
+        host?.changeCancel();
       this.grabStop();
       return true;
     }
@@ -408,6 +451,7 @@ export class GeneratorPathWidget extends Widget {
   /** Forgets the press, hides the box select and gives the pointer back. */
   private grabStop(): void {
     this.grab = null;
+    this.twisting = null;
     this.host()?.snapEnd();
     this.shift.stop();
     if (this.marquee) this.marquee.hidden = true;

@@ -67,6 +67,9 @@ While a path is selected, a bar of path tools floats at the bottom of the view u
 
 Every point of a path has a **twist**: how far whatever follows the path, such as the profile of **Sweep Along Path**, turns about the path at that point. Positive twists turn counter-clockwise seen looking back along the path. Between two points the twist blends evenly, so a stretch from 0° to 720° makes two full turns, like a corkscrew; the stretch is drawn in enough steps for every turn to show.
 
+- **See it**: a twisted path shows an amber line from each point toward the way its up side faces, and an amber coil round every stretch whose twist changes, one loop per full turn, so several turns read as a corkscrew. A selected point shows its line even without a twist.
+- **Drag it**: drag the dot on the tip of a selected point's line to twist every selected point. Go round the point to turn it, as many full turns as you like; when the path runs across the view, push the tip along instead. The twist snaps by the rotation step while grid snapping is on (hold **Shift** for the other way), **Esc** takes the drag back, and one drag is one undo step.
+- **Step it**: the **−45°** and **+45°** path tools turn the selected points, or the whole path, by 45°.
 - A point can twist up to 3600° (ten turns) either way.
 - A script reads the twists as the path's **Tilts**, as if **Set Tilt** had set them, and **Sweep Along Path** adds its own **Twist** on top.
 - A path with no twist is stored exactly as before.
