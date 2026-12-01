@@ -4,7 +4,7 @@ import { styleFloatingPanelChromeButton } from '@/ui/floating_panel/panel_floati
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import type { VrFrameStatsSnapshot } from '@/vr/frame/vr_frame_stats.js';
 import type { VrSystem } from '@/vr/vr_system.js';
-import { VR_CONTROLS_HELP } from './vr_controls_help.js';
+import { VR_CONTROLS_HELP, VR_SIM_CONTROLS_HELP, type VrControlsHelpLine } from './vr_controls_help.js';
 
 /** Numeric column of the figure tables. */
 const VR_TAB_NUMERIC = new Set([1]);
@@ -46,6 +46,20 @@ function vrDebugMenuTitle(text: string): HTMLElement {
 }
 
 /**
+ * Builds a controls table.
+ *
+ * @param lines Lines.
+ * @returns Table.
+ */
+function vrDebugMenuHelpTable(lines: readonly VrControlsHelpLine[]): HTMLTableElement {
+  const { table, body } = debugMenuTable(['Input', 'Action']);
+  lines.forEach((line) =>
+    debugMenuRow(body, [line.input, line.action]).cells[1]?.style.setProperty('white-space', 'normal'),
+  );
+  return table;
+}
+
+/**
  * Formats the headset frame figures as table rows.
  *
  * @param stats Figures.
@@ -77,6 +91,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
   private readonly body = document.createElement('div');
   private readonly scroll = new DebugMenuScroll(this.body, 10);
   private readonly toggleButton: HTMLButtonElement;
+  private readonly simulateButton: HTMLButtonElement;
   private unsubscribe: (() => void) | null = null;
 
   /**
@@ -90,6 +105,11 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.element.appendChild(this.scroll.host);
     this.toggleButton = vrDebugMenuButton('Start VR', 'Enter or leave VR with a connected headset', () =>
       this.toggleClick(),
+    );
+    this.simulateButton = vrDebugMenuButton(
+      'Start Simulator',
+      'Try VR without a headset: the perspective viewport becomes the headset view, keyboard and mouse the controllers',
+      () => this.simulateClick(),
     );
   }
 
@@ -113,6 +133,8 @@ export class VrDebugMenuTab implements DebugMenuTab {
   refresh(): void {
     this.toggleButton.textContent = this.toggleLabel();
     this.toggleButton.disabled = this.system.getState() === 'starting';
+    this.simulateButton.textContent = this.isSimulating() ? 'Stop Simulator' : 'Start Simulator';
+    this.simulateButton.disabled = this.system.getState() !== 'idle' && !this.isSimulating();
     this.body.replaceChildren(...this.sectionsBuild());
     this.scroll.sync();
   }
@@ -144,6 +166,21 @@ export class VrDebugMenuTab implements DebugMenuTab {
     return state === 'starting' ? 'Starting VR…' : 'Start VR';
   }
 
+  /**
+   * Tells whether the desktop simulator runs.
+   *
+   * @returns True while simulating.
+   */
+  private isSimulating(): boolean {
+    return this.system.getState() === 'running' && this.system.getRuntime()?.backend.kind === 'simulator';
+  }
+
+  /** Starts or stops the desktop simulator. */
+  private simulateClick(): void {
+    if (this.isSimulating()) this.system.stop();
+    else void this.system.simulate();
+  }
+
   /** Starts or stops VR (inside the click, as browsers require). */
   private toggleClick(): void {
     void this.system.toggle();
@@ -173,7 +210,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
     const recheck = vrDebugMenuButton('Check Again', 'Ask the browser again whether a headset is available', () => {
       void this.system.supportCheck();
     });
-    row.append(this.toggleButton, recheck);
+    row.append(this.toggleButton, this.simulateButton, recheck);
     return row;
   }
 
@@ -208,10 +245,11 @@ export class VrDebugMenuTab implements DebugMenuTab {
    * @returns Title and table.
    */
   private controlsBuild(): HTMLElement[] {
-    const { table, body } = debugMenuTable(['Input', 'Action']);
-    VR_CONTROLS_HELP.forEach((line) =>
-      debugMenuRow(body, [line.input, line.action]).cells[1]?.style.setProperty('white-space', 'normal'),
-    );
-    return [vrDebugMenuTitle('Controls'), table];
+    return [
+      vrDebugMenuTitle('Controls'),
+      vrDebugMenuHelpTable(VR_CONTROLS_HELP),
+      vrDebugMenuTitle('Simulator Keys'),
+      vrDebugMenuHelpTable(VR_SIM_CONTROLS_HELP),
+    ];
   }
 }

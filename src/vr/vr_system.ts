@@ -2,7 +2,10 @@ import type { PlayerSystem } from '@/player/player_system.js';
 import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
 import { VrViewportCameraLease } from '@/vr/rig/vr_viewport_camera_lease.js';
 import { vrSessionRequest } from '@/vr/session/vr_session_request.js';
+import type { VrSessionBackend } from '@/vr/session/vr_session_backend.js';
+import { VrSessionBackendXr } from '@/vr/session/vr_session_backend_xr.js';
 import { VrSessionRuntime } from '@/vr/session/vr_session_runtime.js';
+import { VrSimBackend } from '@/vr/simulate/vr_sim_backend.js';
 import {
   vrSessionSupportCheck,
   vrSessionXrSystem,
@@ -119,29 +122,55 @@ export class VrSystem {
     this.stateSet('starting');
     try {
       const session = await vrSessionRequest(xr);
-      await this.runtimeStart(session, parts);
+      await this.runtimeStart(new VrSessionBackendXr(this.host, session), parts);
     } catch (error) {
-      this.runtimeDrop();
-      this.startFailed(`Could not start VR: ${error instanceof Error ? error.message : String(error)}`);
+      this.startError(error);
     }
+  }
+
+  /**
+   * Starts the desktop VR simulator: the same session on the perspective
+   * viewport, with keyboard and mouse standing in for the headset.
+   *
+   * @returns Resolves when started or failed.
+   */
+  async simulate(): Promise<void> {
+    const parts = this.startParts();
+    if (typeof parts === 'string') return this.startFailed(parts);
+    this.stateSet('starting');
+    try {
+      await this.runtimeStart(new VrSimBackend(this.host, parts.viewport.getContentElement()), parts);
+    } catch (error) {
+      this.startError(error);
+    }
+  }
+
+  /**
+   * Cleans up after a start that threw.
+   *
+   * @param error What went wrong.
+   */
+  private startError(error: unknown): void {
+    this.runtimeDrop();
+    this.startFailed(`Could not start VR: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   /**
    * Builds and starts the runtime of an opened session.
    *
-   * @param session Session.
+   * @param backend Headset or simulator.
    * @param parts Play-mode system and viewport the session uses.
    */
-  private async runtimeStart(session: XRSession, parts: VrSystemStartParts): Promise<void> {
+  private async runtimeStart(backend: VrSessionBackend, parts: VrSystemStartParts): Promise<void> {
     const lease = new VrViewportCameraLease(parts.viewport);
-    const runtime = new VrSessionRuntime(this.host, session, parts.player, lease);
+    const runtime = new VrSessionRuntime(this.host, backend, parts.player, lease);
     this.runtime = runtime;
-    session.addEventListener('end', () => this.sessionEnded(runtime));
+    backend.onEnded(() => this.sessionEnded(runtime));
     await runtime.start();
     this.featureFactory(runtime, this.host).forEach((feature) => runtime.featureAdd(feature));
     this.lastError = null;
     this.stateSet('running');
-    this.host.showStatusMessage('VR started');
+    this.host.showStatusMessage(backend.kind === 'simulator' ? 'VR simulator started' : 'VR started');
   }
 
   /**
@@ -194,7 +223,7 @@ export class VrSystem {
     this.runtime = null;
     if (!runtime) return;
     runtime.teardown();
-    void runtime.session.end().catch(() => undefined);
+    void runtime.backend.end().catch(() => undefined);
   }
 
   /**

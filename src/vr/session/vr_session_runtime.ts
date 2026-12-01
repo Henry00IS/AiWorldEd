@@ -4,16 +4,16 @@ import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import type { PlayerSystem } from '@/player/player_system.js';
 import { playerSpawnResolveFeetUnderCamera } from '@/player/spawn/player_spawn_ground.js';
 import type { ViewportEditor } from '@/viewports/core/viewport_editor.js';
-import { vrFrameRender } from '@/vr/frame/vr_frame_render.js';
 import { VrFramePump } from '@/vr/frame/vr_frame_pump.js';
 import { VrFrameStats } from '@/vr/frame/vr_frame_stats.js';
-import { VrHandSlots } from '@/vr/input/vr_hand_slots.js';
+import type { VrHandSlots } from '@/vr/input/vr_hand_slots.js';
 import { VrHands } from '@/vr/hands/vr_hands.js';
 import { VrLocomotion } from '@/vr/locomotion/vr_locomotion.js';
 import { VrRig } from '@/vr/rig/vr_rig.js';
 import { VrViewportCameraLease } from '@/vr/rig/vr_viewport_camera_lease.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
+import type { VrSessionBackend } from './vr_session_backend.js';
 
 /** Longest frame step fed to the simulation (a hitch is not a teleport). */
 const VR_SESSION_MAX_STEP_SECONDS = 0.05;
@@ -45,13 +45,13 @@ export class VrSessionRuntime {
    * Prepares a runtime for a session.
    *
    * @param host Editor host.
-   * @param session Opened session.
+   * @param backend Headset or simulator.
    * @param player Play-mode system (collision and toys).
    * @param lease Borrowed perspective viewport camera.
    */
   constructor(
     private readonly host: VrSystemHost,
-    readonly session: XRSession,
+    readonly backend: VrSessionBackend,
     readonly player: PlayerSystem,
     readonly lease: VrViewportCameraLease,
   ) {
@@ -66,17 +66,13 @@ export class VrSessionRuntime {
    * @returns Resolves once the first frame can run.
    */
   async start(): Promise<void> {
-    const renderer = this.host.renderer();
-    renderer.xr.setReferenceSpaceType('local-floor');
-    await renderer.xr.setSession(this.session);
     this.host.helperAdd(this.rig.root);
-    this.slots = VrHandSlots.fromRenderer(renderer.xr, this.rig);
+    this.slots = await this.backend.start(this.rig, (time) => this.frame(time));
     this.hands = new VrHands(this.slots, this.layer);
     this.player.setExternalPlay(this.locomotion.body);
     this.spawnPlace();
     this.pump.install(this.host.targetWindow);
     this.host.frameLoop.externalDriverBegin();
-    renderer.setAnimationLoop((time) => this.frame(time));
   }
 
   /**
@@ -111,13 +107,14 @@ export class VrSessionRuntime {
     if (this.isEnded || !this.slots || !this.hands) return;
     const started = performance.now();
     const context = this.frameContext(time, this.slots, this.hands);
-    this.posesUpdate();
+    this.backend.posesUpdate(this.rig, context.deltaSeconds);
     this.slots.sample();
     this.locomotion.update(this.rig, this.slots, context.world, context.deltaSeconds);
     this.rig.root.updateMatrixWorld(true);
     this.hands.update(context.deltaSeconds);
     this.featuresUpdate(context);
     this.host.frameLoop.externalFrameStep(this.external);
+    this.backend.renderAfterFrame(this.rig);
     this.stats.frameRecord(started, performance.now() - started, this.pump.getLastFlushMilliseconds());
     this.pump.flushAfterFrame();
   }
@@ -154,12 +151,6 @@ export class VrSessionRuntime {
     for (let index = 0; index < this.features.length; index++) this.features[index]?.update(context);
   }
 
-  /** Applies this frame's headset pose to the rig camera. */
-  private posesUpdate(): void {
-    this.rig.root.updateMatrixWorld(true);
-    this.host.renderer().xr.updateCamera(this.rig.camera);
-  }
-
   /**
    * Returns the viewport prepared around the headset draw, with its camera on
    * the head (unless a feature placed it this frame).
@@ -181,20 +172,20 @@ export class VrSessionRuntime {
 
   /** Draws the scene into the headset. */
   private externalRender(): void {
-    vrFrameRender(this.host.renderer(), this.host.scene(), this.rig.camera, this.host.clearColor());
+    this.backend.renderInFrame(this.rig);
   }
 
   /** Ends the session (the headset frame loop stops when it ended). */
   end(): void {
     if (this.isEnded) return;
-    void this.session.end().catch(() => this.teardown());
+    void this.backend.end().catch(() => this.teardown());
   }
 
   /** Stops every loop and gives the editor its frames, camera and toys back. */
   teardown(): void {
     if (this.isEnded) return;
     this.isEnded = true;
-    this.host.renderer().setAnimationLoop(null);
+    this.backend.stop();
     this.features.forEach((feature) => feature.dispose());
     this.features.length = 0;
     this.hands?.dispose();

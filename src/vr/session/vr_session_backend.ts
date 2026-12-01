@@ -1,0 +1,55 @@
+import type { VrHandSlots } from '@/vr/input/vr_hand_slots.js';
+import type { VrRig } from '@/vr/rig/vr_rig.js';
+
+/** Where a VR session's frames, poses and pictures come from. */
+export type VrSessionBackendKind = 'headset' | 'simulator';
+
+/**
+ * The part of a session that differs between a real headset and the desktop
+ * simulator: the frame loop, the head and hand poses and where the picture
+ * goes. Everything else (body, hands, features, editor frame) is shared.
+ */
+export interface VrSessionBackend {
+  readonly kind: VrSessionBackendKind;
+  /**
+   * Starts presenting and the frame loop.
+   *
+   * @param rig Play space (hand spaces are added to it).
+   * @param frame Runs one frame (time in milliseconds).
+   * @returns Hand input slots.
+   */
+  start(rig: VrRig, frame: (time: number) => void): Promise<VrHandSlots>;
+  /**
+   * Applies this frame's head and hand poses.
+   *
+   * @param rig Play space.
+   * @param deltaSeconds Frame time.
+   */
+  posesUpdate(rig: VrRig, deltaSeconds: number): void;
+  /**
+   * Draws inside the editor frame (between its viewport pass setup and end).
+   *
+   * @param rig Play space.
+   */
+  renderInFrame(rig: VrRig): void;
+  /**
+   * Draws after the editor frame.
+   *
+   * @param rig Play space.
+   */
+  renderAfterFrame(rig: VrRig): void;
+  /**
+   * Asks the session to end (the ended listener runs once it did).
+   *
+   * @returns Resolves when asked.
+   */
+  end(): Promise<void>;
+  /**
+   * Listens for the session's end.
+   *
+   * @param listener Called once.
+   */
+  onEnded(listener: () => void): void;
+  /** Stops the frame loop and frees what start made (teardown). */
+  stop(): void;
+}

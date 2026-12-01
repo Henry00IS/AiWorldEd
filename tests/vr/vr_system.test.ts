@@ -68,3 +68,12 @@ describe('VrSystem', () => {
     expect(system.getLastError()).toMatch(/NotAllowedError/);
   });
 });
+
+describe('VrSystem simulator', () => {
+  it('refuses to simulate without a perspective viewport, and needs no WebXR', async () => {
+    const system = new VrSystem(hostFake(undefined, { hasViewport: false }).host);
+    await system.simulate();
+    expect(system.getState()).toBe('idle');
+    expect(system.getLastError()).toMatch(/perspective viewport/);
+  });
+});

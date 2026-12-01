@@ -37,3 +37,20 @@ export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
   { input: 'Left Y', action: 'Set up the keyboard in front of you, or put it away' },
   { input: 'Fingertips On The Keys', action: 'Play the keyboard (each finger is its own key)' },
 ];
+
+/** The desktop simulator's keys, as listed in the Debug Menu's VR tab. */
+export const VR_SIM_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
+  { input: 'W A S D (Shift Runs)', action: 'Left stick: walk where you look' },
+  { input: 'Arrow Keys', action: 'Look around (turn your head)' },
+  { input: 'Q / E', action: 'Snap turn 45°' },
+  { input: 'Hold T', action: 'Aim a teleport arc, let go to jump there' },
+  { input: 'Space', action: 'X: jump' },
+  { input: 'Mouse', action: 'Aim the right hand laser at what is under the cursor' },
+  { input: 'Left / Right Click', action: 'Right trigger (laser left mouse) / A (laser right mouse)' },
+  { input: 'H, Then Mouse Wheel', action: 'Reach the right hand out along the cursor, wheel sets how far' },
+  { input: 'G', action: 'Right grip: toolgun, toys, workbench handles' },
+  { input: 'B', action: 'Bring the workbench, or send it away' },
+  { input: 'F / V', action: 'Left trigger (grapple) / left grip' },
+  { input: 'Y', action: 'Keyboard in front of you, or away' },
+  { input: 'Esc', action: 'Leave the simulator' },
+];
