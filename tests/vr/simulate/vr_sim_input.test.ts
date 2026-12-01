@@ -80,3 +80,18 @@ describe('VrSimInput', () => {
     input.dispose();
   });
 });
+
+describe('VrSimInput focus', () => {
+  it('keeps held buttons when an element inside the page loses focus, and drops them when the window does', () => {
+    const element = viewportElement();
+    const input = new VrSimInput(window, element, null, false);
+    element.dispatchEvent(pointer('pointerdown', 50, 50));
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    field.dispatchEvent(new FocusEvent('blur'));
+    expect(input.isLeftDown).toBe(true);
+    window.dispatchEvent(new FocusEvent('blur'));
+    expect(input.isLeftDown).toBe(false);
+    input.dispose();
+  });
+});

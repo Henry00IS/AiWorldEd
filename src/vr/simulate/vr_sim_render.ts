@@ -2,8 +2,8 @@ import type * as THREE from 'three';
 
 /**
  * Draws the simulated headset view into the perspective viewport's rectangle of
- * the shared canvas, after the editor frame (so its overlays drawn from the
- * laser camera are covered).
+ * the shared canvas, inside the editor's viewport pass like the headset draw
+ * (the pass shows the grid, headlight and tool widgets only while it runs).
  *
  * @param renderer Shared renderer.
  * @param scene Scene.

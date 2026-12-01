@@ -35,6 +35,18 @@ const VR_SIM_SHIELD_ATTRIBUTE = 'data-editor-exclusive-mouse-shield';
 const VR_SIM_WHEEL_PIXELS_PER_CM = 40;
 
 /**
+ * Tells whether an event belongs to the window itself (a capturing window
+ * listener also sees every element's blur).
+ *
+ * @param event Event.
+ * @returns True when the target is not an element or document node.
+ */
+function vrSimIsWindowEvent(event: Event): boolean {
+  const target = event.target as { nodeType?: unknown } | null;
+  return !target || typeof target.nodeType !== 'number';
+}
+
+/**
  * Tells whether a key event belongs to a text field (left to the page).
  *
  * @param event Event.
@@ -87,7 +99,7 @@ export class VrSimInput {
     this.listen('pointerup', (event) => this.pointerUp(event as PointerEvent));
     this.listen('wheel', (event) => this.wheel(event as WheelEvent));
     this.listen('contextmenu', (event) => this.isOver(event as MouseEvent) && this.swallow(event));
-    this.listen('blur', () => this.release());
+    this.listen('blur', (event) => vrSimIsWindowEvent(event) && this.release());
   }
 
   /**

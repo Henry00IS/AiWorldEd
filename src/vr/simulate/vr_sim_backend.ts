@@ -113,12 +113,12 @@ export class VrSimBackend implements VrSessionBackend {
   }
 
   /** @inheritdoc */
-  renderInFrame(): void {}
-
-  /** @inheritdoc */
-  renderAfterFrame(rig: VrRig): void {
+  renderInFrame(rig: VrRig): void {
     vrSimRender(this.host.renderer(), this.host.scene(), rig.camera, this.element, this.host.clearColor());
   }
+
+  /** @inheritdoc */
+  renderAfterFrame(): void {}
 
   /** @inheritdoc */
   end(): Promise<void> {
