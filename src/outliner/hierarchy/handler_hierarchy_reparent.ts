@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CommandStack } from '@/commands/command_stack.js';
 import { CommandObjectReparent } from '@/outliner/commands/command_object_reparent.js';
 import { ReparentMove, CommandObjectObjectsReparent } from '@/outliner/commands/command_object_objects_reparent.js';
+import { CommandObjectModelTransfer } from '@/outliner/commands/command_object_model_transfer.js';
 import { isDescendantOf, sortObjectsBySceneOrder } from '@/utils/utils_hierarchy.js';
 import { isEditorHelperObject } from '@/utils/mesh_edge_sync.js';
 import { isObjectOrAncestorLocked } from '@/utils/object_lock.js';
@@ -158,7 +159,7 @@ export class HandlerHierarchyReparent {
       });
     }
     if (moves.length === 0 && rejectedSolid) {
-      this.showStatus?.('Solid brushes and generators must stay under their solid model');
+      this.showStatus?.('Solid brushes, groups and generators must stay inside a solid model');
     }
     return moves;
   }
@@ -169,30 +170,49 @@ export class HandlerHierarchyReparent {
    * @param moves Valid ordered moves to apply.
    */
   private commitMoves(moves: readonly ReparentMove[]): void {
+    this.ensureSolidGroupMarker(moves[0]!.newParent);
+    const crossing = moves.some((move) => CommandObjectModelTransfer.crossesModels(move));
+    if (crossing) {
+      this.commandStack.push(new CommandObjectModelTransfer(moves));
+    } else {
+      this.commitMovesWithinModels(moves);
+    }
+    this.syncViewports?.();
+    this.refreshOutliner?.();
+    this.showMoveStatus(moves, crossing);
+  }
+
+  /**
+   * Pushes a single or multi reparent command for moves that stay in their
+   * solid (or outside solids) and recompiles the solids they reorder.
+   *
+   * @param moves Valid ordered moves to apply.
+   */
+  private commitMovesWithinModels(moves: readonly ReparentMove[]): void {
     if (moves.length === 1) {
       const only = moves[0]!;
       this.commandStack.push(new CommandObjectReparent(only.object, only.newParent, only.insertBefore));
     } else {
       this.commandStack.push(new CommandObjectObjectsReparent(moves));
     }
-    this.ensureSolidGroupMarker(moves[0]!.newParent);
     SolidModel.hierarchyMutationRefreshFromRoots(moves.map((move) => move.object));
-    this.syncViewports?.();
-    this.refreshOutliner?.();
-    this.showMoveStatus(moves);
   }
 
   /**
-   * Shows a short status string for a completed reparent batch.
+   * Shows a short status string for a completed reparent batch, naming the
+   * receiving solid when the batch entered another solid model.
    *
    * @param moves Applied moves.
+   * @param crossing Whether a move entered another solid model.
    */
-  private showMoveStatus(moves: readonly ReparentMove[]): void {
-    if (moves.length === 1) {
-      this.showStatus?.(`Moved ${moves[0]!.object.name || 'object'} in hierarchy`);
+  private showMoveStatus(moves: readonly ReparentMove[], crossing: boolean): void {
+    const subject = moves.length === 1 ? moves[0]!.object.name || 'object' : `${moves.length} objects`;
+    const target = crossing ? SolidModel.fromObject(moves[0]!.newParent) : null;
+    if (target) {
+      this.showStatus?.(`Moved ${subject} to ${target.root.name || 'solid model'}`);
       return;
     }
-    this.showStatus?.(`Moved ${moves.length} objects in hierarchy`);
+    this.showStatus?.(`Moved ${subject} in hierarchy`);
   }
 
   /**

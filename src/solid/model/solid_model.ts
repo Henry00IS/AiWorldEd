@@ -43,6 +43,7 @@ import type { SolidModelOpsHost } from './solid_model_ops.js';
 import { isValidSolidTreeParent } from './solid_group.js';
 import { solidBrushTransformScopeCollect } from './solid_brush_transform_scope.js';
 import { brushRemovalExecute } from './solid_brush_removal_dirty.js';
+import { brushTransferRelease } from './solid_brush_transfer_release.js';
 import {
   hierarchyMutationRefreshFromRoots,
   hierarchyMutationRefreshOnHost,
@@ -458,6 +459,18 @@ export class SolidModel {
    */
   removeBrush(id: string, disposeResources: boolean = true, rebuildAfter: boolean = true): boolean {
     return brushRemovalExecute(this.getOpsHost(), this.pipeline, this.brushes, id, disposeResources, rebuildAfter);
+  }
+
+  /**
+   * Unregisters brushes that move to another solid model, keeping their preview
+   * meshes in the scene, and marks the brushes they touched dirty. Does not
+   * rebuild.
+   *
+   * @param brushIds Ids of the brushes that leave this model.
+   * @returns Released brush instances for the receiving model to adopt.
+   */
+  releaseBrushesForTransfer(brushIds: readonly string[]): SolidBrushInstance[] {
+    return brushTransferRelease(this.getOpsHost(), this.pipeline, this.brushes, brushIds);
   }
 
   /**

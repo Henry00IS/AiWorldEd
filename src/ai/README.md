@@ -90,7 +90,7 @@ solid_model
 
 **Workflow example:** build wall pieces → `csg_group_create` with those `brushIds` and `operation: "subtractive"` → nest a cutter under that group with `brush_box_add` + `parentGroupId` (or `scene_hierarchy_reparent`) → `brush_duplicate` with `groupIds` to copy the whole compound.
 
-Same-solid only: reparent/group never moves a brush out of its solid model root.
+Grouping stays inside one solid model. Reparent may move brushes and CSG groups into another solid model; they keep their world placement, ids and surfaces.
 
 ## CSG: solid vs brush AABB (critical)
 
@@ -288,10 +288,10 @@ Grid, rotation and scale snap settings that placement tools follow.
 
 The outliner hierarchy of solid models, CSG groups and brushes; reparenting.
 
-| Tool                       | Purpose                                                                                                               |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `scene_hierarchy_get`      | Solid outliner tree: solid_model → csg_group (with operation) → brush (with operation).                               |
-| `scene_hierarchy_reparent` | Move solid brushes and/or CSG groups under a solid model root or another CSG group in the same solid (outliner drag). |
+| Tool                       | Purpose                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `scene_hierarchy_get`      | Solid outliner tree: solid_model → csg_group (with operation) → brush (with operation).                                         |
+| `scene_hierarchy_reparent` | Move solid brushes and/or CSG groups under a solid model root or a CSG group, in the same solid or another one (outliner drag). |
 
 ### geometry
 

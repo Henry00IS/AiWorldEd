@@ -5,11 +5,11 @@ import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
 import { findSolidModelRoot, isSolidCsgGroup, isValidSolidTreeParent } from '@/solid/model/solid_group.js';
 
 /**
- * Validates solid-model hierarchy constraints for a proposed reparent. Brushes
- * and solid CSG groups may nest under their solid root or solid CSG groups
- * inside the same solid, and so may generator nodes, which never leave their
- * solid model. Modifier volumes may also enter a solid's tree. Other non-solid
- * content cannot enter a solid tree.
+ * Validates solid-model hierarchy constraints for a proposed reparent. Brushes,
+ * solid CSG groups and generator nodes may nest under any solid root or solid
+ * CSG group, in their own solid or in another one, but never leave solid trees.
+ * Modifier volumes may also enter a solid's tree. Other non-solid content
+ * cannot enter a solid tree.
  *
  * @param dragged Object being moved.
  * @param destinationParent Proposed parent.
@@ -47,12 +47,11 @@ function hierarchyMoveSolidTreeParentIs(parent: THREE.Object3D): boolean {
  *
  * @param dragged Brush mesh or generator node.
  * @param destinationParent Proposed parent.
- * @returns True when the object stays in its solid tree.
+ * @returns True when the object lands in a solid tree.
  */
 function hierarchyMoveSolidBrushAllowed(dragged: THREE.Object3D, destinationParent: THREE.Object3D): boolean {
-  const model = SolidModel.fromObject(dragged);
-  if (!model) return false;
-  return isValidSolidTreeParent(dragged, destinationParent, model.root);
+  if (!SolidModel.fromObject(dragged)) return false;
+  return hierarchyMoveSolidTreeParentIs(destinationParent);
 }
 
 /**
@@ -60,11 +59,10 @@ function hierarchyMoveSolidBrushAllowed(dragged: THREE.Object3D, destinationPare
  *
  * @param dragged Solid CSG group.
  * @param destinationParent Proposed parent.
- * @returns True when the group stays in its solid tree.
+ * @returns True when the group lands in a solid tree outside itself.
  */
 function hierarchyMoveSolidGroupAllowed(dragged: THREE.Object3D, destinationParent: THREE.Object3D): boolean {
-  const solidRoot = findSolidModelRoot(dragged);
-  if (!solidRoot) return false;
+  if (!findSolidModelRoot(dragged)) return false;
   if (destinationParent === dragged) return false;
-  return isValidSolidTreeParent(dragged, destinationParent, solidRoot);
+  return hierarchyMoveSolidTreeParentIs(destinationParent);
 }

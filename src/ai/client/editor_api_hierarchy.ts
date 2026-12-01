@@ -17,7 +17,11 @@ import { nameToSolidGroupOperation, solidGroupOperationToName } from './editor_a
 import { CommandObjectGroup } from '@/outliner/commands/command_object_group.js';
 import { CommandObjectRename } from '@/outliner/commands/command_object_rename.js';
 import { CommandObjectUngroup } from '@/outliner/commands/command_object_ungroup.js';
-import { CommandObjectObjectsReparent } from '@/outliner/commands/command_object_objects_reparent.js';
+import {
+  CommandObjectObjectsReparent,
+  type ReparentMove,
+} from '@/outliner/commands/command_object_objects_reparent.js';
+import { CommandObjectModelTransfer } from '@/outliner/commands/command_object_model_transfer.js';
 import { CommandSolidGroupOperationSet } from '@/solid/commands/group/command_solid_group_operation_set.js';
 import { isSolidCsgGroup, isValidSolidTreeParent, markAsSolidCsgGroup } from '@/solid/model/solid_group.js';
 import { SolidModel } from '@/solid/model/solid_model.js';
@@ -129,12 +133,8 @@ export class EditorApiHierarchy {
     if (nodes.length === 0) return fail('No matching brushes or CSG groups found');
     const insertBefore = this.resolveInsertBefore(destination.model, args.nodeIdBefore);
     const moves = this.buildReparentMoves(nodes, destination, insertBefore);
-    if (moves.length === 0) return fail('No valid reparent moves (same solid model required)');
-    this.host.commandStack.push(new CommandObjectObjectsReparent(moves));
-    this.rebuildModel(
-      destination.model,
-      moves.map((move) => move.object),
-    );
+    if (moves.length === 0) return fail('No valid reparent moves');
+    this.pushReparentMoves(moves, destination.model);
     this.afterMutation(`Reparented ${moves.length} node(s)`);
     return {
       ok: true,
@@ -368,13 +368,31 @@ export class EditorApiHierarchy {
   ): Array<{ object: THREE.Object3D; newParent: THREE.Object3D; insertBefore: THREE.Object3D | null }> {
     const moves: Array<{ object: THREE.Object3D; newParent: THREE.Object3D; insertBefore: THREE.Object3D | null }> = [];
     for (const entry of nodes) {
-      if (entry.model !== destination.model) continue;
       if (entry.node === destination.parent) continue;
       if (!isValidSolidTreeParent(entry.node, destination.parent, destination.model.root)) continue;
       if (this.wouldCreateCycle(entry.node, destination.parent)) continue;
       moves.push({ object: entry.node, newParent: destination.parent, insertBefore });
     }
     return moves;
+  }
+
+  /**
+   * Pushes the reparent of solid nodes and recompiles the solids it touched; a
+   * batch that enters another solid model recompiles its solids itself.
+   *
+   * @param moves Valid ordered moves.
+   * @param destinationModel Solid that receives the nodes.
+   */
+  private pushReparentMoves(moves: readonly ReparentMove[], destinationModel: SolidModel): void {
+    if (moves.some((move) => CommandObjectModelTransfer.crossesModels(move))) {
+      this.host.commandStack.push(new CommandObjectModelTransfer(moves));
+      return;
+    }
+    this.host.commandStack.push(new CommandObjectObjectsReparent(moves));
+    this.rebuildModel(
+      destinationModel,
+      moves.map((move) => move.object),
+    );
   }
 
   /**
