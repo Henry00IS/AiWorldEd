@@ -19,8 +19,11 @@ export const PLAYER_STANCE_GRAB_MAX_RISE_SPEED_METERS_PER_SECOND = 1.5;
 /** Largest tilt of the body's up from world up at which ledges are grabbed. */
 export const PLAYER_STANCE_GRAB_MAX_TILT_RADIANS = 0.35;
 
-/** How far below the ledge top the feet hang (hands on the edge, arms up). */
-export const PLAYER_STANCE_HANG_BELOW_TOP_METERS = 1.9;
+/**
+ * How far below the ledge top the feet hang: the character's shoulders plus a
+ * straight arm reaching up to the edge (hands on the edge, arms straight).
+ */
+export const PLAYER_STANCE_HANG_BELOW_TOP_METERS = 1.85;
 
 /** Rate (per second) at which a fresh grab settles into the hanging spot. */
 export const PLAYER_STANCE_HANG_SETTLE_RATE_PER_SECOND = 18;

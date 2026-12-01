@@ -36,7 +36,7 @@ export interface PlayerGravityWire {
 }
 
 /**
- * Creates the default state: boots on, upright, not holding on.
+ * Creates the default state: no gear, upright, not holding on.
  *
  * @returns Wire state.
  */

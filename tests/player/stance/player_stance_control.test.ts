@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
+import { PLAYER_STANCE_HANG_BELOW_TOP_METERS } from '@/player/stance/player_stance_constants.js';
 import type { PlayerGravityTestBox } from '../gravity/player_gravity_test_utils.js';
 import {
   PLAYER_GRAVITY_TEST_FLOOR,
@@ -13,6 +14,13 @@ const LEDGE: readonly PlayerGravityTestBox[] = [
   [
     [8, 3.4, 4],
     [0, 1.7, 4],
+  ],
+];
+const BRIDGE: readonly PlayerGravityTestBox[] = [
+  PLAYER_GRAVITY_TEST_FLOOR,
+  [
+    [8, 0.25, 4],
+    [0, 2.775, 4],
   ],
 ];
 const WALL: readonly PlayerGravityTestBox[] = [
@@ -44,7 +52,7 @@ describe('PlayerStanceControl', () => {
   it('grabs a ledge while jumping into its wall and hangs below the edge', () => {
     const rig = hangingRig();
     expect(rig.stance.getKind()).toBe('hang');
-    expect(rig.body.getFeetPosition().y).toBeCloseTo(1.5, 2);
+    expect(rig.body.getFeetPosition().y).toBeCloseTo(3.4 - PLAYER_STANCE_HANG_BELOW_TOP_METERS, 2);
     expect(rig.body.getFeetPosition().z).toBeCloseTo(2 - 0.39, 2);
     expect(rig.body.getIsHolding()).toBe(true);
   });
@@ -56,7 +64,7 @@ describe('PlayerStanceControl', () => {
     playerGravityTestRun(rig, ['KeyD'], 200);
     expect(rig.stance.getKind()).toBe('hang');
     expect(rig.body.getFeetPosition().x).toBeGreaterThan(-3.75);
-    expect(rig.body.getFeetPosition().y).toBeCloseTo(1.5, 2);
+    expect(rig.body.getFeetPosition().y).toBeCloseTo(3.4 - PLAYER_STANCE_HANG_BELOW_TOP_METERS, 2);
   });
 
   it('pulls up onto the top when moving toward the wall again', () => {
@@ -145,6 +153,35 @@ describe('PlayerStanceControl', () => {
     const rig = playerGravityTestRig(WALL, new THREE.Vector3(0, 0, 1.5), 'none');
     playerGravityTestRun(rig, ['KeyW'], 60);
     expect(rig.stance.getKind()).toBe('none');
+    expect(rig.body.getFeetPosition().y).toBeCloseTo(0, 1);
+  });
+  it('hangs from a thin bridge edge even with the climbing kit, arms straight below it', () => {
+    const rig = playerGravityTestRig(BRIDGE, new THREE.Vector3(0, 0, 0.8), 'climb');
+    playerGravityTestRun(rig, ['Space', 'KeyW'], 3);
+    playerGravityTestRun(rig, ['KeyW'], 30);
+    playerGravityTestRun(rig, [], 20);
+    expect(rig.stance.getKind()).toBe('hang');
+    expect(rig.body.getFeetPosition().y).toBeCloseTo(2.9 - PLAYER_STANCE_HANG_BELOW_TOP_METERS, 2);
+  });
+  it('does not cling to a thin lip it cannot climb onto with the climbing kit (it is no wall to climb)', () => {
+    const lip: PlayerGravityTestBox[] = [
+      PLAYER_GRAVITY_TEST_FLOOR,
+      [
+        [8, 0.25, 4],
+        [0, 2.475, 4],
+      ],
+      [
+        [8, 3, 4],
+        [0, 5.1, 4],
+      ],
+    ];
+    const rig = playerGravityTestRig(lip, new THREE.Vector3(0, 0, 0.8), 'climb');
+    playerGravityTestRun(rig, ['Space', 'KeyW'], 3);
+    let clung = false;
+    playerGravityTestRun(rig, ['KeyW'], 90, (moving) => {
+      clung ||= moving.stance.getKind() === 'climb';
+    });
+    expect(clung).toBe(false);
     expect(rig.body.getFeetPosition().y).toBeCloseTo(0, 1);
   });
 });

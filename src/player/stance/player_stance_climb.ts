@@ -19,6 +19,7 @@ import type { PlayerStanceKind } from './player_stance_kind.js';
 
 const CLIMB_MAX_NORMAL_UP = Math.cos(THREE.MathUtils.degToRad(PLAYER_STANCE_CLIMB_MIN_STEEPNESS_DEGREES));
 const CHEST_HEIGHT_METERS = 0.875;
+const KNEE_HEIGHT_METERS = 0.3;
 const HEAD_HEIGHT_METERS = 1.55;
 const WALL_REACH_METERS = PLAYER_COLLIDER_RADIUS_METERS + 0.4;
 const FLOOR_REACH_METERS = 0.12;
@@ -161,7 +162,8 @@ export class PlayerStanceClimb {
 
   /**
    * Finds the climbable wall in front of the chest for feet at a spot and moves
-   * the spot to keep the gap to it.
+   * the spot to keep the gap to it. The wall must reach down to the knees too:
+   * a thin lip (a bridge's edge) is grabbed as a ledge instead of climbed.
    *
    * @param world Collision world.
    * @param feet Feet position (moved onto the wall's gap).
@@ -174,7 +176,8 @@ export class PlayerStanceClimb {
     this.alignTo(hit.normal);
     feet.copy(hit.point).addScaledVector(this.normal, PLAYER_COLLIDER_RADIUS_METERS + PLAYER_STANCE_WALL_GAP_METERS);
     feet.addScaledVector(this.along, -CHEST_HEIGHT_METERS);
-    return true;
+    const knee = this.probe.copy(feet).addScaledVector(this.along, KNEE_HEIGHT_METERS);
+    return world.raycastNearest(knee, this.inward.copy(this.normal).negate(), WALL_REACH_METERS) !== null;
   }
 
   /**

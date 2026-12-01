@@ -56,6 +56,7 @@ export class PlayerCharacterAnimator {
   private readonly ragdoll = new PlayerCharacterRagdoll();
   private reach: THREE.Vector3 | null = null;
   private flying = false;
+  private legsFree = false;
   private deltaSeconds = 0;
   private readonly velocity = new THREE.Vector3();
 
@@ -86,6 +87,16 @@ export class PlayerCharacterAnimator {
    */
   setHandTargets(targets: PlayerCharacterHandTargets | null): void {
     this.handTargets = targets;
+  }
+
+  /**
+   * Lets the legs dangle (ragdoll) while the character holds on by its hands
+   * (hanging from a ledge or climbing), or poses them as usual.
+   *
+   * @param free Whether the legs dangle.
+   */
+  setLegsFree(free: boolean): void {
+    this.legsFree = free;
   }
 
   /**
@@ -134,7 +145,7 @@ export class PlayerCharacterAnimator {
     this.deltaSeconds = deltaSeconds;
     const airborne = !body.getIsGrounded();
     if (this.reach || (airborne && body.getPlanarSpeed() > PLAYER_CHARACTER_ANIMATOR_FLIGHT_SPEED)) this.flying = true;
-    else if (!airborne) this.flying = false;
+    else if (!airborne || this.legsFree) this.flying = false;
     this.locomotion.update(this.controls, root, body, deltaSeconds);
     playerCharacterApplyPoseWeightsFromState(
       this.poseWeights,
@@ -146,7 +157,8 @@ export class PlayerCharacterAnimator {
   /**
    * Poses the skeleton: torso from the locomotion state, then the overlay, then
    * the legs and arms by IK (so hands stay planted when the overlay bends the
-   * torso), then, while flying, the ragdoll over it.
+   * torso), then, while flying, the ragdoll over it (only its legs while
+   * holding on).
    *
    * @param rig Character rig.
    * @param body Motion of the body.
@@ -167,7 +179,8 @@ export class PlayerCharacterAnimator {
     if (this.handTargets?.copyHandTargetsTo(this.handLeft, this.handRight)) this.solveTargetIk(rig);
     else this.solveLimbIk(rig);
     body.copyHorizontalVelocityTo(this.velocity).setY(body.getVerticalVelocity());
-    this.ragdoll.apply(rig, this.flying, this.reach, this.velocity, this.deltaSeconds);
+    const mode = this.legsFree ? 'legs' : this.flying ? 'limp' : 'off';
+    this.ragdoll.apply(rig, mode, this.reach, this.velocity, this.deltaSeconds);
   }
 
   /**

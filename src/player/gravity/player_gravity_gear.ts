@@ -5,7 +5,7 @@
 export type PlayerGravityGear = 'boots' | 'climb' | 'none';
 
 /** Gear worn when play mode starts. */
-export const PLAYER_GRAVITY_GEAR_DEFAULT: PlayerGravityGear = 'boots';
+export const PLAYER_GRAVITY_GEAR_DEFAULT: PlayerGravityGear = 'none';
 
 /** Order the gear key steps through (index = byte sent to other players). */
 export const PLAYER_GRAVITY_GEAR_ORDER: readonly PlayerGravityGear[] = ['boots', 'climb', 'none'];

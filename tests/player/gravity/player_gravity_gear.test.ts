@@ -6,8 +6,8 @@ import {
 } from '@/player/gravity/player_gravity_gear.js';
 
 describe('playerGravityGearNext', () => {
-  it('starts with the boots and cycles boots, climbing kit, no gear', () => {
-    expect(PLAYER_GRAVITY_GEAR_DEFAULT).toBe('boots');
+  it('starts with no gear and cycles boots, climbing kit, no gear', () => {
+    expect(PLAYER_GRAVITY_GEAR_DEFAULT).toBe('none');
     expect(playerGravityGearNext('boots')).toBe('climb');
     expect(playerGravityGearNext('climb')).toBe('none');
     expect(playerGravityGearNext('none')).toBe('boots');

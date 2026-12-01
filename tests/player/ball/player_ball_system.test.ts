@@ -226,7 +226,7 @@ describe('PlayerBallSystem', () => {
     expect(wire?.stance).toBe('hang');
     expect(wire?.frame.angleTo(frame)).toBeLessThan(0.01);
     expect(thrower.system.getAuthority().getBodies()).toHaveLength(PLAYER_BALL_MAXIMUM_PER_MEMBER - 2);
-    thrower.system.setGear({ gear: 'boots', stance: 'none', frame: new THREE.Quaternion() }, new THREE.Vector3());
+    thrower.system.setGear({ gear: 'none', stance: 'none', frame: new THREE.Quaternion() }, new THREE.Vector3());
     fake.run(40);
     expect(watcher.gears.at(-1)).toEqual([THROWER, null]);
   });

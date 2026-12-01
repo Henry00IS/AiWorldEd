@@ -149,7 +149,6 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
   private gear: PlayerGravityGear = PLAYER_GRAVITY_GEAR_DEFAULT;
   private stance: PlayerStanceKind = 'none';
   private boots: PlayerCharacterBoots | null = null;
-  private lastFrameHeight = 0;
 
   /**
    * Creates the character; the body appears once the model is loaded.
@@ -314,11 +313,12 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
    * @param deltaSeconds Frame time.
    */
   private animate(deltaSeconds: number): void {
-    const rise = this.frameFeet.y - this.lastFrameHeight;
-    this.lastFrameHeight = this.frameFeet.y;
     const reach = this.reach ? this.pivot.toFramePoint(this.reach, this.frameReach) : null;
     this.animator.setReach(reach);
-    this.animator.setHandTargets(this.holdHands.update(this.body, this.stance, rise) ?? this.frameHands.of(this.hands));
+    this.animator.setHandTargets(
+      this.holdHands.update(this.body, this.stance, deltaSeconds) ?? this.frameHands.of(this.hands),
+    );
+    this.animator.setLegsFree(this.stance !== 'none');
     if (!this.rig) return;
     this.animator.update(
       this.rig.root,

@@ -61,7 +61,7 @@ describe('gravity gear networking', () => {
     const entry = playerGravityEntry(1, new THREE.Vector3(), playerGravityWireDefault());
     entry.payload[0] = 200;
     entry.payload[1] = 200;
-    expect(playerGravityEntryRead(entry)).toMatchObject({ gear: 'boots', stance: 'none' });
+    expect(playerGravityEntryRead(entry)).toMatchObject({ gear: 'none', stance: 'none' });
   });
 
   it('shows changes once and goes back to the default on a full snapshot without the entry', () => {

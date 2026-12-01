@@ -53,7 +53,6 @@ export class PlayerCharacterAvatar {
   private handTargets: PlayerCharacterHandTargets | null = null;
   private readonly frameReach = new THREE.Vector3();
   private readonly stepWorld = new THREE.Vector3();
-  private lastFrameHeight = 0;
   private isMetal = false;
   private boots: PlayerCharacterBoots | null = null;
 
@@ -126,12 +125,13 @@ export class PlayerCharacterAvatar {
       return;
     }
     const frameFeet = this.pivot.begin(feet, frame);
-    const rise = frameFeet.y - this.lastFrameHeight;
-    this.lastFrameHeight = frameFeet.y;
     const root = this.resolveLocomotionRoot(frameFeet, body.getFacingYawRadians(), viewMode);
     const reach = this.reach ? this.pivot.toFramePoint(this.reach, this.frameReach) : null;
     this.animator.setReach(reach);
-    this.animator.setHandTargets(this.holdHands.update(root, stance, rise) ?? this.frameHands.of(this.handTargets));
+    this.animator.setHandTargets(
+      this.holdHands.update(root, stance, deltaSeconds) ?? this.frameHands.of(this.handTargets),
+    );
+    this.animator.setLegsFree(stance !== 'none');
     this.animator.update(root, this.frameBody.of(body), deltaSeconds);
     if (viewMode === 'third_person' && this.rig) {
       this.animator.pose(this.rig, this.frameBody);

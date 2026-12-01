@@ -70,7 +70,7 @@ function entry(sent: Sent): PresenceEntry {
  *
  * @param seconds Duration.
  * @param state Sent state at a time in seconds (null sends nothing).
- * @param gear Gear state shown (null: the default, gravity boots upright).
+ * @param gear Gear state shown (null: the default, no gear, upright).
  * @returns Character, the sounds it played with their times, and the end time.
  */
 function drive(
@@ -104,13 +104,13 @@ function drive(
 }
 
 /**
- * Times between footsteps (metal clangs with the default gravity boots).
+ * Times between footsteps (plain steps with the default, no gear).
  *
  * @param sounds Played sounds.
  * @returns Intervals in milliseconds.
  */
 function stepIntervals(sounds: { kind: string; now: number }[]): number[] {
-  const steps = sounds.filter((sound) => sound.kind === 'clang').map((sound) => sound.now);
+  const steps = sounds.filter((sound) => sound.kind === 'step').map((sound) => sound.now);
   return steps.slice(1).map((time, index) => time - (steps[index] ?? 0));
 }
 
@@ -128,7 +128,7 @@ describe('CharacterCollaborationPresence', () => {
     const runSteps = stepIntervals(run.sounds.filter((sound) => sound.now > 1500));
     const runMean = runSteps.reduce((sum, value) => sum + value, 0) / runSteps.length;
     expect(runMean).toBeLessThan(walkMean);
-    expect(run.sounds.every((sound) => sound.kind === 'clang')).toBe(true);
+    expect(run.sounds.every((sound) => sound.kind === 'step')).toBe(true);
   });
 
   it('stands idle and comes to rest without footsteps', () => {
@@ -168,10 +168,10 @@ describe('CharacterCollaborationPresence', () => {
     expect(teleport.sounds).toEqual([]);
   });
 
-  it('steps softly without gravity boots', () => {
-    const walk = drive(3, (t) => ({ x: 3 * t }), { gear: 'none', stance: 'none', frame: new THREE.Quaternion() });
+  it('clangs with gravity boots', () => {
+    const walk = drive(3, (t) => ({ x: 3 * t }), { gear: 'boots', stance: 'none', frame: new THREE.Quaternion() });
     expect(walk.sounds.length).toBeGreaterThan(2);
-    expect(walk.sounds.every((sound) => sound.kind === 'step')).toBe(true);
+    expect(walk.sounds.every((sound) => sound.kind === 'clang')).toBe(true);
   });
 
   it('stands on the ceiling with the feet where they were sent, the head and tag hanging below', () => {

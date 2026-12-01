@@ -60,7 +60,7 @@ export class PlayerGravityGearSet {
     return this.getGear();
   }
 
-  /** Puts the boots back on and lets go (entering play mode). */
+  /** Takes the gear back off and lets go (entering play mode). */
   reset(): void {
     this.stance.letGo();
     this.wear(PLAYER_GRAVITY_GEAR_DEFAULT);

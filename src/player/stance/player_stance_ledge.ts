@@ -18,6 +18,7 @@ export interface PlayerStanceLedge {
 }
 
 const WALL_PROBE_HEIGHT_METERS = 0.9;
+const WALL_PROBE_STEP_METERS = 0.1;
 const WALL_REACH_METERS = PLAYER_COLLIDER_RADIUS_METERS + 0.45;
 const WALL_MIN_LEVEL_NORMAL = 0.7;
 const TOP_INSET_METERS = 0.15;
@@ -59,17 +60,19 @@ export function playerStanceLedgeFind(
   maxRise: number,
   out: PlayerStanceLedge,
 ): boolean {
-  if (!playerStanceLedgeWall(world, feet, facing, out)) return false;
+  if (!playerStanceLedgeWall(world, feet, facing, maxRise, out)) return false;
   if (!playerStanceLedgeTop(world, feet, minRise, maxRise, out)) return false;
   return playerStanceLedgeClear(world, out);
 }
 
 /**
- * Finds the wall in front of the chest.
+ * Finds the wall in front of the body: at chest height, or higher up to just
+ * below the highest top (so a thin lip such as a bridge's edge is found too).
  *
  * @param world Collision world.
  * @param feet Feet position.
  * @param facing Direction toward the wall.
+ * @param maxRise Highest top above the feet.
  * @param out Ledge whose wall and normal are written.
  * @returns True when a steep wall is in reach.
  */
@@ -77,19 +80,23 @@ function playerStanceLedgeWall(
   world: PlayerCollisionWorld,
   feet: THREE.Vector3,
   facing: THREE.Vector3,
+  maxRise: number,
   out: PlayerStanceLedge,
 ): boolean {
   inward.set(facing.x, 0, facing.z);
   if (inward.lengthSq() < 1e-6) return false;
   inward.normalize();
-  probe.copy(feet).setY(feet.y + WALL_PROBE_HEIGHT_METERS);
-  const hit = world.raycastNearest(probe, inward, WALL_REACH_METERS);
-  if (!hit) return false;
-  out.normal.set(hit.normal.x, 0, hit.normal.z);
-  if (out.normal.length() < WALL_MIN_LEVEL_NORMAL) return false;
-  out.normal.normalize();
-  out.wall.copy(hit.point);
-  return true;
+  for (let height = WALL_PROBE_HEIGHT_METERS; height < maxRise; height += WALL_PROBE_STEP_METERS) {
+    probe.copy(feet).setY(feet.y + height);
+    const hit = world.raycastNearest(probe, inward, WALL_REACH_METERS);
+    if (!hit) continue;
+    out.normal.set(hit.normal.x, 0, hit.normal.z);
+    if (out.normal.length() < WALL_MIN_LEVEL_NORMAL) return false;
+    out.normal.normalize();
+    out.wall.copy(hit.point);
+    return true;
+  }
+  return false;
 }
 
 /**
