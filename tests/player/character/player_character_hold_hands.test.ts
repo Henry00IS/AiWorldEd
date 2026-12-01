@@ -42,8 +42,8 @@ function drive(
 }
 
 /**
- * Returns which hand moved on each frame it changed, collapsing runs: the
- * order the hands went for new grips in.
+ * Returns which hand moved on each frame it changed, collapsing runs: the order
+ * the hands went for new grips in.
  *
  * @param frames Frames.
  * @returns 'L'/'R' sequence.

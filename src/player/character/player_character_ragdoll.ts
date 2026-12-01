@@ -312,9 +312,7 @@ export class PlayerCharacterRagdoll {
     if (!this.live || pelvis.position.distanceTo(this.pelvisFrom) > RAGDOLL_TELEPORT_METERS)
       this.restart(velocity, deltaSeconds);
     this.simulate(reach, deltaSeconds);
-    const rate = on ? RAGDOLL_BLEND_IN_PER_SECOND : RAGDOLL_BLEND_OUT_PER_SECOND;
-    this.weight += ((on ? 1 : 0) - this.weight) * (1 - Math.exp(-rate * deltaSeconds));
-    if (!on && this.weight < 0.01) this.weight = 0;
+    this.blend(on, deltaSeconds);
     this.write();
     if (this.weight === 0) this.live = false;
   }
@@ -327,6 +325,18 @@ export class PlayerCharacterRagdoll {
     this.live = false;
     this.legsOnly = false;
     this.weight = 0;
+  }
+
+  /**
+   * Blends the ragdoll in (on) or back out toward the animated pose.
+   *
+   * @param on Whether the ragdoll takes the pose.
+   * @param deltaSeconds Frame time.
+   */
+  private blend(on: boolean, deltaSeconds: number): void {
+    const rate = on ? RAGDOLL_BLEND_IN_PER_SECOND : RAGDOLL_BLEND_OUT_PER_SECOND;
+    this.weight += ((on ? 1 : 0) - this.weight) * (1 - Math.exp(-rate * deltaSeconds));
+    if (!on && this.weight < 0.01) this.weight = 0;
   }
 
   /**

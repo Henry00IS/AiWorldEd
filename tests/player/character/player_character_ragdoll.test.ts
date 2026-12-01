@@ -174,7 +174,9 @@ describe('PlayerCharacterRagdoll', () => {
     }
     expect(armMoved).toBeLessThan(1e-6);
     expect(legSwing).toBeGreaterThan(0.02);
-    const leg = at(rig, PLAYER_CHARACTER_BONE.lowerLegLeft).sub(at(rig, PLAYER_CHARACTER_BONE.upperLegLeft)).normalize();
+    const leg = at(rig, PLAYER_CHARACTER_BONE.lowerLegLeft)
+      .sub(at(rig, PLAYER_CHARACTER_BONE.upperLegLeft))
+      .normalize();
     expect(-leg.y).toBeGreaterThan(0.9);
     ragdoll.dispose();
   });

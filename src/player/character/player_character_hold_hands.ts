@@ -191,7 +191,8 @@ export class PlayerCharacterHoldHands implements PlayerCharacterHandTargets {
 
   /**
    * Keeps a world grip on the held surface: the edge's height and the wall's
-   * face while hanging, the wall's face while climbing (pulling up leaves it be).
+   * face while hanging, the wall's face while climbing (pulling up leaves it
+   * be).
    *
    * @param root Character root.
    * @param grip World grip (moved).
@@ -222,8 +223,8 @@ export class PlayerCharacterHoldHands implements PlayerCharacterHandTargets {
 
   /**
    * Lets the hand farthest from where it would hold go for a new grip once it
-   * is a stride off (a little off while still), while the other one holds; on
-   * a tie the hand on the side moved toward leads.
+   * is a stride off (a little off while still), while the other one holds; on a
+   * tie the hand on the side moved toward leads.
    *
    * @param root Character root.
    */

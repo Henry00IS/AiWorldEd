@@ -29,7 +29,10 @@ describe('playerStanceLedgeFind', () => {
     expect(playerStanceLedgeFind(world, new THREE.Vector3(0, 1.2, 1.6), TOWARD, 1.2, 2.2, ledge)).toBe(true);
     expect(ledge.top.y).toBeCloseTo(3, 5);
     expect(ledge.normal.z).toBeCloseTo(-1, 5);
-    expect(playerStanceLedgeHangFeet(ledge, new THREE.Vector3()).y).toBeCloseTo(3 - PLAYER_STANCE_HANG_BELOW_TOP_METERS, 5);
+    expect(playerStanceLedgeHangFeet(ledge, new THREE.Vector3()).y).toBeCloseTo(
+      3 - PLAYER_STANCE_HANG_BELOW_TOP_METERS,
+      5,
+    );
     expect(playerStanceLedgeStand(ledge, new THREE.Vector3()).z).toBeGreaterThan(2.3);
   });
 

@@ -81,8 +81,8 @@ const PLAYER_TOY_PICKER_GEAR_ICONS: Readonly<Record<PlayerGravityGear, string>> 
  * with an empty-hands slot and one slot per toy. The keys 1-6 (and the wheel in
  * first person) move the selection; it shows the selected slot's name and dims
  * when left alone. A separate gear slot (key 7) shows the gear on the feet,
- * with an item block raised above it showing the gear the next press of 7
- * puts on.
+ * with an item block raised above it showing the gear the next press of 7 puts
+ * on.
  */
 export class PlayerToyPicker {
   private readonly element: HTMLDivElement;
@@ -208,7 +208,10 @@ export class PlayerToyPicker {
     return slot;
   }
 
-  /** Draws the gear icon, its key and the item block (the gear the next press puts on). */
+  /**
+   * Draws the gear icon, its key and the item block (the gear the next press
+   * puts on).
+   */
   private renderGear(): void {
     const slot = this.gearSlot;
     slot.dataset['gear'] = this.gear;
