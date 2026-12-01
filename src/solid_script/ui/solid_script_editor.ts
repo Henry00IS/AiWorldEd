@@ -238,14 +238,15 @@ export class SolidScriptEditor extends PanelFloating {
   }
 
   /**
-   * Returns whether the window edits a generator's script.
+   * Returns whether the window edits a generator's script. A fresh copy of the
+   * same generator, such as one a shared session put in its place, counts too.
    *
    * @param node Generator node.
    * @param stepId Modifier id.
    * @returns True when it does.
    */
   matches(node: THREE.Object3D, stepId: string): boolean {
-    return this.session.node === node && this.session.stepId === stepId;
+    return this.session.node.uuid === node.uuid && this.session.stepId === stepId;
   }
 
   /**
@@ -254,7 +255,7 @@ export class SolidScriptEditor extends PanelFloating {
    * @returns Generator node and its script step.
    */
   generator(): { node: THREE.Object3D; stepId: string } {
-    return { node: this.target.volume, stepId: this.target.stepId };
+    return { node: this.session.node, stepId: this.session.stepId };
   }
 
   /**
