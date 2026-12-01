@@ -49,7 +49,8 @@ export function buildBrushEditCage(
 }
 
 /**
- * Composes brush instance local matrix with the solid root world matrix.
+ * Composes the brush model-space matrix (through any CSG groups) with the solid
+ * root world matrix.
  *
  * @param solidModel Solid model.
  * @param instance Brush instance.
@@ -58,7 +59,7 @@ export function buildBrushEditCage(
 function buildBrushWorldMatrix(solidModel: SolidModel, instance: SolidBrushInstance): THREE.Matrix4 {
   const root = solidModel.root;
   root.updateMatrixWorld(true);
-  const local = instance.getLocalMatrix();
+  const local = instance.getModelSpaceMatrix();
   return root.matrixWorld.clone().multiply(local);
 }
 

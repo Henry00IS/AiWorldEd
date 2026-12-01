@@ -629,7 +629,7 @@ export class EditLoopCutTool extends Tool {
     if (!instance) {
       return target.solidModel.root.matrixWorld.clone();
     }
-    return target.solidModel.root.matrixWorld.clone().multiply(instance.getLocalMatrix());
+    return target.solidModel.root.matrixWorld.clone().multiply(instance.getModelSpaceMatrix());
   }
 
   /**
