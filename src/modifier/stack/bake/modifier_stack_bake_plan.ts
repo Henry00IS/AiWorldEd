@@ -326,9 +326,11 @@ function modifierStackBakeSmoothShapeOf(instance: SolidBrushInstance): ModifierS
 
 /**
  * Recentres a derived brush on its vertex centroid so the new authored brush
- * gets a sensible pivot; UVs follow so textures do not move.
+ * gets a sensible pivot; UVs follow so textures do not move. A piece posed in
+ * its solid, such as one of a generator that keeps a texture frame from another
+ * solid, is first expressed in model space.
  *
- * @param derived Derived brush in model space.
+ * @param derived Derived brush, in model space or posed in it.
  * @param anchor Scene-order anchor of its unit.
  * @returns Creation record.
  */
@@ -336,12 +338,14 @@ function modifierStackBakeCreationOf(
   derived: SolidBrushInstance,
   anchor: ModifierStackBakeCreation['anchor'],
 ): Omit<ModifierStackBakeCreation, 'groups'> {
-  const center = new THREE.Vector3();
-  for (const vertex of derived.brush.vertices) center.add(vertex);
-  center.divideScalar(Math.max(1, derived.brush.vertices.length));
+  const pose = derived.getModelSpaceMatrix();
   const brush = derived.brush.clone();
+  brush.transformVertices(pose);
+  const center = new THREE.Vector3();
+  for (const vertex of brush.vertices) center.add(vertex);
+  center.divideScalar(Math.max(1, brush.vertices.length));
   brush.transformVertices(new THREE.Matrix4().makeTranslation(-center.x, -center.y, -center.z));
-  const shift = new THREE.Matrix4().makeTranslation(center.x, center.y, center.z);
+  const shift = pose.invert().multiply(new THREE.Matrix4().makeTranslation(center.x, center.y, center.z));
   const smooth = modifierSmoothFaces(derived);
   const surfaces = derived.brush.faces.map((_, index) => {
     const surface = derived.getFaceSurface(index);

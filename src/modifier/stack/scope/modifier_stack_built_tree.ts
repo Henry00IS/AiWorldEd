@@ -51,7 +51,7 @@ export interface ModifierStackBuiltSources {
   authored: ReadonlyMap<string, SolidBrushInstance>;
   /** Pieces each generator node of the solid built, in solid space. */
   generators: ReadonlyMap<THREE.Object3D, readonly ModifierStackUnit[]>;
-  /** Solid-to-world matrix, the space of generator pieces. */
+  /** Solid-to-world matrix, the space generator pieces are posed in. */
   solidToWorld: THREE.Matrix4;
   /** Modifier volume. */
   volume: THREE.Object3D;
@@ -152,7 +152,9 @@ function modifierStackBuiltLeafBuild(
   const id = SolidBrushVisual.getBrushId(mesh);
   const brush = id ? sources.authored.get(id) : undefined;
   if (!brush || !brush.visible || (brush.mesh && isSolidBrushMarkedNonConvex(brush.mesh))) return [];
-  const toWorld = generator ? sources.solidToWorld : (brush.mesh ?? mesh).matrixWorld;
+  const toWorld = generator
+    ? sources.solidToWorld.clone().multiply(brush.getLocalMatrix())
+    : (brush.mesh ?? mesh).matrixWorld;
   const planes = modifierStackPoseTouches(brush, sources.volume, toWorld)
     ? modifierStackBuiltPlanes(brush, toWorld)
     : null;

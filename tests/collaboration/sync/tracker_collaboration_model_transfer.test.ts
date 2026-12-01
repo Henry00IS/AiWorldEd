@@ -19,6 +19,13 @@ import {
   fixtureResultTriangles,
   fixtureWorldMatrix,
 } from '../../outliner/commands/fixture_model_transfer.js';
+import {
+  fixtureUvCompare,
+  fixtureUvScene,
+  fixtureUvTriangles,
+  type FixtureUvTriangle,
+} from '../../outliner/commands/fixture_model_transfer_uv.js';
+import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
 
 const OWNER = 1;
 const JOINER = 2;
@@ -152,6 +159,43 @@ function relay(tracker: TrackerCollaboration, joiner: ReplicaCollaborationScene)
   return commit;
 }
 
+/**
+ * Creates an owner replica of a UV fixture holding a stairs generator, saved
+ * and loaded like editor content, and a joiner synced from its snapshot.
+ *
+ * @returns Owner, joiner and the generator node's name.
+ */
+function generatorReplicasPair(): {
+  owner: ReplicaCollaborationScene;
+  joiner: ReplicaCollaborationScene;
+  nodeName: string;
+} {
+  const scene = fixtureUvScene('stairs generator', { source: true, target: false });
+  const normalized = new THREE.Group();
+  new SceneDeserializer().deserialize(new SceneSerializer().serialize(scene.world), normalized);
+  normalized.updateMatrixWorld(true);
+  const owner = new ReplicaCollaborationScene(normalized);
+  owner.locks.selfSet(OWNER);
+  owner.baselineInitialize();
+  const joiner = new ReplicaCollaborationScene(new THREE.Group());
+  joiner.locks.selfSet(JOINER);
+  joiner.snapshotApply(JSON.parse(JSON.stringify(owner.snapshotStates())));
+  return { owner, joiner, nodeName: scene.mover.name };
+}
+
+/**
+ * Expects two compiles to render the same texture coordinates everywhere.
+ *
+ * @param before Triangles of one compile.
+ * @param after Triangles of the other.
+ */
+function expectSameUvs(before: readonly FixtureUvTriangle[], after: readonly FixtureUvTriangle[]): void {
+  const comparison = fixtureUvCompare(before, after);
+  expect(comparison.samples).toBeGreaterThan(0);
+  expect(comparison.unmatched).toBe(0);
+  expect(comparison.worst).toBeLessThan(1e-5);
+}
+
 describe('collaboration sync of moves between solid models', () => {
   it('replicates a brush and a CSG group moving to another solid, with the same result on the joiner', () => {
     const { owner, joiner } = replicasPair();
@@ -179,5 +223,27 @@ describe('collaboration sync of moves between solid models', () => {
     relay(tracker, joiner);
     expectReplicasMatch(owner, joiner);
     expect(SOLID_NAMES.map((name) => fixtureResultTriangles(modelNamed(joiner, name)))).toEqual(before);
+  });
+
+  it('replicates the texture frame of a generator moved to another solid, so the joiner renders the same UVs', () => {
+    const { owner, joiner, nodeName } = generatorReplicasPair();
+    const tracker = new TrackerCollaboration(owner, 1 << 20);
+    const before = fixtureUvTriangles(joiner.world);
+    const node = owner.world.getObjectByName(nodeName);
+    const target = modelNamed(owner, 'UV Target Solid');
+    if (!node) throw new Error('generator missing');
+    lockSubtrees(owner, [node]);
+    const stack = new CommandStack(8);
+    stack.push(new CommandObjectModelTransfer([{ object: node, newParent: target.root, insertBefore: null }]));
+    expect(relay(tracker, joiner).reverted).toEqual([]);
+    const joinerNode = joiner.world.getObjectByName(nodeName);
+    expect(ModifierVolume.read(node).uvFrame).toHaveLength(16);
+    expect(joinerNode && ModifierVolume.read(joinerNode).uvFrame).toEqual(ModifierVolume.read(node).uvFrame);
+    expectSameUvs(before, fixtureUvTriangles(joiner.world));
+    stack.undo();
+    SolidModel.refreshAfterHistoryChange(owner.world);
+    relay(tracker, joiner);
+    expect(joinerNode && ModifierVolume.read(joinerNode).uvFrame).toBeUndefined();
+    expectSameUvs(before, fixtureUvTriangles(joiner.world));
   });
 });

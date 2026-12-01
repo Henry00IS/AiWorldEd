@@ -85,6 +85,27 @@ materials and UVs. It joins the CSG order of the receiving solid where you drop
 it, so the result is the same as if it had been built there. Only the two solids
 involved rebuild, and one **Undo** moves everything back.
 
+Textures look exactly as they did before the move, whatever the **UVs stick to
+brush** setting of either solid. Generators whose faces use the default texture
+projection (for example Stairs steps) remember the old solid's texture frame, so
+their UVs do not shift with the new solid's rotation or scale; the frame is
+saved, sent to collaborators, and kept when you bake the generator into
+brushes. Moving the generator back to its original solid clears the frame.
+
+A few cases can differ by a hair or not at all exactly:
+
+- When the receiving solid is stretched unevenly (different X, Y and Z scale),
+  brushes and CSG groups stay exact by baking the stretch into their geometry,
+  but generators and modifier volumes keep a box shape and so cannot follow the
+  stretch exactly. A local-space bevel on such a brush also changes slightly.
+- Moving between a mirrored solid (negative scale) and an unmirrored one keeps
+  the geometry but not a generator's texture frame.
+- A bevel volume over Stairs can differ by a fraction of a texel on the small
+  chamfer faces, and a shatter volume over Stairs can pick the other face's
+  mapping where two steps touch.
+- Overlapping array copies can differ in the last few digits, because the CSG is
+  recomputed in the new solid.
+
 A modifier volume (such as a Bevel Volume) inside a solid model follows the
 same order. It affects only brushes and generators of its own parent (the CSG
 group or solid root it sits in) that come before it there; anything after it,

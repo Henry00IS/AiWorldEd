@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { UndoCommand } from '@/commands/command_undo.js';
 import { SolidModel } from '@/solid/model/solid_model.js';
 import { SolidHierarchyModelTransfer } from '@/solid/model/hierarchy/solid_hierarchy_model_transfer.js';
+import { SolidHierarchyTransferFidelity } from '@/solid/model/hierarchy/solid_hierarchy_transfer_fidelity.js';
 import { CommandObjectReparent } from './command_object_reparent.js';
 import type { ReparentMove } from './command_object_objects_reparent.js';
 
@@ -15,6 +16,8 @@ interface CommandObjectModelTransferStep {
   source: SolidModel | null;
   /** Solid whose tree receives the subtree, or null outside solids. */
   target: SolidModel | null;
+  /** Exact poses, compensated geometry and texture frames of both sides. */
+  fidelity: SolidHierarchyTransferFidelity;
 }
 
 /**
@@ -23,12 +26,14 @@ interface CommandObjectModelTransferStep {
  * Moves of modifier volumes into or out of solid trees may share the batch.
  * Each subtree keeps its world placement and its objects, so selection and
  * names survive; its brushes change owner with their ids, operations and
- * surfaces. Execute and undo each recompile only the solids involved, so one
- * Ctrl+Z restores the whole batch.
+ * surfaces, and every face keeps the texture coordinates it rendered with.
+ * Execute and undo each recompile only the solids involved, so one Ctrl+Z
+ * restores the whole batch exactly.
  */
 export class CommandObjectModelTransfer implements UndoCommand {
   private readonly steps: CommandObjectModelTransferStep[];
   private executed = false;
+  private settled = false;
 
   /**
    * Creates a transfer from ordered moves whose objects and parents all sit in
@@ -63,7 +68,8 @@ export class CommandObjectModelTransfer implements UndoCommand {
     const source = SolidModel.fromObject(move.object);
     const target = SolidModel.fromObject(move.newParent);
     const reparent = new CommandObjectReparent(move.object, move.newParent, move.insertBefore);
-    return { reparent, object: move.object, source, target };
+    const fidelity = new SolidHierarchyTransferFidelity(move.object, source, target);
+    return { reparent, object: move.object, source, target, fidelity };
   }
 
   /** Moves every subtree into its destination and recompiles the solids. */
@@ -71,11 +77,30 @@ export class CommandObjectModelTransfer implements UndoCommand {
     if (this.executed) return;
     const transfer = new SolidHierarchyModelTransfer();
     for (const step of this.steps) {
-      step.reparent.execute();
+      this.stepExecute(step);
       transfer.ownershipMove(step.object, step.source, step.target);
     }
     transfer.refresh();
     this.executed = true;
+    this.settled = true;
+  }
+
+  /**
+   * Reparents one subtree: the first time it settles the compensation that
+   * keeps the subtree looking the same, later times it restores that exact
+   * result.
+   *
+   * @param step Step to apply.
+   */
+  private stepExecute(step: CommandObjectModelTransferStep): void {
+    if (this.settled) {
+      step.reparent.execute();
+      step.fidelity.applyAfter();
+      return;
+    }
+    step.fidelity.capture();
+    step.reparent.execute();
+    step.fidelity.settle();
   }
 
   /** Moves every subtree back in reverse order and recompiles the solids. */
@@ -86,6 +111,7 @@ export class CommandObjectModelTransfer implements UndoCommand {
       const step = this.steps[index];
       if (!step) continue;
       step.reparent.undo();
+      step.fidelity.applyBefore();
       transfer.ownershipMove(step.object, step.target, step.source);
     }
     transfer.refresh();

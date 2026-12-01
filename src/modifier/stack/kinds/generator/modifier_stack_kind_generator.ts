@@ -26,6 +26,11 @@ import {
 import { modifierStackCapSurfaces, modifierStackCapTexturesApply } from './modifier_stack_generator_cap_textures.js';
 import { MODIFIER_STACK_SHAPE_EPSILON } from './modifier_stack_generator_shapes.js';
 import { modifierStackGeneratorSmoothTag } from './modifier_stack_generator_smooth.js';
+import {
+  modifierStackGeneratorUvFrameMeshPose,
+  modifierStackGeneratorUvFramePlace,
+  modifierStackGeneratorUvFrameRead,
+} from './modifier_stack_generator_uv_frame.js';
 import { modifierSmoothTagSet, type ModifierSmoothTag } from '@/modifier/smooth/modifier_smooth_shading.js';
 
 /**
@@ -184,15 +189,21 @@ export abstract class ModifierStackKindGeneratorBase extends ModifierStackKind {
     },
   ): ModifierStackUnit {
     const id = `${context.volume.uuid}#${context.step.id}:${index}`;
-    const frame = modifierStackFrame(context.volume, 'volume');
-    const toLocal = context.solidRoot.matrixWorld.clone().invert().multiply(frame);
-    piece.transformVertices(toLocal);
+    const uvFrame = modifierStackGeneratorUvFrameRead(context.volume);
+    const toLocal = context.solidRoot.matrixWorld
+      .clone()
+      .invert()
+      .multiply(modifierStackFrame(context.volume, 'volume'));
+    const toTextureSpace = uvFrame ? uvFrame.clone().multiply(toLocal) : toLocal;
+    piece.transformVertices(toTextureSpace);
     const brush = new SolidBrushInstance(id, context.step.name, piece, look.operation);
-    this.pieceSurfacesApply(brush, look.surfaces, toLocal);
+    this.pieceSurfacesApply(brush, look.surfaces, toTextureSpace);
     modifierStackGeneratorTextureApply(brush, look.parameters, look.caps);
     modifierStackCapTexturesApply(brush, look.textures);
+    if (uvFrame) modifierStackGeneratorUvFramePlace(brush, uvFrame);
     if (look.smooth) modifierSmoothTagSet(brush, look.smooth);
     brush.mesh = modifierStackDerivedMesh(id, null);
+    if (uvFrame) modifierStackGeneratorUvFrameMeshPose(brush);
     context.staging.add(brush.mesh);
     brush.mesh.updateMatrixWorld(true);
     return { tree: brush.mesh, brushes: [brush], authored: false, origin: null };
