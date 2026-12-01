@@ -31,6 +31,11 @@ import {
   PLAYER_GRAPPLE_WALL_FRICTION_PER_SECOND,
 } from '@/player/grapple/player_grapple_constants.js';
 import { playerGrappleClimb } from '@/player/grapple/player_grapple_physics.js';
+import type { PlayerBodyGravity, PlayerBodyStance } from './player_body_hooks.js';
+import {
+  PLAYER_GRAVITY_VIEW_AIR_RATE_PER_SECOND,
+  PLAYER_GRAVITY_VIEW_RATE_PER_SECOND,
+} from '@/player/gravity/player_gravity_constants.js';
 
 /** Something pulling the body, such as the grapple beam. */
 export interface PlayerBodyPull {
@@ -53,7 +58,12 @@ export interface PlayerBodyPull {
   ): boolean;
 }
 
-/** Live play-mode body transform, velocity, and facing. */
+/**
+ * Live play-mode body transform, velocity, and facing. Horizontal and vertical
+ * are relative to the body's up: world up, unless gravity boots stand the body
+ * on a wall or a ceiling. Facing yaw is measured in the look's gravity frame
+ * carried onto that up.
+ */
 export class PlayerBodyState {
   private readonly feetPosition: THREE.Vector3;
   private verticalVelocity: number;
@@ -80,6 +90,14 @@ export class PlayerBodyState {
   private readonly scratchTargetVelocity: THREE.Vector3;
   private readonly scratchVelocity = new THREE.Vector3();
   private readonly collisionScratch: PlayerCollisionScratch;
+  private readonly up: THREE.Vector3;
+  private readonly acceleration = new THREE.Vector3(0, -PLAYER_GRAVITY_METERS_PER_SECOND_SQUARED, 0);
+  private readonly basis = new THREE.Quaternion();
+  private readonly basisInverse = new THREE.Quaternion();
+  private gravity: PlayerBodyGravity | null = null;
+  private stance: PlayerBodyStance | null = null;
+  private isHolding = false;
+  private readonly viewShift = new THREE.Vector3();
 
   /** Creates a body at the world origin. */
   constructor() {
@@ -101,6 +119,7 @@ export class PlayerBodyState {
     this.scratchRight = new THREE.Vector3();
     this.scratchTargetVelocity = new THREE.Vector3();
     this.collisionScratch = createPlayerCollisionScratch();
+    this.up = this.collisionScratch.up;
   }
 
   /**
@@ -131,6 +150,13 @@ export class PlayerBodyState {
     this.wantsRun = false;
     this.isPulled = false;
     this.climbRemaining = 0;
+    this.isHolding = false;
+    this.viewShift.set(0, 0, 0);
+    this.up.copy(THREE.Object3D.DEFAULT_UP);
+    this.acceleration.set(0, -PLAYER_GRAVITY_METERS_PER_SECOND_SQUARED, 0);
+    this.basis.identity();
+    this.basisInverse.identity();
+    world.getCharacterRig()?.orient(this.up);
     playerCollisionForgetSafeFeet(this.collisionScratch);
     this.isGrounded = playerCollisionIsStandingOnGround(world, this.feetPosition);
   }
@@ -190,6 +216,174 @@ export class PlayerBodyState {
    */
   copyHorizontalVelocityTo(target: THREE.Vector3): THREE.Vector3 {
     return target.copy(this.horizontalVelocity);
+  }
+
+  /**
+   * Copies the full velocity (across and along the up) into the target.
+   *
+   * @param target Destination vector.
+   * @returns The target vector.
+   */
+  copyVelocityTo(target: THREE.Vector3): THREE.Vector3 {
+    return target.copy(this.horizontalVelocity).addScaledVector(this.up, this.verticalVelocity);
+  }
+
+  /**
+   * Replaces the full velocity, split across and along the up.
+   *
+   * @param velocity New velocity in world space.
+   */
+  setVelocity(velocity: THREE.Vector3): void {
+    this.verticalVelocity = velocity.dot(this.up);
+    this.horizontalVelocity.copy(velocity).addScaledVector(this.up, -this.verticalVelocity);
+  }
+
+  /**
+   * Returns the body's up direction.
+   *
+   * @returns Unit up (live reference, do not change).
+   */
+  getUp(): THREE.Vector3 {
+    return this.up;
+  }
+
+  /**
+   * Returns the acceleration pulling the body while airborne.
+   *
+   * @returns Acceleration in world space (live reference, change to set it).
+   */
+  getAcceleration(): THREE.Vector3 {
+    return this.acceleration;
+  }
+
+  /**
+   * Turns the body's up by a rotation. A standing body carries its velocity
+   * along (walking over a bend); an airborne one keeps it as it was, so
+   * momentum survives the turn.
+   *
+   * @param turn World rotation.
+   * @param carryVelocity Whether the velocity turns too.
+   */
+  turnUp(turn: THREE.Quaternion, carryVelocity: boolean): void {
+    const velocity = this.copyVelocityTo(this.scratchVelocity);
+    if (carryVelocity) velocity.applyQuaternion(turn);
+    this.up.applyQuaternion(turn).normalize();
+    this.setVelocity(velocity);
+  }
+
+  /**
+   * Moves the feet to a new spot on the ground (stepping onto another surface).
+   *
+   * @param feet New feet position.
+   */
+  placeFeet(feet: THREE.Vector3): void {
+    this.viewShift.add(this.feetPosition).sub(feet);
+    this.feetPosition.copy(feet);
+    this.isGrounded = true;
+    this.coyoteTimeRemaining = PLAYER_COYOTE_TIME_SECONDS;
+    this.verticalVelocity = 0;
+    playerCollisionForgetSafeFeet(this.collisionScratch);
+  }
+
+  /**
+   * Lets go of the ground so the body falls (gear taken off while standing on a
+   * wall, or jumping off a climbed wall).
+   */
+  detach(): void {
+    this.isGrounded = false;
+    this.coyoteTimeRemaining = 0;
+    this.groundSnapSuppressionTimeRemaining = Math.max(this.groundSnapSuppressionTimeRemaining, 0.1);
+  }
+
+  /**
+   * Writes where the camera and the character see the feet: the feet, except
+   * that a step onto another surface glides over instead of jumping.
+   *
+   * @param target Destination.
+   * @returns The target.
+   */
+  copyViewFeetTo(target: THREE.Vector3): THREE.Vector3 {
+    return target.copy(this.feetPosition).add(this.viewShift);
+  }
+
+  /**
+   * Holds the body still in the air (a stance took over) or lets it fall.
+   *
+   * @param feet Feet position while held.
+   */
+  holdAt(feet: THREE.Vector3): void {
+    this.feetPosition.copy(feet);
+    this.horizontalVelocity.set(0, 0, 0);
+    this.verticalVelocity = 0;
+    this.isGrounded = false;
+    this.coyoteTimeRemaining = 0;
+  }
+
+  /**
+   * Returns whether a stance (climbing, hanging) holds the body.
+   *
+   * @returns True while holding on.
+   */
+  getIsHolding(): boolean {
+    return this.isHolding;
+  }
+
+  /**
+   * Returns whether the jump key was held at the last step.
+   *
+   * @returns True while Space is held.
+   */
+  getJumpHeld(): boolean {
+    return this.jumpWasHeld;
+  }
+
+  /**
+   * Faces a world direction across the up at once.
+   *
+   * @param direction Direction to face.
+   */
+  faceToward(direction: THREE.Vector3): void {
+    this.facingYawRadians = this.yawOf(direction);
+  }
+
+  /**
+   * Returns the facing yaw of a world direction, measured in the body's frame.
+   *
+   * @param direction World direction.
+   * @returns Yaw in radians.
+   */
+  yawOf(direction: THREE.Vector3): number {
+    const local = this.scratchVelocity.copy(direction).applyQuaternion(this.basisInverse);
+    return Math.atan2(local.x, local.z);
+  }
+
+  /**
+   * Returns the rotation from the world onto the body's frame (the look's
+   * gravity frame carried onto the body's up).
+   *
+   * @returns Rotation (live reference, do not change).
+   */
+  getBasis(): THREE.Quaternion {
+    return this.basis;
+  }
+
+  /**
+   * Lets a gravity source decide the pull and the up, or plain world gravity.
+   *
+   * @param gravity Gravity source, or null.
+   */
+  setGravity(gravity: PlayerBodyGravity | null): void {
+    this.gravity = gravity;
+  }
+
+  /**
+   * Lets a stance take over the motion while it holds on (climbing, ledge
+   * hanging), or none.
+   *
+   * @param stance Stance, or null.
+   */
+  setStance(stance: PlayerBodyStance | null): void {
+    this.stance = stance;
   }
 
   /**
@@ -266,10 +460,11 @@ export class PlayerBodyState {
   ): void {
     this.tickCoyoteTime(deltaSeconds);
     this.tickGroundSnapSuppression(deltaSeconds);
+    this.gravity?.prepare(this, world, deltaSeconds);
+    this.basisRefresh(look);
+    if (this.stanceHold(inputManager, look, world, deltaSeconds)) return this.facingFinish(look, deltaSeconds, true);
     this.applyJumpEdge(inputManager);
-    if (!this.isGrounded || this.groundSnapSuppressionTimeRemaining > 0) {
-      this.verticalVelocity -= PLAYER_GRAVITY_METERS_PER_SECOND_SQUARED * deltaSeconds;
-    }
+    if (!this.isGrounded || this.groundSnapSuppressionTimeRemaining > 0) this.accelerate(deltaSeconds);
     this.buildHorizontalMotion(inputManager, look, deltaSeconds);
     this.applyPull(deltaSeconds);
     this.horizontalDelta.copy(this.horizontalVelocity).multiplyScalar(deltaSeconds);
@@ -293,8 +488,69 @@ export class PlayerBodyState {
       this.coyoteTimeRemaining = PLAYER_COYOTE_TIME_SECONDS;
       this.verticalVelocity = 0;
     }
+    if (this.stance?.seek(this, world)) this.isHolding = true;
+    this.gravity?.settle(this, world);
+    this.facingFinish(look, deltaSeconds, lockFacingToLookYaw);
+  }
+
+  /**
+   * Gives the step to the stance while it holds the body.
+   *
+   * @param inputManager Keyboard input.
+   * @param look Look state.
+   * @param world Collision world.
+   * @param deltaSeconds Step in seconds.
+   * @returns True when the stance moved the body this step.
+   */
+  private stanceHold(
+    inputManager: ManagerInput,
+    look: PlayerLookState,
+    world: PlayerCollisionWorld,
+    deltaSeconds: number,
+  ): boolean {
+    this.isHolding = this.stance?.hold(this, inputManager, look, world, deltaSeconds) ?? false;
+    if (this.isHolding) this.jumpWasHeld = playerMovementIsJumpHeld(inputManager);
+    return this.isHolding;
+  }
+
+  /**
+   * Ends a step: the speed for the animation, the facing, then the look's frame
+   * eased onto the up (the yaw it hands back turns the facing along).
+   *
+   * @param look Look state.
+   * @param deltaSeconds Step in seconds.
+   * @param lockFacingToLookYaw True in first person (a held body keeps its
+   *   facing).
+   */
+  private facingFinish(look: PlayerLookState, deltaSeconds: number, lockFacingToLookYaw: boolean): void {
     this.planarSpeed = this.horizontalVelocity.length();
-    this.updateFacingYaw(look, deltaSeconds, lockFacingToLookYaw);
+    if (!this.isHolding) this.updateFacingYaw(look, deltaSeconds, lockFacingToLookYaw);
+    const rate = this.isGrounded ? PLAYER_GRAVITY_VIEW_RATE_PER_SECOND : PLAYER_GRAVITY_VIEW_AIR_RATE_PER_SECOND;
+    this.facingYawRadians += look.easeFrameToward(this.up, deltaSeconds, rate);
+    this.viewShift.multiplyScalar(Math.exp(-PLAYER_GRAVITY_VIEW_RATE_PER_SECOND * deltaSeconds));
+    this.basisRefresh(look);
+  }
+
+  /**
+   * Carries the look's gravity frame onto the body's up.
+   *
+   * @param look Look state.
+   */
+  private basisRefresh(look: PlayerLookState): void {
+    look.frame.copyBasisFor(this.up, this.basis);
+    this.basisInverse.copy(this.basis).invert();
+  }
+
+  /**
+   * Applies the airborne acceleration, split across and along the up.
+   *
+   * @param deltaSeconds Step in seconds.
+   */
+  private accelerate(deltaSeconds: number): void {
+    const along = this.acceleration.dot(this.up);
+    this.verticalVelocity += along * deltaSeconds;
+    this.horizontalVelocity.addScaledVector(this.acceleration, deltaSeconds);
+    this.horizontalVelocity.addScaledVector(this.up, -along * deltaSeconds);
   }
 
   /**
@@ -305,7 +561,7 @@ export class PlayerBodyState {
    * @param deltaSeconds Frame delta.
    */
   private applyPull(deltaSeconds: number): void {
-    const velocity = this.scratchVelocity.copy(this.horizontalVelocity).setY(this.verticalVelocity);
+    const velocity = this.copyVelocityTo(this.scratchVelocity);
     const climbing = this.jumpWasHeld;
     this.isPulled = this.puller?.pull(this.feetPosition, velocity, this.isGrounded, climbing, deltaSeconds) ?? false;
     if (!this.isPulled) {
@@ -314,8 +570,7 @@ export class PlayerBodyState {
       return;
     }
     this.climbRemaining = climbing ? PLAYER_GRAPPLE_CLIMB_AFTER_RELEASE_SECONDS : 0;
-    this.horizontalVelocity.set(velocity.x, 0, velocity.z);
-    this.verticalVelocity = velocity.y;
+    this.setVelocity(velocity);
     this.isGrounded = false;
     this.groundSnapSuppressionTimeRemaining = Math.max(this.groundSnapSuppressionTimeRemaining, 0.1);
   }
@@ -392,8 +647,8 @@ export class PlayerBodyState {
     const axes = this.lockedYawRadians === null ? playerMovementReadAxes(inputManager) : { forward: 0, right: 0 };
     const targetSpeed = playerMovementResolveSpeed(inputManager);
     this.wantsRun = targetSpeed >= PLAYER_RUN_SPEED_METERS_PER_SECOND * 0.9;
-    look.copyHorizontalForwardTo(this.scratchForward);
-    look.copyHorizontalRightTo(this.scratchRight);
+    look.copyHorizontalForwardTo(this.scratchForward, this.basis);
+    look.copyHorizontalRightTo(this.scratchRight, this.basis);
     this.moveIntent.set(0, 0, 0);
     this.moveIntent.addScaledVector(this.scratchForward, axes.forward);
     this.moveIntent.addScaledVector(this.scratchRight, axes.right);
@@ -500,13 +755,13 @@ export class PlayerBodyState {
    */
   private resolveHybridFacingTargetYaw(): number {
     if (this.isWallPushing && this.wallNormal.lengthSq() > 1e-8) {
-      return Math.atan2(-this.wallNormal.x, -this.wallNormal.z);
+      return this.yawOf(this.scratchTargetVelocity.copy(this.wallNormal).negate());
     }
     if (this.horizontalVelocity.lengthSq() > 0.04) {
-      return Math.atan2(this.horizontalVelocity.x, this.horizontalVelocity.z);
+      return this.yawOf(this.horizontalVelocity);
     }
     if (this.moveIntent.lengthSq() > 1e-6) {
-      return Math.atan2(this.moveIntent.x, this.moveIntent.z);
+      return this.yawOf(this.moveIntent);
     }
     return this.facingYawRadians;
   }

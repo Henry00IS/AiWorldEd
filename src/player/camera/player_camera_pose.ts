@@ -35,6 +35,7 @@ export class PlayerCameraPoseApplier {
   private readonly scratchDesired: THREE.Vector3;
   private readonly scratchDirection: THREE.Vector3;
   private readonly scratchLookAt: THREE.Vector3;
+  private readonly scratchUp = new THREE.Vector3(0, 1, 0);
 
   /** Creates an applier with the default third-person distance. */
   constructor() {
@@ -103,7 +104,8 @@ export class PlayerCameraPoseApplier {
     const blend = 1 - Math.exp(-PLAYER_CAMERA_SHOULDER_RATE_PER_SECOND * Math.max(0, deltaSeconds));
     this.shoulder += ((overShoulder ? 1 : 0) - this.shoulder) * blend;
     if (Math.abs((overShoulder ? 1 : 0) - this.shoulder) < 1e-3) this.shoulder = overShoulder ? 1 : 0;
-    playerEyePositionFromFeet(feetPosition, this.scratchEye);
+    look.copyUpTo(this.scratchUp);
+    playerEyePositionFromFeet(feetPosition, this.scratchEye, this.scratchUp);
     look.copyLookForwardTo(this.scratchForward);
     if (viewMode === 'first_person') {
       this.applyFirstPerson(camera);
@@ -120,7 +122,7 @@ export class PlayerCameraPoseApplier {
   private applyFirstPerson(camera: THREE.PerspectiveCamera): void {
     this.smoothedDistance = this.thirdPersonDistance;
     camera.position.copy(this.scratchEye);
-    camera.up.set(0, 1, 0);
+    camera.up.copy(this.scratchUp);
     this.scratchLookAt.copy(this.scratchEye).add(this.scratchForward);
     camera.lookAt(this.scratchLookAt);
     camera.updateMatrixWorld(true);
@@ -144,7 +146,7 @@ export class PlayerCameraPoseApplier {
     const clearDistance = this.resolveClearDistance(collisionWorld);
     this.easeDistanceToward(clearDistance, deltaSeconds);
     camera.position.copy(this.scratchEye).addScaledVector(this.scratchDirection, this.smoothedDistance);
-    camera.up.set(0, 1, 0);
+    camera.up.copy(this.scratchUp);
     camera.lookAt(this.scratchEye);
     camera.updateMatrixWorld(true);
   }
@@ -157,10 +159,10 @@ export class PlayerCameraPoseApplier {
    */
   private moveOntoShoulder(collisionWorld: PlayerCollisionWorld): void {
     this.scratchDesired
-      .crossVectors(this.scratchForward, THREE.Object3D.DEFAULT_UP)
+      .crossVectors(this.scratchForward, this.scratchUp)
       .normalize()
       .multiplyScalar(PLAYER_CAMERA_SHOULDER_SIDE_METERS * this.shoulder);
-    this.scratchDesired.y += PLAYER_CAMERA_SHOULDER_UP_METERS * this.shoulder;
+    this.scratchDesired.addScaledVector(this.scratchUp, PLAYER_CAMERA_SHOULDER_UP_METERS * this.shoulder);
     this.scratchDesired.add(this.scratchEye);
     const distance = this.measureDesiredDirection();
     const hit = this.castFromEye(collisionWorld, distance);
@@ -185,7 +187,8 @@ export class PlayerCameraPoseApplier {
   }
 
   /**
-   * Raises the desired position over a floor the orbit dips through, so the
+   * Raises the desired position over a floor the orbit dips through (along the
+   * view's up, so a wall or ceiling walked on counts as the floor), so the
    * camera slides along the floor instead of diving under it.
    *
    * @param collisionWorld Collision world.
@@ -193,11 +196,12 @@ export class PlayerCameraPoseApplier {
   private liftDesiredAboveFloor(collisionWorld: PlayerCollisionWorld): void {
     const distance = this.measureDesiredDirection();
     const hit = this.castFromEye(collisionWorld, distance);
-    if (!hit || hit.normal.y < PLAYER_CAMERA_FLOOR_NORMAL_Y_MIN) {
+    if (!hit || hit.normal.dot(this.scratchUp) < PLAYER_CAMERA_FLOOR_NORMAL_Y_MIN) {
       return;
     }
-    const minimumY = hit.point.y + Math.max(PLAYER_CAMERA_COLLISION_RADIUS_METERS, PLAYER_CAMERA_FLOOR_SKIN_METERS);
-    this.scratchDesired.y = Math.max(this.scratchDesired.y, minimumY);
+    const minimum = Math.max(PLAYER_CAMERA_COLLISION_RADIUS_METERS, PLAYER_CAMERA_FLOOR_SKIN_METERS);
+    const height = this.scratchLookAt.subVectors(this.scratchDesired, hit.point).dot(this.scratchUp);
+    this.scratchDesired.addScaledVector(this.scratchUp, Math.max(0, minimum - height));
   }
 
   /**

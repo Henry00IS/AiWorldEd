@@ -1,5 +1,5 @@
-/** Kind of a remote character sound. */
-export type SoundCollaborationPresenceKind = 'step' | 'jump' | 'land';
+/** Kind of a remote character sound (a clang is a step in metal boots). */
+export type SoundCollaborationPresenceKind = 'step' | 'clang' | 'jump' | 'land';
 
 /** Receives a remote character sound at a world position. */
 export type SoundCollaborationPresenceSink = (

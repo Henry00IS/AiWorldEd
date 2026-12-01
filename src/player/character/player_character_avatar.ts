@@ -14,10 +14,21 @@ import type { PlayerCharacterHandTargets } from './player_character_hand_targets
 import { PlayerToyHeld, type PlayerToyHeldKind } from '@/player/toy/player_toy_held.js';
 import { playerCharacterTagHelperTree } from './player_character_model_prepare.js';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
+import type { PlayerStanceKind } from '@/player/stance/player_stance_kind.js';
+import { NotificationGlobal } from '@/audio/notification/notification_global.js';
+import {
+  PlayerCharacterFrameBody,
+  PlayerCharacterFrameHands,
+  PlayerCharacterGravityPivot,
+} from './player_character_gravity_pivot.js';
+import { PlayerCharacterHoldHands } from './player_character_hold_hands.js';
+import { PlayerCharacterBoots } from './player_character_boots.js';
 
 /**
  * Play-mode avatar: exclusive-state gait and footstep audio in first and third
- * person, plus third-person skeletal IK.
+ * person, plus third-person skeletal IK. It animates upright in the player's
+ * gravity frame and is turned onto the surface walked on, and wears metal boots
+ * while the gravity boots are on.
  */
 export class PlayerCharacterAvatar {
   private readonly layer: PlayerHelperLayer;
@@ -35,6 +46,16 @@ export class PlayerCharacterAvatar {
   private roomColor: number | null;
   private originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> | null;
   private tintedMaterials: THREE.Material[];
+  private readonly pivot = new PlayerCharacterGravityPivot();
+  private readonly frameBody = new PlayerCharacterFrameBody(this.pivot);
+  private readonly frameHands = new PlayerCharacterFrameHands(this.pivot);
+  private readonly holdHands = new PlayerCharacterHoldHands();
+  private handTargets: PlayerCharacterHandTargets | null = null;
+  private readonly frameReach = new THREE.Vector3();
+  private readonly stepWorld = new THREE.Vector3();
+  private lastFrameHeight = 0;
+  private isMetal = false;
+  private boots: PlayerCharacterBoots | null = null;
 
   /**
    * Creates an avatar that can be attached to the editor overlay layer.
@@ -44,9 +65,12 @@ export class PlayerCharacterAvatar {
   constructor(layer: PlayerHelperLayer) {
     this.layer = layer;
     this.rig = null;
-    this.animator = new PlayerCharacterAnimator();
+    this.animator = new PlayerCharacterAnimator((x, y, z, speed) => this.footstep(x, y, z, speed));
     this.locomotionRoot = new THREE.Object3D();
     this.locomotionRoot.name = 'PlayerLocomotionRoot';
+    this.pivot.group.name = 'PlayerGravityPivot';
+    this.pivot.group.add(this.locomotionRoot);
+    playerCharacterTagHelperTree(this.pivot.group);
     this.held = new PlayerToyHeld(playerCharacterTagHelperTree);
     this.heldColor = 0;
     this.isAttached = false;
@@ -65,10 +89,9 @@ export class PlayerCharacterAvatar {
     }
     this.isAttached = true;
     this.animator.reset();
+    this.pivot.reset();
     this.beginModelLoad();
-    if (this.rig) {
-      this.layer.helperAdd(this.rig.root);
-    }
+    this.layer.helperAdd(this.pivot.group);
   }
 
   /** Removes the avatar from the overlay layer without disposing resources. */
@@ -76,29 +99,68 @@ export class PlayerCharacterAvatar {
     if (!this.isAttached) {
       return;
     }
-    if (this.rig) {
-      this.layer.helperRemove(this.rig.root);
-    }
+    this.layer.helperRemove(this.pivot.group);
     this.isAttached = false;
   }
 
   /**
-   * Advances exclusive locomotion and, in third person, torso pose plus IK.
+   * Advances exclusive locomotion and, in third person, torso pose plus IK, in
+   * the gravity frame, then turns the character onto the surface.
    *
    * @param body Player body state.
    * @param viewMode First or third person.
    * @param deltaSeconds Frame delta.
+   * @param feet Feet where the character is drawn.
+   * @param frame Rotation from the gravity frame to the world.
+   * @param stance How the player holds on (hands on the edge or the wall).
    */
-  update(body: PlayerBodyState, viewMode: PlayerViewMode, deltaSeconds: number): void {
+  update(
+    body: PlayerBodyState,
+    viewMode: PlayerViewMode,
+    deltaSeconds: number,
+    feet: THREE.Vector3,
+    frame: THREE.Quaternion,
+    stance: PlayerStanceKind,
+  ): void {
     if (!this.isAttached) {
       return;
     }
-    const locomotionRoot = this.resolveLocomotionRoot(body, viewMode);
-    this.animator.update(locomotionRoot, body, deltaSeconds);
+    const frameFeet = this.pivot.begin(feet, frame);
+    const rise = frameFeet.y - this.lastFrameHeight;
+    this.lastFrameHeight = frameFeet.y;
+    const root = this.resolveLocomotionRoot(frameFeet, body.getFacingYawRadians(), viewMode);
+    const reach = this.reach ? this.pivot.toFramePoint(this.reach, this.frameReach) : null;
+    this.animator.setReach(reach);
+    this.animator.setHandTargets(this.holdHands.update(root, stance, rise) ?? this.frameHands.of(this.handTargets));
+    this.animator.update(root, this.frameBody.of(body), deltaSeconds);
     if (viewMode === 'third_person' && this.rig) {
-      this.animator.pose(this.rig, body);
-      this.held.update(this.rig, this.reach);
+      this.animator.pose(this.rig, this.frameBody);
+      this.held.update(this.rig, reach);
     }
+    this.pivot.end();
+  }
+
+  /**
+   * Makes the footsteps clang like metal boots, or sound like plain shoes.
+   *
+   * @param metal Whether metal boots are worn.
+   */
+  setMetal(metal: boolean): void {
+    this.isMetal = metal;
+    this.boots?.setVisible(metal);
+  }
+
+  /**
+   * Plays a planted foot where it is in the world.
+   *
+   * @param x Frame-space X.
+   * @param y Frame-space Y.
+   * @param z Frame-space Z.
+   * @param planarSpeed Planar speed at the plant.
+   */
+  private footstep(x: number, y: number, z: number, planarSpeed: number): void {
+    const world = this.pivot.toWorldPoint(this.stepWorld.set(x, y, z), this.stepWorld);
+    NotificationGlobal.onPlayerFootstep(world.x, world.y, world.z, planarSpeed, this.isMetal);
   }
 
   /**
@@ -125,7 +187,7 @@ export class PlayerCharacterAvatar {
    * @param targets Hand targets, or null.
    */
   setHandTargets(targets: PlayerCharacterHandTargets | null): void {
-    this.animator.setHandTargets(targets);
+    this.handTargets = targets;
   }
 
   /**
@@ -135,7 +197,6 @@ export class PlayerCharacterAvatar {
    */
   setReach(point: THREE.Vector3 | null): void {
     this.reach = point;
-    this.animator.setReach(point);
   }
 
   /**
@@ -174,22 +235,23 @@ export class PlayerCharacterAvatar {
   }
 
   /**
-   * Positions the active locomotion root from the body pose.
+   * Positions the active locomotion root in the gravity frame.
    *
-   * @param body Player body.
+   * @param frameFeet Feet in the gravity frame.
+   * @param yawRadians Facing yaw in the frame.
    * @param viewMode First or third person.
    * @returns Root used for gait world conversion and footsteps.
    */
-  private resolveLocomotionRoot(body: PlayerBodyState, viewMode: PlayerViewMode): THREE.Object3D {
-    if (this.rig) {
-      this.rig.root.position.copy(body.getFeetPosition());
-      this.rig.root.rotation.set(0, body.getFacingYawRadians(), 0);
-      this.rig.root.visible = viewMode === 'third_person';
-      return this.rig.root;
-    }
-    this.locomotionRoot.position.copy(body.getFeetPosition());
-    this.locomotionRoot.rotation.set(0, body.getFacingYawRadians(), 0);
-    return this.locomotionRoot;
+  private resolveLocomotionRoot(
+    frameFeet: THREE.Vector3,
+    yawRadians: number,
+    viewMode: PlayerViewMode,
+  ): THREE.Object3D {
+    const root = this.rig?.root ?? this.locomotionRoot;
+    root.position.copy(frameFeet);
+    root.rotation.set(0, yawRadians, 0);
+    if (this.rig) this.rig.root.visible = viewMode === 'third_person';
+    return root;
   }
 
   /** Detaches and disposes mesh resources. */
@@ -201,6 +263,8 @@ export class PlayerCharacterAvatar {
     this.restoreOriginalMaterials();
     this.disposeTintedMaterials();
     this.originalMaterials = null;
+    this.boots?.dispose();
+    this.boots = null;
     if (this.rig) {
       playerCharacterDisposeRig(this.rig.root);
       this.rig = null;
@@ -229,9 +293,9 @@ export class PlayerCharacterAvatar {
     this.rig = playerCharacterBuildRig();
     this.applyRoomColor();
     this.held.set(this.rig, this.held.getKind(), this.heldColor);
-    if (this.isAttached) {
-      this.layer.helperAdd(this.rig.root);
-    }
+    this.boots = new PlayerCharacterBoots(this.rig, playerCharacterTagHelperTree);
+    this.boots.setVisible(this.isMetal);
+    this.pivot.group.add(this.rig.root);
   }
 
   /** Tints or restores the current mesh rig from the stored room color. */

@@ -20,8 +20,7 @@ const PLAYER_DEPENETRATION_TOLERANCE_METERS = 0.002;
 /** How a depenetration attempt ended. */
 export type PlayerDepenetrationOutcome = 'free' | 'pushed' | 'lifted' | 'stuck';
 
-const IDENTITY_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
-const scratchCenter = { x: 0, y: 0, z: 0 };
+const scratchCenter = new THREE.Vector3();
 const scratchPush = new THREE.Vector3();
 const scratchProbeFeet = new THREE.Vector3();
 const scratchCenterVector = new THREE.Vector3();
@@ -95,7 +94,7 @@ function playerCollisionPoseIsBlocked(
   if (playerCollisionCapsuleTouchesGeometry(levelWorld, rig, feetPosition)) {
     return true;
   }
-  return includeBuried && playerCollisionCapsuleCenterBuried(levelWorld, feetPosition);
+  return includeBuried && playerCollisionCapsuleCenterBuried(levelWorld, feetPosition, rig.getUp());
 }
 
 /**
@@ -153,12 +152,12 @@ function playerCollisionCapsuleTouchesGeometry(
   rig: PlayerCollisionCharacterRig,
   feetPosition: THREE.Vector3,
 ): boolean {
-  playerCollisionWriteCenter(feetPosition);
+  rig.copyCenterAt(feetPosition, scratchCenter);
   const hit = levelWorld
     .getRapierWorld()
     .intersectionWithShape(
       scratchCenter,
-      IDENTITY_ROTATION,
+      rig.getCapsuleRotation(),
       rig.getCapsuleShape(),
       undefined,
       PHYSICS_LEVEL_GROUPS_LEVEL_QUERY,
@@ -181,14 +180,15 @@ function playerCollisionCapsuleOnlyGrazes(
   feetPosition: THREE.Vector3,
 ): boolean {
   let grazes = true;
-  playerCollisionWriteCenter(feetPosition);
+  rig.copyCenterAt(feetPosition, scratchCenter);
   const shape = rig.getCapsuleShape();
+  const rotation = rig.getCapsuleRotation();
   levelWorld.getRapierWorld().intersectionsWithShape(
     scratchCenter,
-    IDENTITY_ROTATION,
+    rotation,
     shape,
     (collider) => {
-      const contact = collider.contactShape(shape, scratchCenter, IDENTITY_ROTATION, 0);
+      const contact = collider.contactShape(shape, scratchCenter, rotation, 0);
       grazes = contact !== null && -contact.distance <= PLAYER_DEPENETRATION_TOLERANCE_METERS;
       return grazes;
     },
@@ -203,13 +203,15 @@ function playerCollisionCapsuleOnlyGrazes(
  *
  * @param levelWorld Level world.
  * @param feetPosition Feet position.
+ * @param up Unit direction the capsule stands along (world up by default).
  * @returns True when the center is inside a solid.
  */
 export function playerCollisionCapsuleCenterBuried(
   levelWorld: PhysicsLevelWorld,
   feetPosition: THREE.Vector3,
+  up: THREE.Vector3 = THREE.Object3D.DEFAULT_UP,
 ): boolean {
-  scratchCenterVector.set(feetPosition.x, feetPosition.y + PLAYER_CAPSULE_CENTER_ABOVE_FEET_METERS, feetPosition.z);
+  scratchCenterVector.copy(feetPosition).addScaledVector(up, PLAYER_CAPSULE_CENTER_ABOVE_FEET_METERS);
   return levelWorld.isPointEnclosed(scratchCenterVector);
 }
 
@@ -228,14 +230,15 @@ function playerCollisionFindDeepestContact(
 ): boolean {
   deepestContact.depth = PLAYER_DEPENETRATION_TOLERANCE_METERS;
   let found = false;
-  playerCollisionWriteCenter(feetPosition);
+  rig.copyCenterAt(feetPosition, scratchCenter);
   const shape = rig.getCapsuleShape();
+  const rotation = rig.getCapsuleRotation();
   levelWorld.getRapierWorld().intersectionsWithShape(
     scratchCenter,
-    IDENTITY_ROTATION,
+    rotation,
     shape,
     (collider) => {
-      found = playerCollisionMeasureContact(collider, shape) || found;
+      found = playerCollisionMeasureContact(collider, shape, rotation) || found;
       return true;
     },
     undefined,
@@ -249,17 +252,22 @@ function playerCollisionFindDeepestContact(
  *
  * @param collider Overlapping level collider.
  * @param shape Capsule shape at scratchCenter.
+ * @param rotation Capsule rotation.
  * @returns True when this contact became the deepest.
  */
-function playerCollisionMeasureContact(collider: RAPIER.Collider, shape: RAPIER.Shape): boolean {
-  const contact = collider.contactShape(shape, scratchCenter, IDENTITY_ROTATION, 0);
+function playerCollisionMeasureContact(
+  collider: RAPIER.Collider,
+  shape: RAPIER.Shape,
+  rotation: THREE.Quaternion,
+): boolean {
+  const contact = collider.contactShape(shape, scratchCenter, rotation, 0);
   if (!contact || -contact.distance <= deepestContact.depth) {
     return false;
   }
   deepestContact.depth = -contact.distance;
   deepestContact.normal.set(contact.normal1.x, contact.normal1.y, contact.normal1.z);
   if (deepestContact.normal.lengthSq() < 1e-12) {
-    deepestContact.normal.set(0, 1, 0);
+    deepestContact.normal.copy(THREE.Object3D.DEFAULT_UP);
   }
   deepestContact.normal.normalize();
   return true;
@@ -267,7 +275,8 @@ function playerCollisionMeasureContact(collider: RAPIER.Collider, shape: RAPIER.
 
 /**
  * Searches growing rings around the feet (up first, then eight sideways
- * directions) and finally straight up, and moves to the first free pose.
+ * directions, all turned with the capsule) and finally straight up, and moves
+ * to the first free pose.
  *
  * @param levelWorld Level world.
  * @param rig Character rig.
@@ -281,7 +290,8 @@ function playerCollisionEscapeToFreePose(
 ): boolean {
   for (const radius of PLAYER_ESCAPE_SEARCH_RADII_METERS) {
     for (const direction of ESCAPE_DIRECTIONS) {
-      scratchProbeFeet.copy(feetPosition).addScaledVector(direction, radius);
+      scratchPush.copy(direction).applyQuaternion(rig.getCapsuleRotation());
+      scratchProbeFeet.copy(feetPosition).addScaledVector(scratchPush, radius);
       if (playerCollisionPoseIsFree(levelWorld, rig, scratchProbeFeet)) {
         feetPosition.copy(scratchProbeFeet);
         return true;
@@ -292,7 +302,7 @@ function playerCollisionEscapeToFreePose(
 }
 
 /**
- * Tries lifted poses above the feet until one is free and not buried.
+ * Tries poses lifted along the capsule's up until one is free and not buried.
  *
  * @param levelWorld Level world.
  * @param rig Character rig.
@@ -306,8 +316,7 @@ function playerCollisionLiftOutOfGeometry(
 ): boolean {
   const stepCount = Math.ceil(PLAYER_ESCAPE_SEARCH_MAX_LIFT_METERS / PLAYER_ESCAPE_SEARCH_STEP_METERS);
   for (let step = 1; step <= stepCount; step++) {
-    scratchProbeFeet.copy(feetPosition);
-    scratchProbeFeet.y += step * PLAYER_ESCAPE_SEARCH_STEP_METERS;
+    scratchProbeFeet.copy(feetPosition).addScaledVector(rig.getUp(), step * PLAYER_ESCAPE_SEARCH_STEP_METERS);
     if (playerCollisionPoseIsFree(levelWorld, rig, scratchProbeFeet)) {
       feetPosition.copy(scratchProbeFeet);
       return true;
@@ -330,15 +339,4 @@ export function playerCollisionPoseIsFree(
   feetPosition: THREE.Vector3,
 ): boolean {
   return !playerCollisionPoseIsBlocked(levelWorld, rig, feetPosition, true);
-}
-
-/**
- * Writes the capsule center for a feet position into the scratch center.
- *
- * @param feetPosition Feet position.
- */
-function playerCollisionWriteCenter(feetPosition: THREE.Vector3): void {
-  scratchCenter.x = feetPosition.x;
-  scratchCenter.y = feetPosition.y + PLAYER_CAPSULE_CENTER_ABOVE_FEET_METERS;
-  scratchCenter.z = feetPosition.z;
 }

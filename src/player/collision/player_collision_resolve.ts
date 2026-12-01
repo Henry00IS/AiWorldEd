@@ -35,12 +35,14 @@ export interface PlayerCollisionScratch {
   hasLastSafeFeet: boolean;
   changedBounds: THREE.Box3;
   bodyBounds: THREE.Box3;
+  /** Unit up the body stands along (world up unless gravity turned it). */
+  up: THREE.Vector3;
 }
 
-/** Normal Y below which a contact counts as a ceiling. */
+/** Normal component along up below which a contact counts as a ceiling. */
 const PLAYER_CEILING_NORMAL_Y_MAX = -0.3;
 
-/** Absolute normal Y below which a contact counts as a wall. */
+/** Absolute normal component along up below which a contact counts as a wall. */
 const PLAYER_WALL_NORMAL_Y_MAX = 0.3;
 
 /** Rise in one grounded frame that counts as climbing a step. */
@@ -67,18 +69,21 @@ export function createPlayerCollisionScratch(): PlayerCollisionScratch {
     hasLastSafeFeet: false,
     changedBounds: new THREE.Box3(),
     bodyBounds: new THREE.Box3(),
+    up: new THREE.Vector3(0, 1, 0),
   };
 }
 
 /**
  * Integrates one frame of player motion with the Rapier character controller:
- * recover from geometry that appeared on the body, then move with sliding,
- * auto-stepping and ground snapping, then classify ground, walls and ceilings.
+ * stand the capsule along the scratch up, recover from geometry that appeared
+ * on the body, then move with sliding, auto-stepping and ground snapping, then
+ * classify ground, walls and ceilings. Horizontal and vertical are relative to
+ * that up.
  *
  * @param world Collision world.
  * @param feetPosition Current feet position (mutated).
- * @param horizontalDelta Desired horizontal displacement this frame.
- * @param verticalVelocity Current vertical velocity.
+ * @param horizontalDelta Desired displacement across the up this frame.
+ * @param verticalVelocity Current velocity along the up.
  * @param deltaSeconds Frame delta in seconds.
  * @param scratch Per-body scratch state.
  * @param moveIntent Optional unit planar move intent for wall-push detection.
@@ -102,6 +107,7 @@ export function playerCollisionIntegrateStep(
     result.isGrounded = wasGroundedPreviousFrame;
     return result;
   }
+  rig.orient(scratch.up);
   result.wasDepenetrated = playerCollisionRecoverFromEdits(world, levelWorld, rig, feetPosition, scratch);
   const snapToGround =
     wasGroundedPreviousFrame && verticalVelocity <= PLAYER_JUMP_SNAP_SUPPRESSION_SPEED_METERS_PER_SECOND;
@@ -126,7 +132,7 @@ export function playerCollisionIntegrateStep(
       moveIntent,
     );
   }
-  playerCollisionGateWallPushByHandHeight(world, feetPosition, result);
+  playerCollisionGateWallPushByHandHeight(world, feetPosition, result, scratch.up);
   playerCollisionRememberSafeFeet(feetPosition, scratch);
   return result;
 }
@@ -197,12 +203,11 @@ function playerCollisionChangedBoundsTouchBody(
     return false;
   }
   const margin = PLAYER_COLLIDER_RADIUS_METERS + 0.1;
-  scratch.bodyBounds.min.set(feetPosition.x - margin, feetPosition.y - 0.1, feetPosition.z - margin);
-  scratch.bodyBounds.max.set(
-    feetPosition.x + margin,
-    feetPosition.y + PLAYER_COLLIDER_HEIGHT_METERS + 0.1,
-    feetPosition.z + margin,
+  scratch.bodyBounds.setFromPoints([feetPosition]);
+  scratch.bodyBounds.expandByPoint(
+    scratch.desiredTranslation.copy(feetPosition).addScaledVector(scratch.up, PLAYER_COLLIDER_HEIGHT_METERS),
   );
+  scratch.bodyBounds.expandByScalar(margin);
   return scratch.changedBounds.intersectsBox(scratch.bodyBounds);
 }
 
@@ -251,16 +256,15 @@ function playerCollisionMoveGrounded(
   moveIntent: THREE.Vector3 | null,
 ): void {
   const result = scratch.result;
-  scratch.desiredTranslation.set(
-    horizontalDelta.x,
-    Math.min(verticalDelta, -PLAYER_GROUND_STICK_METERS),
-    horizontalDelta.z,
-  );
-  const startY = feetPosition.y;
+  const up = rig.getUp();
+  scratch.desiredTranslation
+    .copy(horizontalDelta)
+    .addScaledVector(up, Math.min(verticalDelta, -PLAYER_GROUND_STICK_METERS));
+  const startHeight = feetPosition.dot(up);
   feetPosition.add(rig.move(feetPosition, scratch.desiredTranslation, true));
   playerCollisionClassifyWall(rig, result, moveIntent);
   result.isGrounded = rig.wasLastMoveGrounded() || playerCollisionSnapDownOntoGround(world, feetPosition);
-  result.didStepUp = result.isGrounded && feetPosition.y - startY > PLAYER_STEP_UP_MIN_RISE_METERS;
+  result.didStepUp = result.isGrounded && feetPosition.dot(up) - startHeight > PLAYER_STEP_UP_MIN_RISE_METERS;
   if (result.didStepUp) {
     result.isWallPushing = false;
   }
@@ -276,11 +280,22 @@ function playerCollisionMoveGrounded(
  */
 function playerCollisionSnapDownOntoGround(world: PlayerCollisionWorld, feetPosition: THREE.Vector3): boolean {
   const hit = playerCollisionSampleGround(world, feetPosition, PLAYER_CHARACTER_SNAP_TO_GROUND_METERS);
-  if (!hit || hit.normal.y < PLAYER_MIN_WALKABLE_NORMAL_Y) {
+  const up = playerCollisionUpOf(world);
+  if (!hit || hit.normal.dot(up) < PLAYER_MIN_WALKABLE_NORMAL_Y) {
     return false;
   }
-  feetPosition.y -= hit.distance;
+  feetPosition.addScaledVector(up, -hit.distance);
   return true;
+}
+
+/**
+ * Returns the up the capsule currently stands along.
+ *
+ * @param world Collision world.
+ * @returns Unit up (world up before the rig exists).
+ */
+function playerCollisionUpOf(world: PlayerCollisionWorld): THREE.Vector3 {
+  return world.getCharacterRig()?.getUp() ?? THREE.Object3D.DEFAULT_UP;
 }
 
 /**
@@ -306,13 +321,15 @@ function playerCollisionMoveAirborne(
   moveIntent: THREE.Vector3 | null,
 ): void {
   const result = scratch.result;
-  scratch.desiredTranslation.set(horizontalDelta.x, 0, horizontalDelta.z);
+  const up = rig.getUp();
+  scratch.desiredTranslation.copy(horizontalDelta);
   feetPosition.add(rig.move(feetPosition, scratch.desiredTranslation, false));
   playerCollisionClassifyWall(rig, result, moveIntent);
   const desiredY = verticalVelocity * deltaSeconds;
-  scratch.desiredTranslation.set(0, desiredY, 0);
-  const movementY = rig.move(feetPosition, scratch.desiredTranslation, false).y;
-  feetPosition.y += movementY;
+  scratch.desiredTranslation.copy(up).multiplyScalar(desiredY);
+  const movement = rig.move(feetPosition, scratch.desiredTranslation, false);
+  const movementY = movement.dot(up);
+  feetPosition.add(movement);
   const landed =
     desiredY <= 0 &&
     (rig.wasLastMoveGrounded() || (movementY > desiredY + 1e-4 && playerCollisionTouchedWalkable(rig)));
@@ -325,12 +342,12 @@ function playerCollisionMoveAirborne(
  * Returns whether the last move touched a walkable floor.
  *
  * @param rig Character rig.
- * @returns True when a contact normal points up enough to stand on.
+ * @returns True when a contact normal points along the up enough to stand on.
  */
 function playerCollisionTouchedWalkable(rig: PlayerCollisionCharacterRig): boolean {
   const collisions = rig.getLastCollisions();
   for (let index = 0; index < rig.getLastCollisionCount(); index++) {
-    if ((collisions[index]?.normal.y ?? 0) >= PLAYER_MIN_WALKABLE_NORMAL_Y) {
+    if ((collisions[index]?.normal.dot(rig.getUp()) ?? 0) >= PLAYER_MIN_WALKABLE_NORMAL_Y) {
       return true;
     }
   }
@@ -341,12 +358,12 @@ function playerCollisionTouchedWalkable(rig: PlayerCollisionCharacterRig): boole
  * Returns whether the last move hit a ceiling.
  *
  * @param rig Character rig.
- * @returns True when a contact normal points down.
+ * @returns True when a contact normal points against the up.
  */
 function playerCollisionTouchedCeiling(rig: PlayerCollisionCharacterRig): boolean {
   const collisions = rig.getLastCollisions();
   for (let index = 0; index < rig.getLastCollisionCount(); index++) {
-    if ((collisions[index]?.normal.y ?? 0) <= PLAYER_CEILING_NORMAL_Y_MAX) {
+    if ((collisions[index]?.normal.dot(rig.getUp()) ?? 0) <= PLAYER_CEILING_NORMAL_Y_MAX) {
       return true;
     }
   }
@@ -368,12 +385,13 @@ function playerCollisionClassifyWall(
 ): void {
   let bestFacing = Infinity;
   const collisions = rig.getLastCollisions();
+  const up = rig.getUp();
   for (let index = 0; index < rig.getLastCollisionCount(); index++) {
     const normal = collisions[index]?.normal;
-    if (!normal || Math.abs(normal.y) > PLAYER_WALL_NORMAL_Y_MAX) {
+    if (!normal || Math.abs(normal.dot(up)) > PLAYER_WALL_NORMAL_Y_MAX) {
       continue;
     }
-    scratchWallNormal.set(normal.x, 0, normal.z).normalize();
+    scratchWallNormal.copy(normal).addScaledVector(up, -normal.dot(up)).normalize();
     const facing = moveIntent ? scratchWallNormal.dot(moveIntent) : 0;
     if (facing < bestFacing) {
       bestFacing = facing;
@@ -389,13 +407,15 @@ function playerCollisionClassifyWall(
  * @param world Collision world.
  * @param feetPosition Final feet pose.
  * @param result Step result with provisional wall-push.
+ * @param up Unit up of the body.
  */
 function playerCollisionGateWallPushByHandHeight(
   world: PlayerCollisionWorld,
   feetPosition: THREE.Vector3,
   result: PlayerCollisionStepResult,
+  up: THREE.Vector3,
 ): void {
-  if (result.isWallPushing && !playerCollisionWallSupportsHandPush(world, feetPosition)) {
+  if (result.isWallPushing && !playerCollisionWallSupportsHandPush(world, feetPosition, undefined, up)) {
     result.isWallPushing = false;
   }
 }
@@ -451,7 +471,7 @@ export function playerCollisionSettlePose(world: PlayerCollisionWorld, feetPosit
  */
 export function playerCollisionIsStandingOnGround(world: PlayerCollisionWorld, feetPosition: THREE.Vector3): boolean {
   const hit = playerCollisionSampleGround(world, feetPosition, PLAYER_GROUND_STICK_METERS * 3);
-  return hit !== null && hit.normal.y >= PLAYER_MIN_WALKABLE_NORMAL_Y;
+  return hit !== null && hit.normal.dot(playerCollisionUpOf(world)) >= PLAYER_MIN_WALKABLE_NORMAL_Y;
 }
 
 /**
@@ -467,7 +487,7 @@ export function playerCollisionSnapToGround(world: PlayerCollisionWorld, feetPos
   if (!hit) {
     return false;
   }
-  feetPosition.y -= hit.distance;
+  feetPosition.addScaledVector(playerCollisionUpOf(world), -hit.distance);
   return true;
 }
 

@@ -26,6 +26,14 @@ import {
   playerGrappleEntry,
   playerGrappleMissEntry,
 } from '@/player/grapple/player_grapple_remote.js';
+import {
+  PlayerGravityRemote,
+  playerGravityEntry,
+  playerGravityWireDefault,
+  playerGravityWireIsDefault,
+  playerGravityWireKey,
+  type PlayerGravityWire,
+} from '@/player/gravity/player_gravity_remote.js';
 import { PLAYER_TOY_GRAPPLE, type PlayerToyKind } from '@/player/toy/player_toy_kind.js';
 import { PlayerBallAuthority, playerBallThrowStart } from './player_ball_authority.js';
 import {
@@ -106,6 +114,11 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
   private grapple: THREE.Vector3 | null = null;
   /** The own latest missed shot, sent in the frames until `until`. */
   private grappleMissed: { end: THREE.Vector3; count: number; until: number } | null = null;
+  private readonly gears: PlayerGravityRemote;
+  /** The own gear state the others see, and where the feet are. */
+  private gear: PlayerGravityWire = playerGravityWireDefault();
+  private readonly gearFeet = new THREE.Vector3();
+  private gearKey = playerGravityWireKey(this.gear);
   private held: PhysicsToyKind | null;
   /** Whether the grapple gun is in hand instead of a toy (the others see it). */
   private grappling = false;
@@ -135,6 +148,7 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
       (member, anchor) => this.link?.reachSet?.(member, anchor),
       (member, end) => this.link?.missSet?.(member, end),
     );
+    this.gears = new PlayerGravityRemote((member, wire) => this.link?.gearSet?.(member, wire));
     this.link = null;
     this.held = 'tennis';
     this.lastFrame = null;
@@ -381,6 +395,23 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
   }
 
   /**
+   * Shows the others the own gear, stance and gravity frame (sent whenever they
+   * look different, within the toy frame rate).
+   *
+   * @param wire Gear state.
+   * @param feet Feet position.
+   */
+  setGear(wire: PlayerGravityWire, feet: THREE.Vector3): void {
+    this.gearFeet.copy(feet);
+    const key = playerGravityWireKey(wire);
+    if (key === this.gearKey) return;
+    this.gearKey = key;
+    this.gear = { gear: wire.gear, stance: wire.stance, frame: wire.frame.clone() };
+    this.publisher.noteHeld();
+    this.wake();
+  }
+
+  /**
    * Shows the others a missed grapple shot (a flicker out to its end), counted
    * so each of a quick series shows.
    *
@@ -468,6 +499,7 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
     this.receiver.snapshot(member, snapshot, this.options.now());
     this.keyboard.incoming(member, snapshot, this.options.now(), this.colorOf(member));
     this.grapples.incoming(member, snapshot);
+    this.gears.incoming(member, snapshot);
     this.wake();
   }
 
@@ -490,6 +522,7 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
     this.receiver.keepMembers((other) => other !== member);
     this.keyboard.keepMembers((other) => other !== member);
     this.grapples.keepMembers((other) => other !== member);
+    this.gears.keepMembers((other) => other !== member);
     this.wake();
   }
 
@@ -507,6 +540,7 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
     this.receiver.keepMembers((member) => players.some((player) => player.member === member));
     this.keyboard.keepMembers((member) => players.some((player) => player.member === member));
     this.grapples.keepMembers((member) => players.some((player) => player.member === member));
+    this.gears.keepMembers((member) => players.some((player) => player.member === member));
     if (this.options.isPlaying() === false) this.putAwayKeyboard();
     const keyboards = this.keyboard.update(now);
     const remote = this.receiver.frame(now);
@@ -543,6 +577,7 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
     this.receiver.clear();
     this.keyboard.clear();
     this.grapples.clear();
+    this.gears.clear();
     this.authority.reserveTop(0);
     this.publisher.reset();
     this.view.sync([]);
@@ -641,10 +676,14 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
     }
     const extraId = this.keyboardExtraId(now);
     const grappleId = this.grappleId(now, extraId);
+    const gearId = this.gearId([extraId, grappleId]);
     this.publisher.note(this.authority.takeChanges());
-    const snapshot = this.grappleFrame(
-      this.keyboardFrame(this.publisher.next(this.authority, now, this.playingHeld()), now, extraId),
-      grappleId,
+    const snapshot = this.gearFrame(
+      this.grappleFrame(
+        this.keyboardFrame(this.publisher.next(this.authority, now, this.playingHeld()), now, extraId),
+        grappleId,
+      ),
+      gearId,
     );
     if (snapshot && link.publish(snapshot)) {
       this.publisher.mark(snapshot, this.authority.isAwake(), now);
@@ -692,6 +731,33 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
     if (!this.grapple && !missed) return null;
     const keyboard = this.keyboard.getLocal() ? [PLAYER_KEYBOARD_TOY_ID] : [];
     return this.toyIdFree([...keyboard, ...(extraId === null ? [] : [extraId])], this.grapple !== null);
+  }
+
+  /**
+   * Finds a toy id for the gear entry while the gear state is not the default
+   * (in play mode): a free one, or else the oldest toy's, removing that toy as
+   * a new throw would.
+   *
+   * @param taken Ids of the keyboard's continuation and grapple entries (null:
+   *   none).
+   * @returns Toy id, or null when there is nothing to send.
+   */
+  private gearId(taken: readonly (number | null)[]): number | null {
+    if (!this.options.isPlaying() || playerGravityWireIsDefault(this.gear)) return null;
+    const keyboard = this.keyboard.getLocal() ? [PLAYER_KEYBOARD_TOY_ID] : [];
+    return this.toyIdFree([...keyboard, ...taken.filter((id): id is number => id !== null)], true);
+  }
+
+  /**
+   * Adds the own gear entry to a snapshot.
+   *
+   * @param snapshot Snapshot due now, or null.
+   * @param id Toy id freed for it (null: nothing to add).
+   * @returns Snapshot to send, or null.
+   */
+  private gearFrame(snapshot: PlayerBallSnapshot | null, id: number | null): PlayerBallSnapshot | null {
+    if (!snapshot || id === null) return snapshot;
+    return { ...snapshot, gear: playerGravityEntry(id, this.gearFeet, this.gear) };
   }
 
   /**

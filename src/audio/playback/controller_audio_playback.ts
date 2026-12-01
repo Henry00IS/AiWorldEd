@@ -15,6 +15,7 @@ import { AudioRemoteVoiceGate, audioRemoteSoundShape } from './audio_remote_voic
 import { audioSoundPageTurn, type AudioSoundPageTurn } from './audio_sound_page_turn.js';
 import { audioSoundSoftClick, type AudioSoundSoftClick } from './audio_sound_soft_click.js';
 import { audioSoundSoftFootstep, type AudioSoundSoftFootstep } from './audio_sound_soft_footstep.js';
+import { audioSoundMetalFootstep, type AudioSoundMetalFootstep } from './audio_sound_metal_footstep.js';
 import { audioSoundSoftWhoosh, type AudioSoundSoftWhoosh } from './audio_sound_soft_whoosh.js';
 
 /**
@@ -27,6 +28,7 @@ export class ControllerAudioPlayback {
   private readonly softWhoosh: AudioSoundSoftWhoosh;
   private readonly pageTurn: AudioSoundPageTurn;
   private readonly softFootstep: AudioSoundSoftFootstep;
+  private readonly metalFootstep: AudioSoundMetalFootstep;
   private readonly rateLimiter: AudioFeedbackRateLimiter;
   private readonly footstepSourcePosition: THREE.Vector3;
   private readonly remoteVoices: AudioRemoteVoiceGate;
@@ -41,6 +43,7 @@ export class ControllerAudioPlayback {
    * @param pageTurn Page-turn player (CSG operation changes).
    * @param rateLimiter Cool-down gate for rapid snap feedback.
    * @param softFootstep Soft footstep player (play-mode plants).
+   * @param metalFootstep Metal footstep player (gravity boots plants).
    */
   constructor(
     settings: AudioSettings = audioSettings,
@@ -49,12 +52,14 @@ export class ControllerAudioPlayback {
     pageTurn: AudioSoundPageTurn = audioSoundPageTurn,
     rateLimiter: AudioFeedbackRateLimiter = audioFeedbackRateLimiter,
     softFootstep: AudioSoundSoftFootstep = audioSoundSoftFootstep,
+    metalFootstep: AudioSoundMetalFootstep = audioSoundMetalFootstep,
   ) {
     this.settings = settings;
     this.softClick = softClick;
     this.softWhoosh = softWhoosh;
     this.pageTurn = pageTurn;
     this.softFootstep = softFootstep;
+    this.metalFootstep = metalFootstep;
     this.rateLimiter = rateLimiter;
     this.footstepSourcePosition = new THREE.Vector3();
     this.remoteVoices = new AudioRemoteVoiceGate();
@@ -203,7 +208,8 @@ export class ControllerAudioPlayback {
         sourcePosition: this.footstepSourcePosition.clone(),
       });
       const shape = audioRemoteSoundShape(sound, mapFootstepSpeedToPlaybackRate(sound.strength));
-      this.softFootstep.play(shape.rate, gain * shape.level);
+      const player = sound.kind === 'clang' ? this.metalFootstep : this.softFootstep;
+      player.play(shape.rate, gain * shape.level);
     });
   }
 
@@ -252,8 +258,8 @@ export class ControllerAudioPlayback {
   }
 
   /**
-   * Plays a soft footstep at the planted foot with room reverb rules matching
-   * other editor SFX.
+   * Plays a soft footstep (a metal clang with gravity boots) at the planted
+   * foot with room reverb rules matching other editor SFX.
    */
   private playPlayerFootstepIfRaised(): void {
     if (!notificationFrameEvents.hasPlayerFootstepSnapshot()) {
@@ -269,7 +275,8 @@ export class ControllerAudioPlayback {
     );
     this.prepareSpatialAndRoomForPose(this.resolveFootstepPlaybackPose(this.footstepSourcePosition));
     const speed = notificationFrameEvents.getPlayerFootstepSpeedSnapshot();
-    this.softFootstep.play(mapFootstepSpeedToPlaybackRate(speed));
+    const player = notificationFrameEvents.getPlayerFootstepMetalSnapshot() ? this.metalFootstep : this.softFootstep;
+    player.play(mapFootstepSpeedToPlaybackRate(speed));
   }
 }
 

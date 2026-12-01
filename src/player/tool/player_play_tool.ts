@@ -18,6 +18,9 @@ const PLAYER_PLAY_TOY_KEYS: Readonly<Record<string, PlayerToyKind | null>> = {
   Digit6: 'grapple',
 };
 
+/** Key that puts on the next gear (gravity boots, climbing kit, none). */
+const PLAYER_PLAY_GEAR_KEY = 'Digit7';
+
 /**
  * Keys that switch a placed keyboard's instrument (the number keys play notes
  * then).
@@ -150,6 +153,7 @@ export class PlayerPlayTool extends Tool {
     }
     const toy = PLAYER_PLAY_TOY_KEYS[keyCode];
     if (toy !== undefined) this.session.selectToy(toy);
+    if (keyCode === PLAYER_PLAY_GEAR_KEY) this.session.cycleGear();
     return true;
   }
 

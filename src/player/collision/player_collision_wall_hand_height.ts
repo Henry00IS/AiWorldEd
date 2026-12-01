@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import { PHYSICS_LEVEL_GROUPS_LEVEL_QUERY } from '@/physics/level/physics_level_collision_groups.js';
 import type { PhysicsRapierModule } from '@/physics/rapier/physics_rapier_runtime.js';
@@ -16,7 +16,8 @@ const HAND_PROBE_INFLATE_METERS = PLAYER_CONTACT_SKIN_METERS + 0.1;
 const HAND_PROBE_MIN_HORIZONTAL_NORMAL = 0.55;
 
 const IDENTITY_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
-const probeCenter = { x: 0, y: 0, z: 0 };
+const probeCenter = new THREE.Vector3();
+const probeUp = new THREE.Vector3();
 const probeShapes = new WeakMap<object, RAPIER.Ball>();
 
 /**
@@ -26,21 +27,22 @@ const probeShapes = new WeakMap<object, RAPIER.Ball>();
  * @param world Collision world.
  * @param feetPosition Feet position.
  * @param minHeightMeters Height above the feet the wall must reach.
+ * @param up Unit up of the body (world up by default).
  * @returns True when a wall-like surface is present at that height.
  */
 export function playerCollisionWallSupportsHandPush(
   world: PlayerCollisionWorld,
   feetPosition: THREE.Vector3,
   minHeightMeters: number = PLAYER_WALL_HAND_MIN_HEIGHT_METERS,
+  up: THREE.Vector3 = THREE.Object3D.DEFAULT_UP,
 ): boolean {
   const levelWorld = world.syncLevelWorld();
   if (!levelWorld || minHeightMeters <= 0) {
     return false;
   }
   const shape = resolveProbeShape(levelWorld.getRapier());
-  probeCenter.x = feetPosition.x;
-  probeCenter.y = feetPosition.y + minHeightMeters;
-  probeCenter.z = feetPosition.z;
+  probeCenter.copy(feetPosition).addScaledVector(up, minHeightMeters);
+  probeUp.copy(up);
   let foundWall = false;
   levelWorld.getRapierWorld().intersectionsWithShape(
     probeCenter,
@@ -57,7 +59,8 @@ export function playerCollisionWallSupportsHandPush(
 }
 
 /**
- * Returns whether the probe touches a collider on a mostly vertical face.
+ * Returns whether the probe touches a collider on a face mostly along the
+ * body's up.
  *
  * @param collider Level collider overlapping the probe.
  * @param shape Probe ball.
@@ -68,7 +71,8 @@ function contactIsWallLike(collider: RAPIER.Collider, shape: RAPIER.Ball): boole
   if (!contact) {
     return false;
   }
-  return Math.hypot(contact.normal1.x, contact.normal1.z) >= HAND_PROBE_MIN_HORIZONTAL_NORMAL;
+  const along = contact.normal1.x * probeUp.x + contact.normal1.y * probeUp.y + contact.normal1.z * probeUp.z;
+  return Math.sqrt(Math.max(0, 1 - along * along)) >= HAND_PROBE_MIN_HORIZONTAL_NORMAL;
 }
 
 /**
