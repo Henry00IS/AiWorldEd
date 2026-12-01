@@ -313,6 +313,21 @@ export class PlayerBodyState {
   }
 
   /**
+   * Stands the body on an outside floor when it sank below it (VR keeps the
+   * player on the grid plane where the level has nothing underneath).
+   *
+   * @param floorY Floor height.
+   * @returns True when the body was lifted onto it.
+   */
+  restOnFloor(floorY: number): boolean {
+    if (this.feetPosition.y >= floorY) return false;
+    this.feetPosition.y = floorY;
+    this.verticalVelocity = Math.max(0, this.verticalVelocity);
+    this.isGrounded = true;
+    return true;
+  }
+
+  /**
    * Lets the puller change the velocity; while pulled the body is airborne and
    * never snapped to the ground. Space held climbs, and keeps lifting a moment
    * after letting go, so the body clears the ledge it climbed to.

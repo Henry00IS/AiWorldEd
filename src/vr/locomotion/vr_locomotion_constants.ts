@@ -44,3 +44,13 @@ export const VR_LOCOMOTION_TELEPORT_ARC_MAX_POINTS = 96;
  * tracking glitch or a recenter and only moves the rig.
  */
 export const VR_LOCOMOTION_ROOM_STEP_MAX_METERS = 1;
+
+/**
+ * Height of the floor the VR player stands on where the level has nothing
+ * underneath (the editor's grid plane): an empty or half-built level is never
+ * an endless fall in a headset.
+ */
+export const VR_LOCOMOTION_VOID_FLOOR_Y = 0;
+
+/** How far below the void floor real level geometry still counts as ground. */
+export const VR_LOCOMOTION_VOID_PROBE_METERS = 500;

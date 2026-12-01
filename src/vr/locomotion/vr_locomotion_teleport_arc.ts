@@ -5,7 +5,12 @@ import {
   VR_LOCOMOTION_TELEPORT_ARC_MAX_POINTS,
   VR_LOCOMOTION_TELEPORT_ARC_SPEED_METERS_PER_SECOND,
   VR_LOCOMOTION_TELEPORT_ARC_STEP_SECONDS,
+  VR_LOCOMOTION_VOID_FLOOR_Y,
+  VR_LOCOMOTION_VOID_PROBE_METERS,
 } from './vr_locomotion_constants.js';
+
+/** Straight down. */
+const VR_TELEPORT_DOWN = new THREE.Vector3(0, -1, 0);
 
 /** Nearest hit of a ray against the level. */
 export interface VrTeleportRayHit {
@@ -42,6 +47,7 @@ export class VrLocomotionTeleportArc {
   private readonly velocity = new THREE.Vector3();
   private readonly next = new THREE.Vector3();
   private readonly step = new THREE.Vector3();
+  private readonly crossing = new THREE.Vector3();
 
   /**
    * Traces the arc.
@@ -74,6 +80,7 @@ export class VrLocomotionTeleportArc {
     const length = this.step.subVectors(this.next, this.position).length();
     const hit = length > 1e-6 ? raycaster.raycastNearest(this.position, this.step.divideScalar(length), length) : null;
     if (hit) return this.landOn(hit);
+    if (this.isVoidFloorCrossed(raycaster)) return this.landOnVoidFloor();
     this.position.copy(this.next);
     this.pointPush(this.position);
   }
@@ -88,6 +95,30 @@ export class VrLocomotionTeleportArc {
     this.isValid = hit.normal.y >= PLAYER_MIN_WALKABLE_NORMAL_Y;
     this.target.copy(hit.point);
     this.pointPush(hit.point);
+  }
+
+  /**
+   * Tells whether this step drops through the void floor where the level has
+   * nothing underneath.
+   *
+   * @param raycaster Level rays.
+   * @returns True when the arc lands on the void floor.
+   */
+  private isVoidFloorCrossed(raycaster: VrTeleportRaycaster): boolean {
+    if (this.position.y < VR_LOCOMOTION_VOID_FLOOR_Y || this.next.y >= VR_LOCOMOTION_VOID_FLOOR_Y) return false;
+    const t = (this.position.y - VR_LOCOMOTION_VOID_FLOOR_Y) / (this.position.y - this.next.y);
+    this.crossing.lerpVectors(this.position, this.next, t).setY(VR_LOCOMOTION_VOID_FLOOR_Y + 0.05);
+    const below = raycaster.raycastNearest(this.crossing, VR_TELEPORT_DOWN, VR_LOCOMOTION_VOID_PROBE_METERS);
+    this.crossing.y = VR_LOCOMOTION_VOID_FLOOR_Y;
+    return below === null;
+  }
+
+  /** Ends the arc on the void floor (a valid spot). */
+  private landOnVoidFloor(): void {
+    this.hasHit = true;
+    this.isValid = true;
+    this.target.copy(this.crossing);
+    this.pointPush(this.crossing);
   }
 
   /**

@@ -46,10 +46,22 @@ describe('VrLocomotionTeleportArc', () => {
     expect(arc.isValid).toBe(false);
   });
 
-  it('gives up without ground', () => {
+  it('gives up without ground below the grid plane', () => {
     const arc = new VrLocomotionTeleportArc();
-    arc.compute(new THREE.Vector3(0, 1.2, 0), new THREE.Vector3(0, 1, 0), { raycastNearest: () => null });
+    arc.compute(new THREE.Vector3(0, -5, 0), new THREE.Vector3(0, 1, 0), { raycastNearest: () => null });
     expect(arc.hasHit).toBe(false);
     expect(arc.isValid).toBe(false);
+  });
+
+  it('lands on the grid plane over an empty level, but not over a pit', () => {
+    const arc = new VrLocomotionTeleportArc();
+    const direction = new THREE.Vector3(0, 0.3, -1).normalize();
+    arc.compute(new THREE.Vector3(0, 1.2, 0), direction, { raycastNearest: () => null });
+    expect(arc.isValid).toBe(true);
+    expect(arc.target.y).toBe(0);
+    expect(arc.target.z).toBeLessThan(-2);
+    const pitFloor = planeRaycaster(new THREE.Vector3(0, 1, 0), 10);
+    arc.compute(new THREE.Vector3(0, 1.2, 0), direction, pitFloor);
+    expect(arc.target.y).toBeCloseTo(-10);
   });
 });

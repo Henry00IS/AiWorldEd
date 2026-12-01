@@ -5,8 +5,33 @@ import { PlayerLookState } from '@/player/look/player_look_state.js';
 import { PlayerBodyState } from '@/player/movement/player_body_state.js';
 import type { PlayerExternalPlay } from '@/player/player_system.js';
 import type { VrRig } from '@/vr/rig/vr_rig.js';
-import { VR_LOCOMOTION_ROOM_STEP_MAX_METERS } from './vr_locomotion_constants.js';
+import {
+  VR_LOCOMOTION_ROOM_STEP_MAX_METERS,
+  VR_LOCOMOTION_VOID_FLOOR_Y,
+  VR_LOCOMOTION_VOID_PROBE_METERS,
+} from './vr_locomotion_constants.js';
 import { VrLocomotionStickControls } from './vr_locomotion_stick_controls.js';
+
+/** Straight down. */
+const VR_LOCOMOTION_DOWN = new THREE.Vector3(0, -1, 0);
+
+/**
+ * Tells whether level geometry lies under a spot, from just above the void
+ * floor down.
+ *
+ * @param world Level collision.
+ * @param feet Feet position.
+ * @param probe Scratch vector.
+ * @returns True when something is below.
+ */
+export function vrLocomotionHasGroundBelow(
+  world: PlayerCollisionWorld,
+  feet: THREE.Vector3,
+  probe: THREE.Vector3,
+): boolean {
+  probe.set(feet.x, Math.max(feet.y, VR_LOCOMOTION_VOID_FLOOR_Y) + 0.05, feet.z);
+  return world.raycastNearestDistance(probe, VR_LOCOMOTION_DOWN, VR_LOCOMOTION_VOID_PROBE_METERS) !== null;
+}
 
 /**
  * The VR player's body: the play-mode character body (gravity, steps, walls,
@@ -21,6 +46,7 @@ export class VrLocomotionBody implements PlayerExternalPlay {
   readonly controls = new VrLocomotionStickControls();
   private readonly headWorld = new THREE.Vector3();
   private readonly roomStep = new THREE.Vector3();
+  private readonly probe = new THREE.Vector3();
   private readonly motion = { feet: new THREE.Vector3(), velocity: new THREE.Vector3() };
   private readonly focus: THREE.Vector3[] = [this.body.getFeetPosition()];
 
@@ -49,7 +75,21 @@ export class VrLocomotionBody implements PlayerExternalPlay {
     this.roomStepApply(rig);
     world.setFocus('player', this.focus);
     this.body.update(this.controls, this.look, world, deltaSeconds, true);
+    this.voidFloorApply(world);
     rig.placeUnderHead(this.body.getFeetPosition());
+  }
+
+  /**
+   * Catches the body on the grid plane when it sank below it with no level
+   * geometry underneath (one ray, only while below the plane).
+   *
+   * @param world Level collision.
+   */
+  private voidFloorApply(world: PlayerCollisionWorld): void {
+    const feet = this.body.getFeetPosition();
+    if (feet.y >= VR_LOCOMOTION_VOID_FLOOR_Y) return;
+    if (vrLocomotionHasGroundBelow(world, feet, this.probe)) return;
+    this.body.restOnFloor(VR_LOCOMOTION_VOID_FLOOR_Y);
   }
 
   /**
