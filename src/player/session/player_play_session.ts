@@ -397,6 +397,7 @@ export class PlayerPlaySession {
     this.cameraApplier.apply(
       this.activeCamera,
       this.viewFeet,
+      this.body.getUp(),
       this.look,
       this.viewMode,
       this.host.collisionWorld,

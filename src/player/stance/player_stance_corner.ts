@@ -4,6 +4,8 @@ import {
   PLAYER_STANCE_CORNER_SPEED_METERS_PER_SECOND,
 } from './player_stance_constants.js';
 
+const PATH_SAMPLES = 8;
+
 /** One end of a turn around a corner: the feet and the wall faced. */
 export interface PlayerStanceCornerEnd {
   /** Hanging feet position. */
@@ -80,7 +82,33 @@ export class PlayerStanceCorner {
    */
   step(deltaSeconds: number, feet: THREE.Vector3, facing: THREE.Vector3): void {
     this.progress = Math.min(1, this.progress + deltaSeconds / this.seconds);
-    const eased = THREE.MathUtils.smootherstep(this.progress, 0, 1);
+    this.pose(THREE.MathUtils.smootherstep(this.progress, 0, 1), feet, facing);
+  }
+
+  /**
+   * Returns whether the body fits all along the turn started (checked at points
+   * spread over the arc), so a turn never swings it through a wall.
+   *
+   * @param fits Whether the body fits with its feet at a spot.
+   * @returns True when every point checked fits.
+   */
+  pathFits(fits: (feet: THREE.Vector3) => boolean): boolean {
+    const [feet, facing] = [new THREE.Vector3(), new THREE.Vector3()];
+    for (let sample = 1; sample < PATH_SAMPLES; sample++) {
+      this.pose(sample / PATH_SAMPLES, feet, facing);
+      if (!fits(feet)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Writes where the body is and faces a share of the way round the turn.
+   *
+   * @param eased Share of the turn from 0 to 1.
+   * @param feet Feet position written.
+   * @param facing Level direction the body faces, written.
+   */
+  private pose(eased: number, feet: THREE.Vector3, facing: THREE.Vector3): void {
     const angle = this.fromAngle + this.turnAngle * eased;
     const radius = THREE.MathUtils.lerp(this.fromRadius, this.toRadius, eased);
     feet.set(this.pivot.x + Math.cos(angle) * radius, 0, this.pivot.z + Math.sin(angle) * radius);

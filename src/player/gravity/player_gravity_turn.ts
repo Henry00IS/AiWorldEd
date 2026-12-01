@@ -1,18 +1,27 @@
 import * as THREE from 'three';
 
+/**
+ * Largest angle from opposite at which two directions count as opposite: the
+ * axis across them is too unsteady to pick the way round, so the fallback axis
+ * does.
+ */
+const OPPOSITE_RADIANS = THREE.MathUtils.degToRad(1);
 const turnAxis = new THREE.Vector3();
 const turnFallback = new THREE.Vector3();
 
 /**
  * Writes the rotation that turns a unit direction toward another by at most an
- * angle, around the axis across both (the shortest way). Opposite directions
- * turn around the fallback axis, or any axis across them without one.
+ * angle, around the axis across both (the shortest way: never more than the
+ * angle between them, so 45 degrees apart turns 45 degrees). Opposite (or all
+ * but opposite) directions turn around the fallback axis, so the way round is
+ * the same every time; given the heading, an up turns over as a roll about it
+ * and the heading stays. Without one any axis across them serves.
  *
  * @param from Unit start direction.
  * @param to Unit target direction.
  * @param maxRadians Largest angle turned.
  * @param target Destination rotation.
- * @param fallbackAxis Axis used when the directions are opposite.
+ * @param fallbackAxis Axis used when the directions are opposite (the heading).
  * @returns The target rotation.
  */
 export function playerGravityTurnToward(
@@ -25,7 +34,8 @@ export function playerGravityTurnToward(
   const angle = from.angleTo(to);
   if (angle < 1e-9 || maxRadians <= 0) return target.identity();
   turnAxis.crossVectors(from, to);
-  if (turnAxis.lengthSq() < 1e-12) playerGravityTurnFallbackAxis(from, fallbackAxis, turnAxis);
+  if (angle > Math.PI - OPPOSITE_RADIANS || turnAxis.lengthSq() < 1e-12)
+    playerGravityTurnFallbackAxis(from, fallbackAxis, turnAxis);
   return target.setFromAxisAngle(turnAxis.normalize(), Math.min(angle, maxRadians));
 }
 

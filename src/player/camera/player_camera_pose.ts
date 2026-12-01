@@ -85,6 +85,8 @@ export class PlayerCameraPoseApplier {
    *
    * @param camera Perspective camera to drive.
    * @param feetPosition Player feet world position.
+   * @param bodyUp Unit up of the body (the eye rides the look's eased up, kept
+   *   out of the level from the body's own eye).
    * @param look Look state for orientation.
    * @param viewMode First- or third-person mode.
    * @param collisionWorld World used for third-person wall avoidance.
@@ -95,6 +97,7 @@ export class PlayerCameraPoseApplier {
   apply(
     camera: THREE.PerspectiveCamera,
     feetPosition: THREE.Vector3,
+    bodyUp: THREE.Vector3,
     look: PlayerLookState,
     viewMode: PlayerViewMode,
     collisionWorld: PlayerCollisionWorld,
@@ -105,7 +108,9 @@ export class PlayerCameraPoseApplier {
     this.shoulder += ((overShoulder ? 1 : 0) - this.shoulder) * blend;
     if (Math.abs((overShoulder ? 1 : 0) - this.shoulder) < 1e-3) this.shoulder = overShoulder ? 1 : 0;
     look.copyUpTo(this.scratchUp);
-    playerEyePositionFromFeet(feetPosition, this.scratchEye, this.scratchUp);
+    playerEyePositionFromFeet(feetPosition, this.scratchDesired, this.scratchUp);
+    playerEyePositionFromFeet(feetPosition, this.scratchEye, bodyUp);
+    this.moveEyeTowardDesired(collisionWorld);
     look.copyLookForwardTo(this.scratchForward);
     if (viewMode === 'first_person') {
       this.applyFirstPerson(camera);
@@ -164,6 +169,16 @@ export class PlayerCameraPoseApplier {
       .multiplyScalar(PLAYER_CAMERA_SHOULDER_SIDE_METERS * this.shoulder);
     this.scratchDesired.addScaledVector(this.scratchUp, PLAYER_CAMERA_SHOULDER_UP_METERS * this.shoulder);
     this.scratchDesired.add(this.scratchEye);
+    this.moveEyeTowardDesired(collisionWorld);
+  }
+
+  /**
+   * Moves the eye toward the desired spot as far as a sphere swept from it
+   * stays clear of the level.
+   *
+   * @param collisionWorld Collision world.
+   */
+  private moveEyeTowardDesired(collisionWorld: PlayerCollisionWorld): void {
     const distance = this.measureDesiredDirection();
     const hit = this.castFromEye(collisionWorld, distance);
     const clear = hit ? Math.max(0, hit.distance - PLAYER_CAMERA_WALL_SKIN_METERS) : distance;

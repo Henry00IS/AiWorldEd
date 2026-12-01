@@ -110,6 +110,7 @@ export class PlayerBodyState {
   private readonly horizontalDelta: THREE.Vector3;
   private readonly scratchForward: THREE.Vector3;
   private readonly scratchRight: THREE.Vector3;
+  private readonly scratchHeading = new THREE.Vector3();
   private readonly scratchTargetVelocity: THREE.Vector3;
   private readonly scratchVelocity = new THREE.Vector3();
   private readonly collisionScratch: PlayerCollisionScratch;
@@ -493,6 +494,18 @@ export class PlayerBodyState {
   }
 
   /**
+   * Writes the world direction the body faces (its heading, across its up), the
+   * axis an up turned over rolls about so the heading stays.
+   *
+   * @param target Destination vector.
+   * @returns The target vector.
+   */
+  copyFacingTo(target: THREE.Vector3): THREE.Vector3 {
+    const yaw = this.facingYawRadians;
+    return target.set(Math.sin(yaw), 0, Math.cos(yaw)).applyQuaternion(this.basis).normalize();
+  }
+
+  /**
    * Returns whether the player is holding run (Shift) this frame.
    *
    * @returns True while run is requested.
@@ -590,7 +603,7 @@ export class PlayerBodyState {
    * @param look Look state.
    */
   private basisRefresh(look: PlayerLookState): void {
-    look.frame.copyBasisFor(this.up, this.basis);
+    look.frame.copyBasisFor(this.up, look.copyHorizontalForwardTo(this.scratchHeading), this.basis);
     this.basisInverse.copy(this.basis).invert();
   }
 

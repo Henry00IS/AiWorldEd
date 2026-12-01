@@ -61,7 +61,8 @@ export class PlayerLookState {
    *   angles measured in the frame can follow.
    */
   easeFrameToward(bodyUp: THREE.Vector3, deltaSeconds: number, ratePerSecond?: number): number {
-    const handedBack = this.frame.easeToward(bodyUp, deltaSeconds, ratePerSecond);
+    const heading = this.copyHorizontalForwardTo(this.scratchForward);
+    const handedBack = this.frame.easeToward(bodyUp, heading, deltaSeconds, ratePerSecond);
     this.yawRadians += handedBack;
     return handedBack;
   }

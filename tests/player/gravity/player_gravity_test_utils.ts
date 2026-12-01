@@ -10,8 +10,11 @@ import { PlayerStanceControl } from '@/player/stance/player_stance_control.js';
 /** A box of a test level: size, center and a turn about the x axis in radians. */
 export type PlayerGravityTestBox = readonly [size: readonly number[], center: readonly number[], turnX?: number];
 
-/** A shape of a test level: a box, or a mesh such as a deformed brush. */
-export type PlayerGravityTestShape = PlayerGravityTestBox | THREE.Mesh;
+/**
+ * A shape of a test level: a box, or a mesh such as a deformed brush (or a
+ * group of them, such as a CSG model).
+ */
+export type PlayerGravityTestShape = PlayerGravityTestBox | THREE.Object3D;
 
 /** Body with gear and stance in a test level. */
 export interface PlayerGravityTestRig {
@@ -46,7 +49,7 @@ export function playerGravityTestInput(downKeys: readonly string[]): ManagerInpu
 export function playerGravityTestWorld(boxes: readonly PlayerGravityTestShape[]): PlayerCollisionWorld {
   const root = new THREE.Group();
   for (const shape of boxes) {
-    if (shape instanceof THREE.Mesh) {
+    if (shape instanceof THREE.Object3D) {
       root.add(shape);
       continue;
     }
@@ -89,22 +92,25 @@ export function playerGravityTestRig(
 }
 
 /**
- * Steps a rig at 60 steps per second with keys held.
+ * Steps a rig with keys held.
  *
  * @param rig Rig.
  * @param keys Held keys.
  * @param steps Step count.
  * @param watch Called after every step.
+ * @param stepSeconds Step length (a sixtieth of a second unless a faster
+ *   display is played).
  */
 export function playerGravityTestRun(
   rig: PlayerGravityTestRig,
   keys: readonly string[],
   steps: number,
   watch?: (rig: PlayerGravityTestRig) => void,
+  stepSeconds = 1 / 60,
 ): void {
   const input = playerGravityTestInput(keys);
   for (let step = 0; step < steps; step++) {
-    rig.body.update(input, rig.look, rig.world, 1 / 60);
+    rig.body.update(input, rig.look, rig.world, stepSeconds);
     watch?.(rig);
   }
 }

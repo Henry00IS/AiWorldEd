@@ -15,7 +15,6 @@ export class PlayerGravityFrame {
   readonly quaternion = new THREE.Quaternion();
   private readonly up = new THREE.Vector3(0, 1, 0);
   private readonly scratchTurn = new THREE.Quaternion();
-  private readonly scratchSide = new THREE.Vector3();
 
   /** Stands the frame upright in the world again. */
   reset(): void {
@@ -43,46 +42,43 @@ export class PlayerGravityFrame {
 
   /**
    * Turns the frame part of the way onto an up direction, the shortest way (an
-   * opposite up turns around the frame's sideways axis, like a head over heels
-   * flip).
+   * opposite up rolls over about the heading, so the view keeps looking the
+   * same way).
    *
    * @param bodyUp Unit up of the body.
+   * @param heading World direction the player heads (the look's level forward).
    * @param deltaSeconds Frame time.
    * @param ratePerSecond Easing rate (1 / time constant).
    * @returns Yaw handed back when the frame came upright (else 0), in radians.
    */
-  easeToward(bodyUp: THREE.Vector3, deltaSeconds: number, ratePerSecond = PLAYER_GRAVITY_VIEW_RATE_PER_SECOND): number {
+  easeToward(
+    bodyUp: THREE.Vector3,
+    heading: THREE.Vector3,
+    deltaSeconds: number,
+    ratePerSecond = PLAYER_GRAVITY_VIEW_RATE_PER_SECOND,
+  ): number {
     if (this.quaternion.w === 1 && bodyUp.y >= Math.cos(PLAYER_GRAVITY_UPRIGHT_RADIANS)) return 0;
     const angle = this.up.angleTo(bodyUp);
     const blend = 1 - Math.exp(-ratePerSecond * Math.max(0, deltaSeconds));
     const step = angle < PLAYER_GRAVITY_UPRIGHT_RADIANS ? angle : angle * blend;
-    this.quaternion
-      .premultiply(playerGravityTurnToward(this.up, bodyUp, step, this.scratchTurn, this.sideAxis()))
-      .normalize();
+    this.quaternion.premultiply(playerGravityTurnToward(this.up, bodyUp, step, this.scratchTurn, heading)).normalize();
     this.up.set(0, 1, 0).applyQuaternion(this.quaternion).normalize();
     return this.isUpright() ? this.snapUpright() : 0;
   }
 
   /**
    * Writes the frame carried onto another up the shortest way (the basis the
-   * body moves in while the frame still eases toward it).
+   * body moves in while the frame still eases toward it; an opposite up rolls
+   * over about the heading).
    *
    * @param bodyUp Unit up of the body.
+   * @param heading World direction the player heads.
    * @param target Destination rotation.
    * @returns The target rotation.
    */
-  copyBasisFor(bodyUp: THREE.Vector3, target: THREE.Quaternion): THREE.Quaternion {
-    playerGravityTurnToward(this.up, bodyUp, Math.PI, this.scratchTurn, this.sideAxis());
+  copyBasisFor(bodyUp: THREE.Vector3, heading: THREE.Vector3, target: THREE.Quaternion): THREE.Quaternion {
+    playerGravityTurnToward(this.up, bodyUp, Math.PI, this.scratchTurn, heading);
     return target.copy(this.quaternion).premultiply(this.scratchTurn);
-  }
-
-  /**
-   * Returns the frame's sideways axis in the world.
-   *
-   * @returns Unit axis (scratch vector).
-   */
-  private sideAxis(): THREE.Vector3 {
-    return this.scratchSide.set(1, 0, 0).applyQuaternion(this.quaternion);
   }
 
   /**

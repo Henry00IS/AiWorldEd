@@ -51,6 +51,7 @@ export class PlayerStanceClimb {
   private readonly inward = new THREE.Vector3();
   private readonly move = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
+  private readonly heading = new THREE.Vector3();
 
   /**
    * Returns whether a surface normal belongs to a climbable wall.
@@ -189,7 +190,10 @@ export class PlayerStanceClimb {
    * @param world Collision world (its capsule leans along).
    */
   private lean(body: PlayerBodyState, world: PlayerCollisionWorld): void {
-    body.turnUp(playerGravityTurnToward(body.getUp(), this.along, Math.PI, this.turn), false);
+    body.turnUp(
+      playerGravityTurnToward(body.getUp(), this.along, Math.PI, this.turn, body.copyFacingTo(this.heading)),
+      false,
+    );
     world.getCharacterRig()?.orient(body.getUp());
     body.holdAt(this.feet);
     body.faceToward(this.inward.copy(this.normal).negate());
@@ -245,7 +249,16 @@ export class PlayerStanceClimb {
    * @returns The free stance.
    */
   private standDown(body: PlayerBodyState): PlayerStanceKind {
-    body.turnUp(playerGravityTurnToward(body.getUp(), THREE.Object3D.DEFAULT_UP, Math.PI, this.turn), false);
+    body.turnUp(
+      playerGravityTurnToward(
+        body.getUp(),
+        THREE.Object3D.DEFAULT_UP,
+        Math.PI,
+        this.turn,
+        body.copyFacingTo(this.heading),
+      ),
+      false,
+    );
     body.placeFeet(this.feet);
     return 'none';
   }

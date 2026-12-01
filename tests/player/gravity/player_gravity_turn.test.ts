@@ -33,6 +33,26 @@ describe('playerGravityTurnToward', () => {
     expect(new THREE.Vector3(1, 0, 0).applyQuaternion(turn).distanceTo(axis)).toBeLessThan(1e-6);
     expect(Math.abs(new THREE.Vector3(0, 1, 0).applyQuaternion(turn).y)).toBeLessThan(1e-6);
   });
+
+  it.each([10, 45, 90, 135, 170])('turns by exactly the %s degrees between the directions', (degrees) => {
+    const from = new THREE.Vector3(0, 1, 0);
+    const to = from.clone().applyAxisAngle(new THREE.Vector3(1, 2, 3).normalize(), THREE.MathUtils.degToRad(degrees));
+    const turn = playerGravityTurnToward(from, to, Math.PI, new THREE.Quaternion(), new THREE.Vector3(0, 0, 1));
+    expect(turn.angleTo(new THREE.Quaternion())).toBeCloseTo(from.angleTo(to), 6);
+    expect(from.clone().applyQuaternion(turn).angleTo(to)).toBeLessThan(1e-6);
+  });
+
+  it('rolls all but opposite directions about the heading, the same way whichever side they lean', () => {
+    const heading = new THREE.Vector3(0, 0, 1);
+    const from = new THREE.Vector3(0, 1, 0);
+    for (const lean of [1e-3, -1e-3]) {
+      const to = new THREE.Vector3(lean, -1, 0).normalize();
+      const turn = playerGravityTurnToward(from, to, Math.PI, new THREE.Quaternion(), heading);
+      expect(heading.clone().applyQuaternion(turn).distanceTo(heading)).toBeLessThan(1e-6);
+      expect(from.clone().applyQuaternion(turn).angleTo(to)).toBeLessThan(THREE.MathUtils.degToRad(1));
+      expect(from.clone().applyQuaternion(turn).x).toBeLessThan(0);
+    }
+  });
 });
 
 describe('playerGravityAcross', () => {

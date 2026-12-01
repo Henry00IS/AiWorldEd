@@ -94,6 +94,20 @@ const ARCHWAY: readonly PlayerGravityTestShape[] = [
   ),
 ];
 
+/**
+ * Henry's 0.5 m thick wall (Brush.D22, editor box at (-15.25, 4.625, 7) sized
+ * (0.5, 3.25, 10)), moved so editor (x, y, z) goes to (z - 3, y - 2.85, -x -
+ * 13): its long face faces -z at z 2, its top is at y 3.4 and its end faces -x
+ * at x -1.
+ */
+const THIN_WALL: readonly PlayerGravityTestBox[] = [
+  PLAYER_GRAVITY_TEST_FLOOR,
+  [
+    [10, 3.25, 0.5],
+    [4, 1.775, 2.25],
+  ],
+];
+
 /** A level outline corner (x, z). */
 type Corner = readonly [number, number];
 
@@ -242,6 +256,22 @@ describe('PlayerStanceControl', () => {
     expect(rig.body.getFeetPosition().x).toBeCloseTo(-4.39, 2);
     expect(rig.body.getFeetPosition().z).toBeGreaterThan(2.5);
     expect(rig.body.getFeetPosition().y).toBeCloseTo(3.4 - PLAYER_STANCE_HANG_BELOW_TOP_METERS, 2);
+  });
+
+  it('swings around the end of a 0.5 m thick wall onto its back face, corner after corner, without clipping', () => {
+    const rig = hangingRig([], THIN_WALL);
+    expect(rig.stance.getKind()).toBe('hang');
+    const seen = shimmyWatched(rig, 400);
+    expect(seen.clipped).toBe(false);
+    expect(seen.turn).toBeLessThan(0.15);
+    expect(seen.jump).toBeLessThan(0.08);
+    expect(rig.stance.getKind()).toBe('hang');
+    expect(seen.walls.map((wall) => [Math.round(wall.x), Math.round(wall.z)])).toEqual([
+      [0, -1],
+      [-1, 0],
+      [0, 1],
+    ]);
+    expect(rig.body.getFeetPosition().z).toBeCloseTo(2.89, 2);
   });
 
   it('turns smoothly into an inside corner where a wall blocks the edge', () => {

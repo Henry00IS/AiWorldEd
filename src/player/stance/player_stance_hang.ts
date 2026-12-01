@@ -27,6 +27,7 @@ const SHIMMY_RISE_SLACK_METERS = 0.2;
 const SHIMMY_CLEARANCE_METERS = 0.05;
 const SHIMMY_HAND_SPREAD_METERS = 0.3;
 const CORNER_REACH_METERS = PLAYER_COLLIDER_RADIUS_METERS + PLAYER_STANCE_WALL_GAP_METERS + 0.35;
+const CORNER_ALONG_METERS = 0.35;
 const BEND_MIN_COS = Math.cos(THREE.MathUtils.degToRad(3));
 const BEND_TURNS = [90, 60, 120, 30, 150, 15].map((degrees) => THREE.MathUtils.degToRad(degrees));
 const REACH_OUT_METERS = 0.8;
@@ -256,8 +257,9 @@ export class PlayerStanceHang {
 
   /**
    * Writes where to look for the next face from: the feet for an inside corner;
-   * for an outside one, past the corner, out from the guessed face and along
-   * it.
+   * for an outside one, past the corner, out from the guessed face and a short
+   * way along it (less than half a meter, so the far face of a thin wall is not
+   * taken for it).
    *
    * @param inside True for an inside corner.
    * @param step Distance moved this step.
@@ -268,8 +270,8 @@ export class PlayerStanceHang {
   private bendSpot(inside: boolean, step: number, cos: number, sin: number): THREE.Vector3 {
     if (inside) return this.target.copy(this.feet);
     this.target.copy(this.ledge.wall).addScaledVector(this.travel, step + SHIMMY_HAND_SPREAD_METERS / 2);
-    this.target.addScaledVector(this.bend, CORNER_REACH_METERS).addScaledVector(this.travel, cos * CORNER_REACH_METERS);
-    return this.target.addScaledVector(this.ledge.normal, -sin * CORNER_REACH_METERS).setY(this.feet.y);
+    this.target.addScaledVector(this.bend, CORNER_REACH_METERS).addScaledVector(this.travel, cos * CORNER_ALONG_METERS);
+    return this.target.addScaledVector(this.ledge.normal, -sin * CORNER_ALONG_METERS).setY(this.feet.y);
   }
 
   /**
@@ -300,8 +302,8 @@ export class PlayerStanceHang {
 
   /**
    * Takes the edge found as the one held when its wall bends away from the one
-   * held and the body fits hanging below it, and starts swinging the body
-   * around the bend to hang in front of it.
+   * held and the body fits hanging below it and all along the swing around the
+   * bend, and starts swinging the body around to hang in front of it.
    *
    * @param world Collision world.
    * @returns True when the turn started.
@@ -313,6 +315,10 @@ export class PlayerStanceHang {
       { feet: this.feet, normal: this.ledge.normal, wall: this.ledge.wall },
       { feet: this.target, normal: this.candidate.normal, wall: this.candidate.wall },
     );
+    if (!this.corner.pathFits((feet) => playerGravityFits(world, feet, THREE.Object3D.DEFAULT_UP))) {
+      this.corner.stop();
+      return false;
+    }
     this.copyLedge();
     return true;
   }
