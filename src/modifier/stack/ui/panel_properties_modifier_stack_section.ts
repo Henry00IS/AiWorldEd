@@ -70,6 +70,8 @@ export class PanelPropertiesModifierStackSection {
   private readonly affects: ModifierStackAffects;
   private cards = new Map<string, ModifierStackCard>();
   private signature = '';
+  /** The volume the cards were built for. */
+  private cardsVolume: THREE.Object3D | null = null;
   private volume: THREE.Object3D | null = null;
   private commandStack: CommandStack | null = null;
   private menu: MenuContext | null = null;
@@ -280,8 +282,11 @@ export class PanelPropertiesModifierStackSection {
    */
   private syncCards(volume: THREE.Object3D, settings: ModifierStackSettings): void {
     const signature = `${volume.uuid}|${settings.modifiers.map((entry) => `${entry.id}:${entry.kind}:${entry.name}`).join(',')}`;
-    if (signature !== this.signature) this.rebuildCards(volume, settings);
+    // A shared session can put a fresh copy of the volume in place with the
+    // same id; the cards then act on the copy, never on the one that left.
+    if (signature !== this.signature || volume !== this.cardsVolume) this.rebuildCards(volume, settings);
     this.signature = signature;
+    this.cardsVolume = volume;
     const reports = modifierStackStatusRead(volume)?.steps ?? [];
     settings.modifiers.forEach((entry, index) => {
       const card = this.cards.get(entry.id);
