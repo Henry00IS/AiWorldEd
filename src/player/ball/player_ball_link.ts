@@ -1,5 +1,4 @@
 import type * as THREE from 'three';
-import type { PlayerGravityWire } from '@/player/gravity/player_gravity_remote.js';
 import type { ToyEntry } from '@/collaboration/shared/toy_frame.js';
 import type { PhysicsToyKind } from '@/physics/ball/physics_ball_constants.js';
 import type { PlayerCharacterHandTargets } from '@/player/character/player_character_hand_targets.js';
@@ -66,8 +65,6 @@ export interface PlayerBallSnapshot {
   keyboard?: ToyEntry[];
   /** Entry of the thrower's hooked grapple beam, or of a shot just missed. */
   grapple?: ToyEntry;
-  /** Entry of the thrower's gear, while it is not the default (boots, upright). */
-  gear?: ToyEntry;
 }
 
 /** Another member in play mode, as this client shows them. */
@@ -157,14 +154,6 @@ export interface PlayerBallLink {
    * @param anchor Anchor, or null.
    */
   reachSet?(member: number, anchor: THREE.Vector3 | null): void;
-  /**
-   * Shows a member's gear, stance and gravity frame on its character, or the
-   * default (boots, upright).
-   *
-   * @param member Member id.
-   * @param wire Gear state, or null for the default.
-   */
-  gearSet?(member: number, wire: PlayerGravityWire | null): void;
   /**
    * Flickers a member's missed grapple shot from its gun out to an end.
    *

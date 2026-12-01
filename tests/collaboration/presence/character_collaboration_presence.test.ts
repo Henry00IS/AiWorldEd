@@ -9,8 +9,12 @@ import {
   lookCollaborationPresenceFlags,
 } from '@/collaboration/presence/look_collaboration_presence.js';
 import type { SoundCollaborationPresenceKind } from '@/collaboration/presence/sound_collaboration_presence.js';
-import { PRESENCE_ID_CHARACTER, type PresenceEntry } from '@/collaboration/shared/presence_frame.js';
-import type { PlayerGravityWire } from '@/player/gravity/player_gravity_remote.js';
+import {
+  PRESENCE_ID_CHARACTER,
+  type PresenceEntry,
+  type PresenceGravity,
+} from '@/collaboration/shared/presence_frame.js';
+import { playerGravityWireToPresence, type PlayerGravityWire } from '@/player/gravity/player_gravity_wire.js';
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -48,9 +52,10 @@ interface Sent {
  * Builds a character entry.
  *
  * @param sent Sent state.
+ * @param gravity Gravity extension, or undefined in the default state.
  * @returns Entry.
  */
-function entry(sent: Sent): PresenceEntry {
+function entry(sent: Sent, gravity: PresenceGravity | undefined): PresenceEntry {
   const bodyYaw = sent.bodyYaw ?? 0;
   const q = lookCollaborationPresenceEncode(bodyYaw, sent.lookYaw ?? bodyYaw, sent.pitch ?? 0, new THREE.Quaternion());
   return {
@@ -62,6 +67,7 @@ function entry(sent: Sent): PresenceEntry {
       wallPushing: sent.wallPushing ?? false,
       running: sent.running ?? false,
     }),
+    ...(gravity ? { gravity } : {}),
   };
 }
 
@@ -70,7 +76,7 @@ function entry(sent: Sent): PresenceEntry {
  *
  * @param seconds Duration.
  * @param state Sent state at a time in seconds (null sends nothing).
- * @param gear Gear state shown (null: the default, no gear, upright).
+ * @param gear Gear state sent (null: the default, no gear, upright).
  * @returns Character, the sounds it played with their times, and the end time.
  */
 function drive(
@@ -87,14 +93,14 @@ function drive(
   const character = new CharacterCollaborationPresence('Bea', 0x44aaff, model, (kind, _x, _y, _z, strength) =>
     sounds.push({ kind, now, strength }),
   );
-  character.gearSet(gear);
+  const gravity = gear ? playerGravityWireToPresence(gear) : undefined;
   let now = 0;
   let active = false;
   let nextSend = 0;
   while (now <= seconds * 1000) {
     if (now >= nextSend) {
       const sent = state(now / 1000);
-      if (sent) character.target(entry(sent), now);
+      if (sent) character.target(entry(sent, gravity), now);
       nextSend += 200;
     }
     active = character.update(now);

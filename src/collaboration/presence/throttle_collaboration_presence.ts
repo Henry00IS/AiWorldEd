@@ -1,4 +1,4 @@
-import type { PresenceEntry } from '@/collaboration/shared/presence_frame.js';
+import type { PresenceEntry, PresenceGravity } from '@/collaboration/shared/presence_frame.js';
 
 /** Sampling period of the local presence. */
 export const THROTTLE_COLLABORATION_PRESENCE_SAMPLE_MS = 100;
@@ -99,13 +99,27 @@ export function presenceCollaborationEntriesClose(a: readonly PresenceEntry[], b
  * @returns True when equal enough.
  */
 function presenceCollaborationEntryClose(a: PresenceEntry, b: PresenceEntry): boolean {
-  if (a.id !== b.id || a.fov !== b.fov) return false;
+  if (a.id !== b.id || a.fov !== b.fov || !presenceCollaborationGravityClose(a.gravity, b.gravity)) return false;
   const distance = Math.hypot(
     a.position[0] - b.position[0],
     a.position[1] - b.position[1],
     a.position[2] - b.position[2],
   );
   if (distance > THROTTLE_COLLABORATION_PRESENCE_POSITION_EPSILON) return false;
+  return presenceCollaborationAngle(a.quaternion, b.quaternion) <= THROTTLE_COLLABORATION_PRESENCE_ANGLE_EPSILON;
+}
+
+/**
+ * Compares two gravity extensions within the deadband: the same gear and
+ * stance, and gravity frames turned less than the angle deadband apart.
+ *
+ * @param a First extension, or undefined.
+ * @param b Second extension, or undefined.
+ * @returns True when equal enough (both absent counts as equal).
+ */
+function presenceCollaborationGravityClose(a: PresenceGravity | undefined, b: PresenceGravity | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  if (a.gear !== b.gear || a.stance !== b.stance) return false;
   return presenceCollaborationAngle(a.quaternion, b.quaternion) <= THROTTLE_COLLABORATION_PRESENCE_ANGLE_EPSILON;
 }
 

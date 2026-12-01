@@ -209,28 +209,6 @@ describe('PlayerBallSystem', () => {
     expect(shown(watcher).size).toBe(PLAYER_BALL_MAXIMUM_PER_MEMBER - 1);
   });
 
-  it('shows the gear state to the others with all four balls and the grapple out, in frames the relay accepts', () => {
-    const { room: fake, thrower, watcher } = room();
-    for (let index = 0; index < PLAYER_BALL_MAXIMUM_PER_MEMBER; index++) {
-      thrower.system.throwFrom(EYE, FORWARD);
-      fake.run(2);
-    }
-    fake.run(40);
-    thrower.system.setGrapple(new THREE.Vector3(0, 5, 20));
-    const frame = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
-    thrower.system.setGear({ gear: 'climb', stance: 'hang', frame }, new THREE.Vector3(0, 4, 0));
-    expect(() => fake.run(40)).not.toThrow();
-    const [member, wire] = watcher.gears.at(-1) ?? [];
-    expect(member).toBe(THROWER);
-    expect(wire?.gear).toBe('climb');
-    expect(wire?.stance).toBe('hang');
-    expect(wire?.frame.angleTo(frame)).toBeLessThan(0.01);
-    expect(thrower.system.getAuthority().getBodies()).toHaveLength(PLAYER_BALL_MAXIMUM_PER_MEMBER - 2);
-    thrower.system.setGear({ gear: 'none', stance: 'none', frame: new THREE.Quaternion() }, new THREE.Vector3());
-    fake.run(40);
-    expect(watcher.gears.at(-1)).toEqual([THROWER, null]);
-  });
-
   it('removes balls when their thrower leaves play mode or the room', () => {
     const { room: fake, owner, thrower, watcher } = room();
     [owner, thrower, watcher].forEach((client) => client.system.throwFrom(EYE, FORWARD));

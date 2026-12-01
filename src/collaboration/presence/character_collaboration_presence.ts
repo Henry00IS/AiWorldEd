@@ -40,7 +40,7 @@ import {
   PlayerCharacterHoldHands,
 } from '@/player/character/player_character_hold_hands.js';
 import { PlayerCharacterGearWear } from '@/player/character/player_character_gear_wear.js';
-import type { PlayerGravityWire } from '@/player/gravity/player_gravity_remote.js';
+import { playerGravityWireFromPresence, type PlayerGravityWire } from '@/player/gravity/player_gravity_wire.js';
 import { PLAYER_GRAVITY_GEAR_DEFAULT, type PlayerGravityGear } from '@/player/gravity/player_gravity_gear.js';
 import type { PlayerStanceKind } from '@/player/stance/player_stance_kind.js';
 
@@ -208,7 +208,8 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
   }
 
   /**
-   * Sets the received feet position, facing, look and motion flags.
+   * Sets the received feet position, facing, look, motion flags, gear, stance
+   * and gravity frame.
    *
    * @param entry Decoded entry.
    * @param now Current time in milliseconds.
@@ -219,6 +220,7 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
     this.flags.push({ time: now, flags: entry.fov });
     if (this.flags.length > CHARACTER_COLLABORATION_PRESENCE_FLAGS_KEPT) this.flags.shift();
     this.pose.target(position, new THREE.Quaternion(...entry.quaternion), now);
+    this.gearSet(playerGravityWireFromPresence(entry.gravity));
     this.place();
   }
 
@@ -250,12 +252,12 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
   }
 
   /**
-   * Shows the member's gear, stance and gravity frame (null: boots on, upright,
+   * Shows the member's gear, stance and gravity frame (null: no gear, upright,
    * not holding on).
    *
    * @param wire Gear state, or null.
    */
-  gearSet(wire: PlayerGravityWire | null): void {
+  private gearSet(wire: PlayerGravityWire | null): void {
     this.gear = wire?.gear ?? PLAYER_GRAVITY_GEAR_DEFAULT;
     this.stance = wire?.stance ?? 'none';
     if (wire) this.frameTarget.copy(wire.frame);

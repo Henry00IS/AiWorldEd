@@ -13,7 +13,6 @@ import { PRESENCE_ID_CHARACTER, type PresenceFrame } from '@/collaboration/share
 import type { MemberCollaborationRoster } from '@/collaboration/sync/member_collaboration_roster.js';
 import type { PlayerCharacterHandTargets } from '@/player/character/player_character_hand_targets.js';
 import type { PlayerToyHeldKind } from '@/player/toy/player_toy_held.js';
-import type { PlayerGravityWire } from '@/player/gravity/player_gravity_remote.js';
 
 /** Clock and frame scheduling of the receiver (replaceable in tests). */
 export interface ReceiverCollaborationPresenceOptions {
@@ -54,8 +53,6 @@ export class ReceiverCollaborationPresence {
   private readonly hands = new Map<number, PlayerCharacterHandTargets>();
   /** Anchors of members' hooked grapple beams. */
   private readonly reaches = new Map<number, THREE.Vector3>();
-  /** Gear, stance and gravity frame of members not in the default state. */
-  private readonly gears = new Map<number, PlayerGravityWire>();
   private scheduled: boolean;
 
   /**
@@ -127,22 +124,6 @@ export class ReceiverCollaborationPresence {
   }
 
   /**
-   * Shows a member's gear, stance and gravity frame on its character (now and
-   * whenever it appears), or the default.
-   *
-   * @param user Member id.
-   * @param wire Gear state, or null for the default.
-   */
-  gearSet(user: number, wire: PlayerGravityWire | null): void {
-    if (wire) this.gears.set(user, wire);
-    else this.gears.delete(user);
-    const item = this.members.get(user)?.get(PRESENCE_ID_CHARACTER);
-    if (!(item instanceof CharacterCollaborationPresence)) return;
-    item.gearSet(wire);
-    this.animate();
-  }
-
-  /**
    * Flickers a member's missed grapple shot from its character's gun.
    *
    * @param user Member id.
@@ -183,7 +164,6 @@ export class ReceiverCollaborationPresence {
   memberLeft(user: number): void {
     this.held.delete(user);
     this.reaches.delete(user);
-    this.gears.delete(user);
     const items = this.members.get(user);
     if (items === undefined) return;
     [...items.keys()].forEach((id) => this.itemRemove(items, id));
@@ -248,7 +228,6 @@ export class ReceiverCollaborationPresence {
     if (item instanceof CharacterCollaborationPresence) item.hold(this.held.get(user) ?? null);
     if (item instanceof CharacterCollaborationPresence) item.handsSet(this.hands.get(user) ?? null);
     if (item instanceof CharacterCollaborationPresence) item.reachSet(this.reaches.get(user) ?? null);
-    if (item instanceof CharacterCollaborationPresence) item.gearSet(this.gears.get(user) ?? null);
     items.set(id, item);
     this.host.helperAdd(item.object);
     return item;

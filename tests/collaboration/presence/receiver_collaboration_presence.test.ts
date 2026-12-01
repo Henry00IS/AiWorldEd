@@ -7,6 +7,7 @@ import {
   cameraCollaborationLinesFill,
 } from '@/collaboration/presence/camera_collaboration_presence.js';
 import {
+  CharacterCollaborationPresence,
   characterCollaborationTint,
   type CharacterCollaborationModel,
 } from '@/collaboration/presence/character_collaboration_presence.js';
@@ -16,9 +17,12 @@ import { PresenceCollaborationSession } from '@/collaboration/presence/session_c
 import { screenCollaborationWorldHeight } from '@/collaboration/presence/screen_collaboration_presence.js';
 import {
   PRESENCE_ID_CHARACTER,
+  presenceFrameDecode,
   presenceFrameEncode,
   presenceFrameRelay,
   type PresenceEntry,
+  type PresenceFrame,
+  type PresenceGravity,
 } from '@/collaboration/shared/presence_frame.js';
 import {
   MemberCollaborationRoster,
@@ -78,6 +82,18 @@ function fixture(): Fixture {
  */
 function entry(id: number, x: number): PresenceEntry {
   return { id, position: [x, 1, 0], quaternion: [0, 0, 0, 1], fov: id === PRESENCE_ID_CHARACTER ? 0 : 60 };
+}
+
+/**
+ * Sends member 2's character at x 4 through the presence codec and the relay.
+ *
+ * @param gravity Gravity extension, or undefined in the default state.
+ * @returns Decoded relayed frame.
+ */
+function relayedCharacter(gravity: PresenceGravity | undefined): PresenceFrame {
+  const character = entry(PRESENCE_ID_CHARACTER, 4);
+  const encoded = presenceFrameEncode([gravity ? { ...character, gravity } : character]);
+  return presenceFrameDecode(presenceFrameRelay(encoded, 2)) ?? { sender: 2, entries: [] };
 }
 
 /**
@@ -223,6 +239,21 @@ describe('presence receiver', () => {
     session.memberLeft(2);
     expect(editor.helpers.children).toHaveLength(0);
     session.stop();
+  });
+
+  it("shows a member's gear and gravity frame from its relayed character entry, and the default once left out", () => {
+    const { receiver, frames, clock } = fixture();
+    const ceiling: PresenceGravity = { gear: 1, stance: 0, quaternion: [1, 0, 0, 0] };
+    receiver.frame(relayedCharacter(ceiling));
+    const items = (receiver as unknown as { members: Map<number, Map<number, CharacterCollaborationPresence>> })
+      .members;
+    const character = items.get(2)?.get(PRESENCE_ID_CHARACTER);
+    expect(character?.getGear()).toBe('boots');
+    for (clock.now = 0; clock.now < 3000; clock.now += 16) frames.splice(0).forEach((callback) => callback());
+    const shown = character?.copyFrameTo(new THREE.Quaternion()) ?? new THREE.Quaternion();
+    expect(new THREE.Vector3(0, 1, 0).applyQuaternion(shown).y).toBeCloseTo(-1, 2);
+    receiver.frame(relayedCharacter(undefined));
+    expect(character?.getGear()).toBe('none');
   });
 
   it('sends nothing to a relay without presence support but still shows others', async () => {

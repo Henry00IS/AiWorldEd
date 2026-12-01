@@ -21,6 +21,19 @@ function entry(x: number, yawDegrees: number = 0, fov: number = 50): PresenceEnt
   return { id: 0, position: [x, 1, 2], quaternion: [0, Math.sin(half), 0, Math.cos(half)], fov };
 }
 
+/**
+ * Builds a camera entry with a gravity extension.
+ *
+ * @param rollDegrees Gravity frame rotation around X.
+ * @param gear Gear value.
+ * @param stance Stance value.
+ * @returns Entry.
+ */
+function booted(rollDegrees: number, gear = 1, stance = 0): PresenceEntry {
+  const half = (rollDegrees * Math.PI) / 360;
+  return { ...entry(0), gravity: { gear, stance, quaternion: [Math.sin(half), 0, 0, Math.cos(half)] } };
+}
+
 describe('presence throttle', () => {
   it('sends the first sample, then only visible changes at most every interval', () => {
     const throttle = new ThrottleCollaborationPresence();
@@ -78,6 +91,15 @@ describe('presence throttle', () => {
     expect(presenceCollaborationEntriesClose([entry(0)], [])).toBe(false);
     expect(presenceCollaborationAngle([0, 0, 0, 1], [0, 0, 0, -1])).toBeCloseTo(0);
     expect(presenceCollaborationAngle(entry(0).quaternion, entry(0, 90).quaternion)).toBeCloseTo(90);
+  });
+
+  it('treats gear, stance and gravity frame changes as visible, small frame turns not', () => {
+    const upright = booted(0);
+    expect(presenceCollaborationEntriesClose([upright], [booted(0.2)])).toBe(true);
+    expect(presenceCollaborationEntriesClose([upright], [booted(2)])).toBe(false);
+    expect(presenceCollaborationEntriesClose([upright], [entry(0)])).toBe(false);
+    expect(presenceCollaborationEntriesClose([upright], [booted(0, 2)])).toBe(false);
+    expect(presenceCollaborationEntriesClose([upright], [booted(0, 1, 1)])).toBe(false);
   });
 
   it('sends again after a reset', () => {

@@ -6,7 +6,6 @@ import type { SessionCollaborationTransport } from '@/collaboration/session/sess
 import type { MemberCollaborationRoster } from '@/collaboration/sync/member_collaboration_roster.js';
 import type { PlayerCharacterHandTargets } from '@/player/character/player_character_hand_targets.js';
 import { PLAYER_TOY_KEYBOARD } from '@/player/toy/player_toy_kind.js';
-import type { PlayerGravityWire } from '@/player/gravity/player_gravity_remote.js';
 import type {
   PlayerBallLink,
   PlayerBallLinkListener,
@@ -158,11 +157,6 @@ export class ToysCollaborationSession implements PlayerBallLink {
   /** @inheritdoc */
   reachSet(member: number, anchor: THREE.Vector3 | null): void {
     this.presence.reachSet(member, anchor);
-  }
-
-  /** @inheritdoc */
-  gearSet(member: number, wire: PlayerGravityWire | null): void {
-    this.presence.gearSet(member, wire);
   }
 
   /** @inheritdoc */

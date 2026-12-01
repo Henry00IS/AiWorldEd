@@ -4,10 +4,16 @@ import {
   THROTTLE_COLLABORATION_PRESENCE_SAMPLE_MS,
   ThrottleCollaborationPresence,
 } from '@/collaboration/presence/throttle_collaboration_presence.js';
-import { presenceFrameEncode } from '@/collaboration/shared/presence_frame.js';
+import { PRESENCE_GRAVITY_CAPABILITY, presenceFrameEncode } from '@/collaboration/shared/presence_frame.js';
 
 /** Link used for presence frames. */
 export interface SenderCollaborationPresenceLink {
+  /**
+   * Optional features the relay agreed in welcome; the character's gravity
+   * extension goes out only with `presence.gravity` (older relays drop the
+   * connection on format 2 frames).
+   */
+  readonly caps?: ReadonlySet<string>;
   /**
    * Sends a presence frame only when the link is idle.
    *
@@ -69,7 +75,7 @@ export class SenderCollaborationPresence {
 
   /** Samples once and sends when due. */
   tick(): void {
-    const entries = samplerCollaborationPresence(this.host);
+    const entries = samplerCollaborationPresence(this.host, this.link.caps?.has(PRESENCE_GRAVITY_CAPABILITY) === true);
     const now = this.now();
     if (!this.throttle.due(entries, now)) return;
     if (this.link.sendPresence(presenceFrameEncode(entries))) this.throttle.mark(entries, now);

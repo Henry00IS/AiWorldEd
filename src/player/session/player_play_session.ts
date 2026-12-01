@@ -34,6 +34,8 @@ import { PlayerGrapple, playerGrappleHand } from '@/player/grapple/player_grappl
 import { PlayerGrappleCrosshair } from '@/player/grapple/player_grapple_crosshair.js';
 import { PlayerGravityGearSet } from '@/player/gravity/player_gravity_gear_set.js';
 import { PLAYER_GRAVITY_GEAR_LABELS } from '@/player/gravity/player_gravity_gear.js';
+import { playerGravityWireToPresence } from '@/player/gravity/player_gravity_wire.js';
+import type { PresenceGravity } from '@/collaboration/shared/presence_frame.js';
 
 /** Wheel travel that moves the toy picker by one slot (one mouse notch). */
 const PLAYER_PLAY_WHEEL_STEP = 100;
@@ -71,6 +73,8 @@ export interface PlayerPresencePose {
   running: boolean;
   /** Camera driven by play mode. */
   camera: THREE.PerspectiveCamera | null;
+  /** Gear, stance and gravity frame, left out in the default state. */
+  gravity?: PresenceGravity;
 }
 
 /** Orchestrates enter/exit/update for first- and third-person play mode. */
@@ -193,7 +197,19 @@ export class PlayerPlaySession {
       wallPushing,
       running: this.body.getWantsRun(),
       camera: this.activeCamera,
+      ...this.presenceGravity(),
     };
+  }
+
+  /**
+   * Returns the gear, stance and gravity frame shared with collaborators.
+   *
+   * @returns The gravity part of the pose, empty in the default state.
+   */
+  private presenceGravity(): Pick<PlayerPresencePose, 'gravity'> {
+    const wire = { gear: this.gear.getGear(), stance: this.gear.getStance(), frame: this.look.frame.quaternion };
+    const gravity = playerGravityWireToPresence(wire);
+    return gravity ? { gravity } : {};
   }
 
   /**
@@ -410,25 +426,22 @@ export class PlayerPlaySession {
 
   /**
    * Poses the own character in its gravity frame with the held toy, the hands,
-   * the gear and the stance, and shows the others the gear state.
+   * the gear and the stance.
    *
    * @param deltaSeconds Frame time.
    */
   private avatarUpdate(deltaSeconds: number): void {
     const balls = this.host.ballSystem;
-    const gear = this.gear.getGear();
-    const stance = this.gear.getStance();
-    const frame = this.look.frame.quaternion;
     this.avatar.setHeld(
       this.selected === PLAYER_TOY_GRAPPLE ? PLAYER_TOY_GRAPPLE : balls.getHeld(),
       balls.getOwnColor(),
     );
     this.avatar.setHandTargets(this.keyboard.getHands());
     this.avatar.setReach(this.grapple.getAnchor());
-    this.avatar.setGear(gear);
+    this.avatar.setGear(this.gear.getGear());
     this.body.copyViewFeetTo(this.viewFeet);
-    this.avatar.update(this.body, this.viewMode, deltaSeconds, this.viewFeet, frame, stance);
-    balls.setGear({ gear, stance, frame }, this.viewFeet);
+    const frame = this.look.frame.quaternion;
+    this.avatar.update(this.body, this.viewMode, deltaSeconds, this.viewFeet, frame, this.gear.getStance());
   }
 
   /**
