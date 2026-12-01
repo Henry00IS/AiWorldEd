@@ -1,71 +1,25 @@
-import type {
-  OffscreenCaptureThumbnailWorkerReply,
-  OffscreenCaptureThumbnailWorkerRequest,
-} from '@/viewports/capture/offscreen_capture_thumbnail_worker.js';
+import { desktopViewWorkerUrl } from '@/desktop/desktop_view_workers.js';
+import { ThumbnailWebpEncoder } from '@/viewports/capture/thumbnail_webp_encoder.js';
+
+/** WebP quality of thumbnails; the same as the worker's. */
+const OFFSCREEN_CAPTURE_THUMBNAIL_ENCODER_QUALITY = 0.8;
 
 /**
- * Encodes thumbnails as WebP in a worker, so the main thread only hands over
- * the bitmap. Without worker support nothing is encoded.
+ * Encodes level file thumbnails as WebP in a worker: Vite's bundled one in the
+ * browser, the worker view in the desktop app (see desktop_view_workers.ts).
+ * Without a working worker they are encoded on the main thread; see
+ * {@link ThumbnailWebpEncoder}.
  */
-export class OffscreenCaptureThumbnailEncoder {
-  private worker: Worker | null | undefined;
-  private nextId = 1;
-  private readonly waiting = new Map<number, (blob: Blob | null) => void>();
-
-  /**
-   * Encodes a bitmap and closes it.
-   *
-   * @param bitmap Thumbnail pixels; transferred to the worker.
-   * @returns WebP image, or null when no worker could encode it.
-   */
-  encode(bitmap: ImageBitmap): Promise<Blob | null> {
-    const worker = this.workerGet();
-    if (worker === null) {
-      bitmap.close();
-      return Promise.resolve(null);
-    }
-    const id = this.nextId++;
-    return new Promise((resolve) => {
-      this.waiting.set(id, resolve);
-      const request: OffscreenCaptureThumbnailWorkerRequest = { id, bitmap };
-      worker.postMessage(request, [bitmap]);
+export class OffscreenCaptureThumbnailEncoder extends ThumbnailWebpEncoder {
+  /** Creates the encoder; the worker starts on first use. */
+  constructor() {
+    super({
+      worker: () => {
+        const desktop = desktopViewWorkerUrl('offscreen_capture_thumbnail_worker');
+        if (desktop !== null) return new Worker(desktop, { type: 'module' });
+        return new Worker(new URL('./offscreen_capture_thumbnail_worker.ts', import.meta.url), { type: 'module' });
+      },
+      quality: OFFSCREEN_CAPTURE_THUMBNAIL_ENCODER_QUALITY,
     });
-  }
-
-  /**
-   * Starts the worker on first use.
-   *
-   * @returns Worker, or null when workers are not available.
-   */
-  private workerGet(): Worker | null {
-    if (this.worker !== undefined) return this.worker;
-    try {
-      this.worker = new Worker(new URL('./offscreen_capture_thumbnail_worker.ts', import.meta.url), {
-        type: 'module',
-      });
-      this.worker.onmessage = (event: MessageEvent<OffscreenCaptureThumbnailWorkerReply>) => this.reply(event.data);
-      this.worker.onerror = () => this.fail();
-    } catch {
-      this.worker = null;
-    }
-    return this.worker;
-  }
-
-  /**
-   * Hands an encoded image to its caller.
-   *
-   * @param reply Worker reply.
-   */
-  private reply(reply: OffscreenCaptureThumbnailWorkerReply): void {
-    this.waiting.get(reply.id)?.(reply.blob);
-    this.waiting.delete(reply.id);
-  }
-
-  /** Stops using a broken worker and answers every waiting caller with null. */
-  private fail(): void {
-    this.worker?.terminate();
-    this.worker = null;
-    this.waiting.forEach((resolve) => resolve(null));
-    this.waiting.clear();
   }
 }
