@@ -61,3 +61,9 @@ export const PLAYER_STANCE_CLIMB_JUMP_OUT_METERS_PER_SECOND = 4;
 
 /** Speed upward when jumping off a climbed wall. */
 export const PLAYER_STANCE_CLIMB_JUMP_UP_METERS_PER_SECOND = 4.5;
+
+/** Fewest seconds a turn around a corner of a ledge takes while hanging. */
+export const PLAYER_STANCE_CORNER_SECONDS = 0.45;
+
+/** Average speed of the feet swinging around a wide (outside) corner. */
+export const PLAYER_STANCE_CORNER_SPEED_METERS_PER_SECOND = 2;

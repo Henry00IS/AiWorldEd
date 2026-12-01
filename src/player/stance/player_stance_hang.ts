@@ -13,6 +13,7 @@ import {
   PLAYER_STANCE_SHIMMY_SPEED_METERS_PER_SECOND,
   PLAYER_STANCE_WALL_GAP_METERS,
 } from './player_stance_constants.js';
+import { PlayerStanceCorner } from './player_stance_corner.js';
 import type { PlayerStanceKind } from './player_stance_kind.js';
 import {
   createPlayerStanceLedge,
@@ -52,6 +53,7 @@ export class PlayerStanceHang {
   private readonly travel = new THREE.Vector3();
   private readonly turned = new THREE.Vector3();
   private readonly scratch = new THREE.Vector3();
+  private readonly corner = new PlayerStanceCorner();
   private pullProgress = 0;
   private isArmed = false;
 
@@ -86,6 +88,7 @@ export class PlayerStanceHang {
    */
   private hold(body: PlayerBodyState): void {
     this.copyLedge();
+    this.corner.stop();
     this.feet.copy(body.getFeetPosition());
     this.isArmed = false;
     body.holdAt(this.feet);
@@ -175,6 +178,7 @@ export class PlayerStanceHang {
     deltaSeconds: number,
   ): PlayerStanceKind {
     if (kind === 'pull') return this.pullStep(body, deltaSeconds);
+    if (this.corner.isTurning()) return this.turnStep(body, deltaSeconds);
     this.readIntent(input);
     const into = -this.intent.dot(this.ledge.normal);
     const jumped = playerMovementIsJumpHeld(input) && !body.getJumpHeld();
@@ -182,6 +186,7 @@ export class PlayerStanceHang {
     this.isArmed ||= into <= INTENT_THRESHOLD;
     if (into < -INTENT_THRESHOLD) return 'none';
     this.shimmy(world, this.intent.dot(this.side) * PLAYER_STANCE_SHIMMY_SPEED_METERS_PER_SECOND * deltaSeconds);
+    if (this.corner.isTurning()) return this.turnStep(body, deltaSeconds);
     this.settle(body, deltaSeconds);
     return this.grounded(world, this.feet) ? 'none' : 'hang';
   }
@@ -238,9 +243,23 @@ export class PlayerStanceHang {
   }
 
   /**
+   * Swings the body on around a corner for a step.
+   *
+   * @param body Body.
+   * @param deltaSeconds Step in seconds.
+   * @returns The hang stance.
+   */
+  private turnStep(body: PlayerBodyState, deltaSeconds: number): PlayerStanceKind {
+    this.corner.step(deltaSeconds, this.feet, this.scratch);
+    body.holdAt(this.feet);
+    body.faceToward(this.scratch);
+    return 'hang';
+  }
+
+  /**
    * Takes the edge of the wall around a corner as the one held when the body
-   * fits hanging below it: the feet step out in front of the new wall (never
-   * cutting through the corner) and settle along it from there.
+   * fits hanging below it, and starts swinging the body around the corner to
+   * hang in front of it.
    *
    * @param world Collision world.
    * @param spot Feet position to look for the edge from.
@@ -250,9 +269,11 @@ export class PlayerStanceHang {
     if (!this.ledgeAt(world, spot, facing)) return;
     if (this.candidate.normal.dot(this.ledge.normal) > 0.5) return;
     if (!this.roomAt(world, playerStanceLedgeHangFeet(this.candidate, this.target))) return;
+    this.corner.start(
+      { feet: this.feet, normal: this.ledge.normal, wall: this.ledge.wall },
+      { feet: this.target, normal: this.candidate.normal, wall: this.candidate.wall },
+    );
     this.copyLedge();
-    const gap = this.scratch.subVectors(this.ledge.wall, this.feet).dot(this.ledge.normal);
-    this.feet.addScaledVector(this.ledge.normal, gap + PLAYER_COLLIDER_RADIUS_METERS + PLAYER_STANCE_WALL_GAP_METERS);
   }
 
   /**

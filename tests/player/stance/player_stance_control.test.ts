@@ -93,6 +93,36 @@ const ARCHWAY: readonly PlayerGravityTestShape[] = [
   ),
 ];
 
+/** How a body went around a corner: its largest yaw and feet jumps per step. */
+interface CornerTurn {
+  turn: number;
+  jump: number;
+  clipped: boolean;
+}
+
+/**
+ * Shimmies to the right and watches how smoothly the body moves and turns.
+ *
+ * @param rig Hanging rig.
+ * @param steps Step count.
+ * @returns Largest yaw change and feet move in one step, and whether it
+ *   clipped.
+ */
+function shimmyWatched(rig: ReturnType<typeof playerGravityTestRig>, steps: number): CornerTurn {
+  const seen: CornerTurn = { turn: 0, jump: 0, clipped: false };
+  let yaw = rig.body.getFacingYawRadians();
+  const feet = rig.body.getFeetPosition().clone();
+  playerGravityTestRun(rig, ['KeyD'], steps, (moving) => {
+    const now = moving.body.getFacingYawRadians();
+    seen.turn = Math.max(seen.turn, Math.abs(Math.atan2(Math.sin(now - yaw), Math.cos(now - yaw))));
+    seen.jump = Math.max(seen.jump, feet.distanceTo(moving.body.getFeetPosition()));
+    seen.clipped ||= !playerGravityFits(moving.world, moving.body.getFeetPosition(), THREE.Object3D.DEFAULT_UP);
+    yaw = now;
+    feet.copy(moving.body.getFeetPosition());
+  });
+  return seen;
+}
+
 /**
  * Builds a body that jumped at the ledge and hangs from it.
  *
@@ -148,11 +178,14 @@ describe('PlayerStanceControl', () => {
     expect(rig.body.getFeetPosition().y).toBeCloseTo(1.45, 1);
   });
 
-  it('shimmies along the edge and around its outside corner', () => {
+  it('shimmies along the edge and swings smoothly around its outside corner', () => {
     const rig = hangingRig();
     playerGravityTestRun(rig, ['KeyD'], 30);
     expect(rig.body.getFeetPosition().x).toBeLessThan(-0.6);
-    playerGravityTestRun(rig, ['KeyD'], 220);
+    const seen = shimmyWatched(rig, 220);
+    expect(seen.clipped).toBe(false);
+    expect(seen.turn).toBeLessThan(0.15);
+    expect(seen.jump).toBeLessThan(0.07);
     expect(rig.stance.getKind()).toBe('hang');
     expect(rig.stance.getWallNormal().x).toBeCloseTo(-1, 3);
     expect(rig.body.getFeetPosition().x).toBeCloseTo(-4.39, 2);
@@ -160,9 +193,12 @@ describe('PlayerStanceControl', () => {
     expect(rig.body.getFeetPosition().y).toBeCloseTo(3.4 - PLAYER_STANCE_HANG_BELOW_TOP_METERS, 2);
   });
 
-  it('turns an inside corner where a wall blocks the edge', () => {
+  it('turns smoothly into an inside corner where a wall blocks the edge', () => {
     const rig = hangingRig([INSIDE_CORNER]);
-    playerGravityTestRun(rig, ['KeyD'], 200);
+    const seen = shimmyWatched(rig, 200);
+    expect(seen.clipped).toBe(false);
+    expect(seen.turn).toBeLessThan(0.15);
+    expect(seen.jump).toBeLessThan(0.07);
     expect(rig.stance.getKind()).toBe('hang');
     expect(rig.stance.getWallNormal().x).toBeCloseTo(1, 3);
     expect(rig.body.getFeetPosition().x).toBeCloseTo(-2.61, 2);
