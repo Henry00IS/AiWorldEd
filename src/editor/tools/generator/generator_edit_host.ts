@@ -48,7 +48,8 @@ export interface GeneratorEditHost {
   /**
    * Selects the nearest object with an edit mode under a client point; anything
    * else under the point is ignored, so a click never selects an ordinary
-   * object.
+   * object. While a Path object is edited, the nearest other object of any kind
+   * is selected, so clicking anything else leaves its path tools.
    *
    * @param clientX Pointer client X.
    * @param clientY Pointer client Y.

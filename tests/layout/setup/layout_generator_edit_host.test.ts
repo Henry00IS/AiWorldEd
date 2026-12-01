@@ -17,6 +17,7 @@ import {
   modifierStackSlidersRecord,
   type ModifierStackSlider,
 } from '@/modifier/stack/widgets/modifier_stack_slider_record.js';
+import { MODIFIER_STACK_PATH_KIND } from '@/modifier/stack/kinds/generator/path/modifier_stack_path_object.js';
 import {
   solidScriptDocumentCreate,
   solidScriptDocumentEditModeWith,
@@ -118,6 +119,28 @@ describe('layoutGeneratorEditHostCreate', () => {
     const { host, selectionManager } = setup([new THREE.Mesh(), plain, editable]);
     host.pickEditable(5, 5);
     expect(selectionManager.getAllSelectedObjectsAsArray()).toEqual([editable]);
+  });
+
+  it('selects any other object clicked while a Path object is edited, but never through itself', () => {
+    const path = modifierGeneratorNodeCreate(MODIFIER_STACK_PATH_KIND);
+    const floor = new THREE.Mesh();
+    const { host, selectionManager } = setup([floor]);
+    selectionManager.setSelection([path]);
+    host.pickEditable(5, 5);
+    expect(selectionManager.getAllSelectedObjectsAsArray()).toEqual([floor]);
+    const own = setup([path, floor]);
+    own.selectionManager.setSelection([path]);
+    own.host.pickEditable(5, 5);
+    expect(own.selectionManager.getAllSelectedObjectsAsArray()).toEqual([path]);
+  });
+
+  it('keeps a script edited when its own mesh is clicked in front of another', () => {
+    const edited = scriptGenerator(true).node;
+    const other = scriptGenerator(true).node;
+    const { host, selectionManager } = setup([edited, other]);
+    selectionManager.setSelection([edited]);
+    host.pickEditable(5, 5);
+    expect(selectionManager.getAllSelectedObjectsAsArray()).toEqual([edited]);
   });
 
   it('writes a drag live and puts it in the undo history as one step', () => {

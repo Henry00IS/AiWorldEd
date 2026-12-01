@@ -118,4 +118,17 @@ describe('Selecting a Path object', () => {
     editor.onRepaint();
     expect(editor.activeTool).toBeInstanceOf(BoundsTool);
   });
+
+  it('picks what lies under a click on empty space, but not under a click on the path', async () => {
+    const { editor, host, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+    state.paths = [railPath()];
+    await click(editor, [100, 50], [100, 50]);
+    editor.onRepaint();
+    vi.mocked(host.pickEditable).mockClear();
+    await click(editor, [150, 50], [150, 50]);
+    await click(editor, [125, 50], [125, 50]);
+    expect(host.pickEditable).not.toHaveBeenCalled();
+    await click(editor, [20, 90], [20, 90]);
+    expect(host.pickEditable).toHaveBeenCalledWith(20, 90);
+  });
 });

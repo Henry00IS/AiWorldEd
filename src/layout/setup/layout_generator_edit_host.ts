@@ -253,15 +253,32 @@ function layoutGeneratorEditAngle(deps: LayoutGeneratorEditHostDeps, degrees: nu
 }
 
 /**
- * Selects the nearest object with an edit mode under a client point.
+ * Selects the nearest object with an edit mode under a client point. While a
+ * Path object is edited, the nearest object of any kind is selected instead, so
+ * clicking anything else leaves its path tools.
  *
  * @param deps Scene services.
  * @param clientX Pointer client X.
  * @param clientY Pointer client Y.
  */
 function layoutGeneratorEditPick(deps: LayoutGeneratorEditHostDeps, clientX: number, clientY: number): void {
-  const hit = deps.pickStack(clientX, clientY).find((mesh) => modifierStackEditSteps(mesh).length > 0);
-  if (hit) deps.selectionManager.selectFromClick(hit, false, false);
+  const edited = layoutGeneratorEditSelected(deps.selectionManager);
+  const anything = layoutGeneratorEditIsPath(edited);
+  const hit = deps.pickStack(clientX, clientY).find((mesh) => anything || modifierStackEditSteps(mesh).length > 0);
+  const own = hit && edited ? layoutGeneratorEditWithin(hit, edited) : false;
+  if (hit && !own) deps.selectionManager.selectFromClick(hit, false, false);
+}
+
+/**
+ * Returns whether an object is another or part of it.
+ *
+ * @param object Object hit.
+ * @param owner Object edited.
+ * @returns True when the object is the owner or lies inside it.
+ */
+function layoutGeneratorEditWithin(object: THREE.Object3D, owner: THREE.Object3D): boolean {
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) if (at === owner) return true;
+  return false;
 }
 
 /**

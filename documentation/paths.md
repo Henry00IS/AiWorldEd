@@ -17,7 +17,7 @@ A **Path object** is a path that stands in the scene on its own, so several scri
 
 1. Select a solid model or one of its brushes and pick **Path** under **Add Shape** in the inspector. It appears as a small box with its path drawn through it.
 2. Name it in the outliner, such as `Room Wall`.
-3. Select it: its path tools open at once, and you draw its points as described below. Everything works as for a Path input: selecting points and stretches, multi-select, X, Y and Z locks, Shift, Arcs and the other stretch kinds. Press **Esc** to go back to Bounds and move or scale the object; it stays in Bounds until you select it again. Selecting anything else returns to the usual view.
+3. Select it: its path tools open at once, and you draw its points as described below. Everything works as for a Path input: selecting points and stretches, multi-select, X, Y and Z locks, Shift, Arcs and the other stretch kinds. Press **Esc** to go back to Bounds and move or scale the object; it stays in Bounds until you select it again. Selecting anything else, by clicking it in a view or in the outliner, returns to the usual view.
 
 A Path object is saved with the scene, every change to it is one undo step, and it reaches everyone in an online session like any other object. Moving or turning it carries its path along.
 

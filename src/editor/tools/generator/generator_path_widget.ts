@@ -75,6 +75,8 @@ export class GeneratorPathWidget extends Widget {
   private grab: GeneratorPathGrab | null = null;
   /** Box-select rectangle, once shown. */
   private marquee: HTMLElement | null = null;
+  /** Client point of the last press on a point, handle, line or added point. */
+  private claimed: { x: number; y: number } | null = null;
   /** Twist drag in progress, or null. */
   private twisting: GeneratorPathTwistDrag | null = null;
   /** Tells a double click on the line of a stretch from two clicks. */
@@ -111,6 +113,7 @@ export class GeneratorPathWidget extends Widget {
     const mode = generatorSelectMode(editor);
     const hit = generatorPathHit(host, x, y);
     const press = hit ? this.hitPress(hit, mode) : this.emptyPress(host, x, y, mode);
+    this.claimed = hit || press?.kind === 'add' ? { x, y } : null;
     if (!press) return;
     this.grab = { ...press, mode, x, y, moved: false, axis: TransformModalAxis.None };
     this.shift.start(editor, press.pane.pickElement.ownerDocument.defaultView);
@@ -145,6 +148,18 @@ export class GeneratorPathWidget extends Widget {
     if (!grab.moved) this.click(host, grab);
     else if (grab.kind === 'points' || grab.kind === 'handle' || grab.kind === 'twist') host.changeEnd();
     else if (grab.kind !== 'still') this.boxSelect(host, grab, editor.lastPointerClientX, editor.lastPointerClientY);
+  }
+
+  /**
+   * Returns whether a release ends a press on the path, so the tool does not
+   * also pick what lies under it.
+   *
+   * @param clientX Release client X.
+   * @param clientY Release client Y.
+   * @returns True after a press on a point, handle, line or a Ctrl click.
+   */
+  override claimsClickAt(clientX: number, clientY: number): boolean {
+    return this.claimed?.x === clientX && this.claimed.y === clientY;
   }
 
   /**
@@ -303,9 +318,9 @@ export class GeneratorPathWidget extends Widget {
 
   /**
    * Finishes a still click: a Ctrl click on empty space adds a point, a click
-   * on empty space clears the selection, a click on a point of a larger
-   * selection selects only that point, and a double click on the line of a
-   * stretch adds a point there.
+   * on empty space clears the selection and picks what lies under it, a click
+   * on a point of a larger selection selects only that point, and a double
+   * click on the line of a stretch adds a point there.
    *
    * @param host Edit host.
    * @param grab Still press.
@@ -313,8 +328,20 @@ export class GeneratorPathWidget extends Widget {
   private click(host: GeneratorEditHost, grab: GeneratorPathGrab): void {
     if (grab.kind === 'line') this.lineClick(host, grab);
     else if (grab.kind === 'add') this.pointAdd(host, grab);
-    else if (grab.kind === 'marquee' && grab.mode === 'replace') pathEditSelect(null);
+    else if (grab.kind === 'marquee' && grab.mode === 'replace') this.emptyClick(host, grab);
     else if (grab.collapse && grab.path) this.select(grab.path, { points: [grab.point], segments: [] }, 'replace');
+  }
+
+  /**
+   * Clears the selection after a still click on empty space, and selects what
+   * lies under it, as a click does outside the path.
+   *
+   * @param host Edit host.
+   * @param grab Still press.
+   */
+  private emptyClick(host: GeneratorEditHost, grab: GeneratorPathGrab): void {
+    pathEditSelect(null);
+    host.pickEditable(grab.x, grab.y);
   }
 
   /**
