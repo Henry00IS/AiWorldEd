@@ -1303,7 +1303,7 @@ export abstract class ViewportLayoutCore {
         applyPlayModeEditorChrome(isPlaying, {
           editorOverlayPolicy: this.editorOverlayPolicy,
           selectionVisualController: this.selectionVisualController,
-          toolsPaletteController: this.toolsPaletteController,
+          toolsPaletteController: this.toolsPaletteController ?? undefined,
           isEditModeActive: () => this.isEditModeActive(),
           refreshOverlays: () => {
             this.refreshCadRulersFromSelection();

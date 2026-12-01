@@ -92,7 +92,7 @@ export class PlayerSystem {
       ballSystem: this.ballSystem,
       getPerspectiveViewports: () => host.getPerspectiveViewports(),
       showStatusMessage: (message) => host.showStatusMessage(message),
-      onPlayModeChanged: host.onPlayModeChanged,
+      ...(host.onPlayModeChanged ? { onPlayModeChanged: host.onPlayModeChanged } : {}),
     });
     this.playTool = new PlayerPlayTool(this.session);
     this.toolbarButtons = [];

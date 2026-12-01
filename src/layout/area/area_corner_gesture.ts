@@ -293,7 +293,7 @@ export class AreaCornerGesture {
       return { mode: 'idle' };
     }
     if (this.isOutsideLayer(last.x, last.y, layerRect)) {
-      return { mode: 'detach' };
+      return placement.payload.viewportKind ? { mode: 'detach' } : { mode: 'idle' };
     }
     const joinTargetId = this.findJoinTarget(placement, last.x, last.y, layerRect);
     if (joinTargetId) {
