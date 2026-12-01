@@ -6,13 +6,12 @@ import { GizmoRaycaster } from '@/transform/gizmo/gizmo_raycaster.js';
 import { TransformExecutor } from '@/transform/core/transform_executor.js';
 import { BoundsFacePicker } from './bounds_face_picker.js';
 import {
-  computeOneSidedMeshResize,
-  computeOneSidedMultiMeshResize,
   resolveAppliedBoundsFaceDelta,
   resolveMinimumBoundsHalfExtent,
   snapBoundsFaceDelta,
 } from './bounds_resize_math.js';
 import { cloneOrientedBounds, DataOrientedBounds } from './builder_oriented_bounds.js';
+import { BoundsResizeObjectRequest, computeBoundsResizeObjectLocalPose } from './bounds_resize_object.js';
 import { TextureLockSettings } from '@/texture/lock/texture_lock_settings.js';
 import { TransformDragSession } from '@/transform/core/session_transform_drag.js';
 import { TransformProjectionMath } from '@/transform/core/transform_projection_math.js';
@@ -777,51 +776,39 @@ export class ControllerBoundsDrag {
     multi: boolean,
     minHalfExtent: number,
   ): void {
-    const startPos = this.session.initialPositions.get(object);
-    const startScale = this.session.initialScales.get(object);
-    const face = this.session.activeBoundsFace;
-    const startBounds = this.session.startBounds;
-    if (!startPos || !startScale || !face || !startBounds) {
+    const request = this.buildResizeObjectRequest(object, deltaAlongNormal, multi, minHalfExtent);
+    if (!request) {
       return;
     }
-    const result = this.computeObjectResizeResult(
-      startPos,
-      startScale,
-      startBounds,
-      face,
-      deltaAlongNormal,
-      multi,
-      minHalfExtent,
-    );
+    const result = computeBoundsResizeObjectLocalPose(request);
     object.position.copy(result.position);
     object.scale.copy(result.scale);
   }
 
   /**
-   * Computes one-sided resize pose for a single object.
+   * Collects one object's drag-start pose and the active face into a resize
+   * request.
    *
-   * @param startPos Position at drag start.
-   * @param startScale Scale at drag start.
-   * @param startBounds Bounds at drag start.
-   * @param face Face being resized.
+   * @param object Selected object.
    * @param deltaAlongNormal Face displacement.
    * @param multi True for multi-mesh selection resize.
    * @param minHalfExtent Minimum half-extent after resize.
-   * @returns New position and scale.
+   * @returns Resize request, or null when the drag has no start state.
    */
-  private computeObjectResizeResult(
-    startPos: THREE.Vector3,
-    startScale: THREE.Vector3,
-    startBounds: DataOrientedBounds,
-    face: BoundsFace,
+  private buildResizeObjectRequest(
+    object: THREE.Object3D,
     deltaAlongNormal: number,
     multi: boolean,
     minHalfExtent: number,
-  ): { position: THREE.Vector3; scale: THREE.Vector3 } {
-    if (multi) {
-      return computeOneSidedMultiMeshResize(startPos, startScale, startBounds, face, deltaAlongNormal, minHalfExtent);
+  ): BoundsResizeObjectRequest | null {
+    const startLocalPosition = this.session.initialPositions.get(object);
+    const startScale = this.session.initialScales.get(object);
+    const face = this.session.activeBoundsFace;
+    const startBounds = this.session.startBounds;
+    if (!startLocalPosition || !startScale || !face || !startBounds) {
+      return null;
     }
-    return computeOneSidedMeshResize(startPos, startScale, startBounds, face, deltaAlongNormal, minHalfExtent);
+    return { object, startLocalPosition, startScale, startBounds, face, deltaAlongNormal, minHalfExtent, multi };
   }
 
   /**
