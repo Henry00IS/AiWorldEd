@@ -241,6 +241,23 @@ describe('PlayerPlaySession toys and keyboard', () => {
     play.system.dispose();
   });
 
+  it('shares the facing of a held body, not the stale wall it last pushed', () => {
+    const play = playEnter();
+    const inner = play.session as unknown as {
+      body: { faceToward(direction: THREE.Vector3): void; yawOf(direction: THREE.Vector3): number };
+      gear: PlayerGravityGearSet;
+    };
+    const body = inner.body as unknown as { isWallPushing: boolean; wallNormal: THREE.Vector3 } & typeof inner.body;
+    body.isWallPushing = true;
+    body.wallNormal.set(0, 0, -1);
+    body.faceToward(new THREE.Vector3(1, 0, 0));
+    const stance = inner.gear.getStanceControl() as unknown as { kind: PlayerStanceKind };
+    expect(play.session.getPresencePose()?.yawRadians).toBeCloseTo(body.yawOf(new THREE.Vector3(0, 0, 1)));
+    stance.kind = 'hang';
+    expect(play.session.getPresencePose()?.yawRadians).toBeCloseTo(body.yawOf(new THREE.Vector3(1, 0, 0)));
+    play.system.dispose();
+  });
+
   it('places the keyboard with a left click and puts it away with the next, in both views', () => {
     const play = playEnter();
     play.tool.onKeyDown('Digit5');

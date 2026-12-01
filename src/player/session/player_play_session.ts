@@ -179,14 +179,18 @@ export class PlayerPlaySession {
   /**
    * Returns the body pose shared with collaborators. While pushing a wall the
    * body faces it, so the hands land on it for the others too (in first person
-   * the facing otherwise follows the look).
+   * the facing otherwise follows the look). A held body (hanging, climbing)
+   * shares its own facing instead: the collision wall is stale then, and the
+   * others lean the drawn body along the facing, so around a ledge corner it
+   * must turn with the arc.
    *
    * @returns Pose, or null outside play mode.
    */
   getPresencePose(): PlayerPresencePose | null {
     if (!this.isActive) return null;
     const wallPushing = this.body.getIsWallPushing();
-    const wall = wallPushing ? this.body.copyWallNormalTo(this.presenceWallNormal) : null;
+    const wall =
+      wallPushing && this.gear.getStance() === 'none' ? this.body.copyWallNormalTo(this.presenceWallNormal) : null;
     const facesWall = wall !== null && wall.lengthSq() > 1e-6;
     return {
       feet: this.body.getFeetPosition(),
