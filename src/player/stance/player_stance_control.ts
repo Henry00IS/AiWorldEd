@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import type { ManagerInput } from '@/input/manager_input.js';
 import type { PlayerCollisionWorld } from '@/player/collision/player_collision_world.js';
-import type { PlayerLookState } from '@/player/look/player_look_state.js';
 import type { PlayerBodyStance } from '@/player/movement/player_body_hooks.js';
 import type { PlayerBodyState } from '@/player/movement/player_body_state.js';
 import {
   PLAYER_STANCE_GRAB_MAX_RISE_METERS,
-  PLAYER_STANCE_GRAB_MAX_RISE_SPEED_METERS_PER_SECOND,
   PLAYER_STANCE_GRAB_MAX_TILT_RADIANS,
   PLAYER_STANCE_GRAB_MIN_RISE_METERS,
   PLAYER_STANCE_MANTLE_MIN_RISE_METERS,
@@ -61,24 +59,17 @@ export class PlayerStanceControl implements PlayerBodyStance {
    *
    * @param body Body.
    * @param input Keyboard input.
-   * @param look Look state.
    * @param world Collision world.
    * @param deltaSeconds Step in seconds.
    * @returns True while it holds the body.
    */
-  hold(
-    body: PlayerBodyState,
-    input: ManagerInput,
-    look: PlayerLookState,
-    world: PlayerCollisionWorld,
-    deltaSeconds: number,
-  ): boolean {
+  hold(body: PlayerBodyState, input: ManagerInput, world: PlayerCollisionWorld, deltaSeconds: number): boolean {
     this.regrabRemaining = Math.max(0, this.regrabRemaining - deltaSeconds);
     if (this.kind === 'none') return false;
     const next =
       this.kind === 'climb'
         ? this.climb.step(body, input, world, this.hang, deltaSeconds)
-        : this.hang.step(this.kind, body, input, look, world, deltaSeconds);
+        : this.hang.step(this.kind, body, input, world, deltaSeconds);
     if (next === 'none') this.letGo();
     else this.kind = next;
     return true;
@@ -108,8 +99,9 @@ export class PlayerStanceControl implements PlayerBodyStance {
   }
 
   /**
-   * Returns whether an airborne body may grab a ledge: upright enough, near the
-   * top of a jump or falling, and moving into a wall.
+   * Returns whether an airborne body may grab a ledge: upright enough, falling
+   * (a ledge is grabbed coming down onto it, never while rising past it), and
+   * moving into a wall.
    *
    * @param body Body.
    * @returns True when a grab may be tried.
@@ -117,7 +109,7 @@ export class PlayerStanceControl implements PlayerBodyStance {
   private mayGrab(body: PlayerBodyState): boolean {
     if (body.getIsGrounded()) return false;
     if (body.getUp().angleTo(THREE.Object3D.DEFAULT_UP) > PLAYER_STANCE_GRAB_MAX_TILT_RADIANS) return false;
-    if (body.getVerticalVelocity() > PLAYER_STANCE_GRAB_MAX_RISE_SPEED_METERS_PER_SECOND) return false;
+    if (body.getVerticalVelocity() >= 0) return false;
     const wall = body.copyWallNormalTo(this.toward);
     if (wall.lengthSq() < 1e-6) return false;
     return -body.copyMoveIntentTo(this.intent).dot(wall) > GRAB_MIN_INTENT;
@@ -125,7 +117,8 @@ export class PlayerStanceControl implements PlayerBodyStance {
 
   /**
    * Grabs the ledge above the wall touched and hangs from it, or climbs right
-   * over a ledge already below the chest.
+   * over a ledge already below the chest or too low to hang from (the hanging
+   * feet would touch the ground).
    *
    * @param body Body.
    * @param world Collision world.
@@ -133,8 +126,8 @@ export class PlayerStanceControl implements PlayerBodyStance {
    */
   private grab(body: PlayerBodyState, world: PlayerCollisionWorld): PlayerStanceKind {
     const facing = this.toward.negate();
-    const low = PLAYER_STANCE_GRAB_MIN_RISE_METERS;
-    if (this.hang.grab(body, world, facing, low, PLAYER_STANCE_GRAB_MAX_RISE_METERS)) return 'hang';
-    return this.hang.pullOver(body, world, facing, PLAYER_STANCE_MANTLE_MIN_RISE_METERS, low) ? 'pull' : 'none';
+    const high = PLAYER_STANCE_GRAB_MAX_RISE_METERS;
+    if (this.hang.grab(body, world, facing, PLAYER_STANCE_GRAB_MIN_RISE_METERS, high)) return 'hang';
+    return this.hang.pullOver(body, world, facing, PLAYER_STANCE_MANTLE_MIN_RISE_METERS, high) ? 'pull' : 'none';
   }
 }

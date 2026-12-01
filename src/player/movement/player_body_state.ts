@@ -525,7 +525,7 @@ export class PlayerBodyState {
     world: PlayerCollisionWorld,
     deltaSeconds: number,
   ): boolean {
-    this.isHolding = this.stance?.hold(this, inputManager, look, world, deltaSeconds) ?? false;
+    this.isHolding = this.stance?.hold(this, inputManager, world, deltaSeconds) ?? false;
     if (this.isHolding) this.jumpWasHeld = playerMovementIsJumpHeld(inputManager);
     return this.isHolding;
   }

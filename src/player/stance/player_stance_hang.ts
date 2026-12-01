@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { ManagerInput } from '@/input/manager_input.js';
 import type { PlayerCollisionWorld } from '@/player/collision/player_collision_world.js';
-import type { PlayerLookState } from '@/player/look/player_look_state.js';
 import type { PlayerBodyState } from '@/player/movement/player_body_state.js';
 import { playerMovementIsJumpHeld, playerMovementReadAxes } from '@/player/movement/player_movement_input.js';
+import { playerGravityFits } from '@/player/gravity/player_gravity_field.js';
 import { PLAYER_COLLIDER_RADIUS_METERS } from '@/player/player_constants.js';
 import {
   PLAYER_STANCE_HANG_BELOW_TOP_METERS,
@@ -11,6 +11,7 @@ import {
   PLAYER_STANCE_PULL_UP_LIFT_PART,
   PLAYER_STANCE_PULL_UP_SECONDS,
   PLAYER_STANCE_SHIMMY_SPEED_METERS_PER_SECOND,
+  PLAYER_STANCE_WALL_GAP_METERS,
 } from './player_stance_constants.js';
 import type { PlayerStanceKind } from './player_stance_kind.js';
 import {
@@ -24,11 +25,16 @@ const INTENT_THRESHOLD = 0.5;
 const SHIMMY_RISE_SLACK_METERS = 0.2;
 const SHIMMY_CLEARANCE_METERS = 0.05;
 const SHIMMY_HAND_SPREAD_METERS = 0.3;
+const CORNER_REACH_METERS = PLAYER_COLLIDER_RADIUS_METERS + PLAYER_STANCE_WALL_GAP_METERS + 0.35;
+const GROUND_LIFT_METERS = 0.05;
+const GROUND_REACH_METERS = 0.1;
+const DOWN = new THREE.Vector3(0, -1, 0);
 
 /**
  * Ledge hanging: hands on the edge, the body against the wall below. Moving
- * sideways shimmies along the edge (as far as the edge goes), moving toward the
- * wall or jumping pulls up onto the top, and moving away lets go.
+ * sideways shimmies along the edge, around inside and outside corners where the
+ * body fits (as far as the edge goes), moving toward the wall or jumping pulls
+ * up onto the top, and moving away or touching the ground lets go.
  */
 export class PlayerStanceHang {
   private readonly ledge = createPlayerStanceLedge();
@@ -39,12 +45,15 @@ export class PlayerStanceHang {
   private readonly stand = new THREE.Vector3();
   private readonly intent = new THREE.Vector3();
   private readonly side = new THREE.Vector3();
+  private readonly travel = new THREE.Vector3();
+  private readonly turned = new THREE.Vector3();
   private readonly scratch = new THREE.Vector3();
   private pullProgress = 0;
   private isArmed = false;
 
   /**
-   * Grabs a ledge in front of the body when one is within a height range.
+   * Grabs a ledge in front of the body when one is within a height range and
+   * the hanging feet stay clear of the ground.
    *
    * @param body Body.
    * @param world Collision world.
@@ -60,12 +69,23 @@ export class PlayerStanceHang {
     minRise: number,
     maxRise: number,
   ): boolean {
-    if (!playerStanceLedgeFind(world, body.getFeetPosition(), facing, minRise, maxRise, this.ledge)) return false;
+    if (!playerStanceLedgeFind(world, body.getFeetPosition(), facing, minRise, maxRise, this.candidate)) return false;
+    if (this.grounded(world, playerStanceLedgeHangFeet(this.candidate, this.target))) return false;
+    this.hold(body);
+    return true;
+  }
+
+  /**
+   * Takes the ledge found as the one held and holds the body where it is.
+   *
+   * @param body Body.
+   */
+  private hold(body: PlayerBodyState): void {
+    this.copyLedge();
     this.feet.copy(body.getFeetPosition());
     this.isArmed = false;
     body.holdAt(this.feet);
     body.faceToward(this.scratch.copy(this.ledge.normal).negate());
-    return true;
   }
 
   /**
@@ -86,7 +106,8 @@ export class PlayerStanceHang {
     minRise: number,
     maxRise: number,
   ): boolean {
-    if (!this.grab(body, world, facing, minRise, maxRise)) return false;
+    if (!playerStanceLedgeFind(world, body.getFeetPosition(), facing, minRise, maxRise, this.candidate)) return false;
+    this.hold(body);
     this.pullStart();
     return true;
   }
@@ -105,8 +126,7 @@ export class PlayerStanceHang {
    *
    * @param kind Current stance ('hang' or 'pull').
    * @param body Body.
-   * @param input Keyboard input.
-   * @param look Look state (moves are camera-relative).
+   * @param input Keyboard input (moves are relative to the edge held).
    * @param world Collision world.
    * @param deltaSeconds Step in seconds.
    * @returns Stance after the step.
@@ -115,12 +135,11 @@ export class PlayerStanceHang {
     kind: PlayerStanceKind,
     body: PlayerBodyState,
     input: ManagerInput,
-    look: PlayerLookState,
     world: PlayerCollisionWorld,
     deltaSeconds: number,
   ): PlayerStanceKind {
     if (kind === 'pull') return this.pullStep(body, deltaSeconds);
-    this.readIntent(body, input, look);
+    this.readIntent(input);
     const into = -this.intent.dot(this.ledge.normal);
     const jumped = playerMovementIsJumpHeld(input) && !body.getJumpHeld();
     if ((into > INTENT_THRESHOLD && this.isArmed) || jumped) return this.pullStart();
@@ -128,42 +147,91 @@ export class PlayerStanceHang {
     if (into < -INTENT_THRESHOLD) return 'none';
     this.shimmy(world, this.intent.dot(this.side) * PLAYER_STANCE_SHIMMY_SPEED_METERS_PER_SECOND * deltaSeconds);
     this.settle(body, deltaSeconds);
-    return 'hang';
+    return this.grounded(world, this.feet) ? 'none' : 'hang';
   }
 
   /**
-   * Reads the camera-relative move direction and the edge's sideways direction.
+   * Reads the move direction relative to the edge held (forward is into the
+   * wall, right is along the edge to the right), so the keys keep their meaning
+   * around corners whichever way the camera looks.
    *
-   * @param body Body.
    * @param input Keyboard input.
-   * @param look Look state.
    */
-  private readIntent(body: PlayerBodyState, input: ManagerInput, look: PlayerLookState): void {
+  private readIntent(input: ManagerInput): void {
     const axes = playerMovementReadAxes(input);
-    look.copyHorizontalForwardTo(this.intent, body.getBasis()).multiplyScalar(axes.forward);
-    this.intent.addScaledVector(look.copyHorizontalRightTo(this.scratch, body.getBasis()), axes.right);
     this.side.copy(this.ledge.normal).negate().cross(THREE.Object3D.DEFAULT_UP);
+    this.intent.copy(this.ledge.normal).multiplyScalar(-axes.forward).addScaledVector(this.side, axes.right);
   }
 
   /**
    * Moves the hands along the edge when the edge goes on there and nothing
-   * blocks the body.
+   * blocks the body; where a wall blocks the way or the edge ends, turns the
+   * corner instead.
    *
    * @param world Collision world.
    * @param distance Signed distance along the edge (positive to the right).
    */
   private shimmy(world: PlayerCollisionWorld, distance: number): void {
     if (Math.abs(distance) < 1e-6) return;
-    this.scratch.copy(this.side).multiplyScalar(Math.sign(distance));
+    const step = Math.abs(distance);
+    this.travel.copy(this.side).multiplyScalar(Math.sign(distance));
     this.target.copy(this.feet).setY(this.feet.y + PLAYER_COLLIDER_RADIUS_METERS * 2);
-    const reach = Math.abs(distance) + SHIMMY_CLEARANCE_METERS;
-    if (world.castSphere(this.target, this.scratch, PLAYER_COLLIDER_RADIUS_METERS * 0.9, reach)) return;
-    this.target.copy(this.feet).addScaledVector(this.side, distance + Math.sign(distance) * SHIMMY_HAND_SPREAD_METERS);
-    if (!this.ledgeAt(world, this.target)) return;
-    this.target.copy(this.feet).addScaledVector(this.side, distance);
-    if (!this.ledgeAt(world, this.target)) return;
+    const reach = step + SHIMMY_CLEARANCE_METERS;
+    if (world.castSphere(this.target, this.travel, PLAYER_COLLIDER_RADIUS_METERS * 0.9, reach))
+      return this.turnCorner(world, this.feet, this.travel);
+    const facing = this.turned.copy(this.ledge.normal).negate();
+    this.target.copy(this.feet).addScaledVector(this.travel, step + SHIMMY_HAND_SPREAD_METERS);
+    if (!this.ledgeAt(world, this.target, facing)) return this.turnOutside(world, facing);
+    this.target.copy(this.feet).addScaledVector(this.travel, step);
+    if (!this.ledgeAt(world, this.target, facing)) return;
     this.copyLedge();
     this.feet.copy(this.target);
+  }
+
+  /**
+   * Turns around an outside corner where the edge ends: looks for the edge on
+   * the side face around it.
+   *
+   * @param world Collision world.
+   * @param facing Direction toward the wall held so far.
+   */
+  private turnOutside(world: PlayerCollisionWorld, facing: THREE.Vector3): void {
+    this.target.copy(this.feet).addScaledVector(this.travel, CORNER_REACH_METERS);
+    this.target.addScaledVector(facing, CORNER_REACH_METERS);
+    this.turnCorner(world, this.target, this.travel.negate());
+  }
+
+  /**
+   * Takes the edge of the wall around a corner as the one held when the body
+   * fits hanging below it: the feet step out in front of the new wall (never
+   * cutting through the corner) and settle along it from there.
+   *
+   * @param world Collision world.
+   * @param spot Feet position to look for the edge from.
+   * @param facing Direction toward the wall around the corner.
+   */
+  private turnCorner(world: PlayerCollisionWorld, spot: THREE.Vector3, facing: THREE.Vector3): void {
+    if (!this.ledgeAt(world, spot, facing)) return;
+    if (this.candidate.normal.dot(this.ledge.normal) > 0.5) return;
+    playerStanceLedgeHangFeet(this.candidate, this.target);
+    if (!playerGravityFits(world, this.target, THREE.Object3D.DEFAULT_UP) || this.grounded(world, this.target)) return;
+    this.copyLedge();
+    const gap = this.scratch.subVectors(this.ledge.wall, this.feet).dot(this.ledge.normal);
+    this.feet.addScaledVector(this.ledge.normal, gap + PLAYER_COLLIDER_RADIUS_METERS + PLAYER_STANCE_WALL_GAP_METERS);
+  }
+
+  /**
+   * Returns whether the ground is right under hanging feet (a slope or floor
+   * the body would sink into).
+   *
+   * @param world Collision world.
+   * @param feet Feet position.
+   * @returns True when the feet touch the ground there.
+   */
+  private grounded(world: PlayerCollisionWorld, feet: THREE.Vector3): boolean {
+    const radius = PLAYER_COLLIDER_RADIUS_METERS * 0.9;
+    this.scratch.copy(feet).setY(feet.y + radius + GROUND_LIFT_METERS);
+    return world.castSphere(this.scratch, DOWN, radius, GROUND_REACH_METERS) !== null;
   }
 
   /**
@@ -171,11 +239,11 @@ export class PlayerStanceHang {
    *
    * @param world Collision world.
    * @param feet Hanging feet position.
+   * @param facing Direction toward the wall.
    * @returns True when the edge goes on there (written to the candidate).
    */
-  private ledgeAt(world: PlayerCollisionWorld, feet: THREE.Vector3): boolean {
+  private ledgeAt(world: PlayerCollisionWorld, feet: THREE.Vector3, facing: THREE.Vector3): boolean {
     const rise = PLAYER_STANCE_HANG_BELOW_TOP_METERS;
-    const facing = this.scratch.copy(this.ledge.normal).negate();
     const lo = rise - SHIMMY_RISE_SLACK_METERS;
     const hi = rise + SHIMMY_RISE_SLACK_METERS;
     return playerStanceLedgeFind(world, feet, facing, lo, hi, this.candidate);

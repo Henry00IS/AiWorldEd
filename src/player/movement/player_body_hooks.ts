@@ -37,18 +37,11 @@ export interface PlayerBodyStance {
    *
    * @param body Body.
    * @param input Keyboard input.
-   * @param look Look state.
    * @param world Collision world.
    * @param deltaSeconds Step in seconds.
    * @returns True while it holds the body (the normal motion is skipped).
    */
-  hold(
-    body: PlayerBodyState,
-    input: ManagerInput,
-    look: PlayerLookState,
-    world: PlayerCollisionWorld,
-    deltaSeconds: number,
-  ): boolean;
+  hold(body: PlayerBodyState, input: ManagerInput, world: PlayerCollisionWorld, deltaSeconds: number): boolean;
   /**
    * Looks for something to hold on to after a normal step (the step's move
    * intent and wall contact tell where the body is heading).

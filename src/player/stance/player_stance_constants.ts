@@ -7,14 +7,12 @@ export const PLAYER_STANCE_GRAB_MIN_RISE_METERS = 1.2;
  */
 export const PLAYER_STANCE_MANTLE_MIN_RISE_METERS = 0.5;
 
-/** Highest ledge top (above the feet) the player grabs while airborne. */
-export const PLAYER_STANCE_GRAB_MAX_RISE_METERS = 2.2;
-
 /**
- * Fastest rise along the up at which a ledge is still grabbed (near the top of
- * a jump, or falling).
+ * Highest ledge top (above the feet) the player grabs while airborne: just over
+ * the hanging height, so a falling body grabs as its hands come down onto the
+ * edge and never pulls itself up into the hang.
  */
-export const PLAYER_STANCE_GRAB_MAX_RISE_SPEED_METERS_PER_SECOND = 1.5;
+export const PLAYER_STANCE_GRAB_MAX_RISE_METERS = 1.95;
 
 /** Largest tilt of the body's up from world up at which ledges are grabbed. */
 export const PLAYER_STANCE_GRAB_MAX_TILT_RADIANS = 0.35;
