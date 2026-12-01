@@ -8,9 +8,15 @@ export const PLAYER_GRAVITY_FIELD_PULL_METERS_PER_SECOND_SQUARED = PLAYER_GRAVIT
 
 /**
  * Farthest surface that still attracts the boots; beyond it world gravity takes
- * over.
+ * over (short, so surfaces merely flown over do not tilt the player).
  */
-export const PLAYER_GRAVITY_FIELD_RANGE_METERS = 7;
+export const PLAYER_GRAVITY_FIELD_RANGE_METERS = 1.5;
+
+/**
+ * How much farther than the range the surface already pulling keeps pulling, so
+ * a jump off it or a low orbit around it does not drop the pull.
+ */
+export const PLAYER_GRAVITY_FIELD_HOLD_METERS = 1;
 
 /**
  * How much closer another surface must be than the one attracting the boots
@@ -26,7 +32,7 @@ export const PLAYER_GRAVITY_FIELD_SWITCH_MARGIN_METERS = 0.25;
 export const PLAYER_GRAVITY_FIELD_PROBE_HEIGHT_METERS = 0.1;
 
 /** Fastest turn of the body's up while airborne, in radians per second. */
-export const PLAYER_GRAVITY_AIR_TURN_RADIANS_PER_SECOND = 6;
+export const PLAYER_GRAVITY_AIR_TURN_RADIANS_PER_SECOND = 5;
 
 /** Fastest turn of the body's up while walking over curves and slopes. */
 export const PLAYER_GRAVITY_GROUND_TURN_RADIANS_PER_SECOND = 9;
@@ -44,14 +50,14 @@ export const PLAYER_GRAVITY_WALL_STEP_MAX_DEGREES = 135;
 export const PLAYER_GRAVITY_WRAP_REACH_METERS = 0.6;
 
 /** Rate (per second) at which the camera's frame eases onto the body's up. */
-export const PLAYER_GRAVITY_VIEW_RATE_PER_SECOND = 9;
+export const PLAYER_GRAVITY_VIEW_RATE_PER_SECOND = 8;
 
 /**
  * Rate (per second) at which the camera's frame eases onto the body's up while
  * airborne, where the body only turns smoothly (so the camera is right side up
  * by the time a righting fall lands).
  */
-export const PLAYER_GRAVITY_VIEW_AIR_RATE_PER_SECOND = 20;
+export const PLAYER_GRAVITY_VIEW_AIR_RATE_PER_SECOND = 16;
 
 /**
  * Part of the predicted time to the landing in which the camera finishes

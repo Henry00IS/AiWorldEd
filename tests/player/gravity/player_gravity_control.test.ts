@@ -1,12 +1,26 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
+import type { PlayerBodyPull } from '@/player/movement/player_body_state.js';
 import {
   PLAYER_GRAVITY_TEST_FLOOR,
   PLAYER_GRAVITY_TEST_ROOM,
   playerGravityTestRig,
+  playerGravityTestRing,
   playerGravityTestRun,
+  playerGravityTestStairs,
 } from './player_gravity_test_utils.js';
+
+/**
+ * A pull that holds the body still in the air, like a grapple beam at its
+ * anchor.
+ */
+const HOVER: PlayerBodyPull = {
+  pull: (_feet, velocity) => {
+    velocity.set(0, 0, 0);
+    return true;
+  },
+};
 
 describe('PlayerGravityControl', () => {
   beforeAll(async () => {
@@ -71,27 +85,44 @@ describe('PlayerGravityControl', () => {
     expect(rig.body.getIsGrounded()).toBe(true);
   });
 
-  it('keeps flying around a floating block (an orbit)', () => {
-    const rig = playerGravityTestRig(
-      [
-        [
-          [4, 4, 4],
-          [0, 0, 0],
-        ],
-      ],
-      new THREE.Vector3(0, 6.9, 0),
-      'boots',
-    );
+  it('keeps flying low around a round little planet (an orbit)', () => {
+    const rig = playerGravityTestRig(playerGravityTestRing(16, 5.8), new THREE.Vector3(0, 6.8, 0), 'boots');
     rig.body.setVelocity(new THREE.Vector3(0, 0, 10.5));
     let landed = false;
+    let farthest = 0;
     let lowest = Infinity;
-    playerGravityTestRun(rig, ['KeyW', 'Shift'], 260, (moving) => {
+    playerGravityTestRun(rig, ['KeyW', 'Shift'], 600, (moving) => {
+      const feet = moving.body.getFeetPosition();
       landed ||= moving.body.getIsGrounded();
-      lowest = Math.min(lowest, moving.body.getFeetPosition().y);
+      farthest = Math.max(farthest, Math.hypot(feet.y, feet.z));
+      lowest = Math.min(lowest, feet.y);
     });
     expect(landed).toBe(false);
     expect(lowest).toBeLessThan(-6);
-    expect(rig.body.getFeetPosition().y).toBeGreaterThan(6);
+    expect(farthest).toBeLessThan(8);
+  });
+
+  it('lets the grapple beam alone pull the body while it pulls', () => {
+    const rig = playerGravityTestRig(PLAYER_GRAVITY_TEST_ROOM, new THREE.Vector3(0, 1.5, 2.4), 'boots');
+    rig.body.setPull(HOVER);
+    playerGravityTestRun(rig, [], 30);
+    expect(rig.body.getUp().y).toBe(1);
+    expect(rig.body.getFeetPosition().z).toBeCloseTo(2.4, 5);
+    rig.body.setPull(null);
+    playerGravityTestRun(rig, [], 30);
+    expect(rig.body.getUp().z).toBeLessThan(-0.99);
+  });
+
+  it('stays upright jumping up stairs (risers and noses do not tip the body)', () => {
+    const rig = playerGravityTestRig(playerGravityTestStairs(0.3), new THREE.Vector3(0, 0, -0.5), 'boots');
+    playerGravityTestRun(rig, [], 5);
+    rig.body.setVelocity(new THREE.Vector3(0, 5, 3));
+    let tilt = 0;
+    playerGravityTestRun(rig, ['KeyW'], 40, (moving) => {
+      tilt = Math.max(tilt, moving.body.getUp().angleTo(THREE.Object3D.DEFAULT_UP));
+    });
+    expect(tilt).toBeLessThan(0.1);
+    expect(rig.body.getFeetPosition().y).toBeGreaterThan(1);
   });
 
   it('turns upright before landing after the boots come off on the ceiling', () => {

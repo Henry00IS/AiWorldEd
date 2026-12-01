@@ -336,6 +336,16 @@ export class PlayerBodyState {
   }
 
   /**
+   * Returns whether something (the grapple beam) pulled the body at the last
+   * step.
+   *
+   * @returns True while pulled.
+   */
+  getIsPulled(): boolean {
+    return this.isPulled;
+  }
+
+  /**
    * Returns whether the jump key was held at the last step.
    *
    * @returns True while Space is held.
@@ -495,7 +505,7 @@ export class PlayerBodyState {
       this.coyoteTimeRemaining = PLAYER_COYOTE_TIME_SECONDS;
       this.verticalVelocity = 0;
     }
-    if (this.stance?.seek(this, world)) this.isHolding = true;
+    if (!this.isPulled && this.stance?.seek(this, world)) this.isHolding = true;
     this.gravity?.settle(this, world);
     this.facingFinish(look, deltaSeconds, lockFacingToLookYaw);
   }

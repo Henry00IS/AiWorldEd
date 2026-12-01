@@ -2,11 +2,48 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import { PHYSICS_LEVEL_GROUPS_LEVEL_QUERY } from '@/physics/level/physics_level_collision_groups.js';
 import type { PlayerCollisionWorld } from '@/player/collision/player_collision_world.js';
+import { PLAYER_COLLIDER_HEIGHT_METERS, PLAYER_COLLIDER_RADIUS_METERS } from '@/player/player_constants.js';
 import {
   PLAYER_GRAVITY_FIELD_PROBE_HEIGHT_METERS,
+  PLAYER_GRAVITY_FIELD_HOLD_METERS,
   PLAYER_GRAVITY_FIELD_RANGE_METERS,
   PLAYER_GRAVITY_FIELD_SWITCH_MARGIN_METERS,
 } from './player_gravity_constants.js';
+
+/** Gap between a surface and the feet of the player standing on it (fit test). */
+const FIT_LIFT_METERS = 0.05;
+/**
+ * Share of the capsule's radius that must have room (a little slack for
+ * grazing).
+ */
+const FIT_RADIUS_SHARE = 0.95;
+/**
+ * Cosine of the largest turn an edge's own pull may ask of the body: an edge
+ * carries a body already turning around it (an outer edge); one met at a slant
+ * (a stair nose) pulls along the normal of its face instead.
+ */
+const EDGE_FOLLOW_COS = Math.cos(THREE.MathUtils.degToRad(20));
+/** Scratch center of the fit test's sphere. */
+const fitCenter = new THREE.Vector3();
+/** Scratch direction from the probe to the surface. */
+const toSurface = new THREE.Vector3();
+
+/**
+ * Returns whether the player's capsule fits standing on a surface point with a
+ * given up (nothing of the level in the way), so stair risers, little lips and
+ * inner corners attract nothing.
+ *
+ * @param world Collision world.
+ * @param point Point on the surface.
+ * @param up Unit up the surface gives.
+ * @returns True when the capsule has room there.
+ */
+export function playerGravityFits(world: PlayerCollisionWorld, point: THREE.Vector3, up: THREE.Vector3): boolean {
+  const radius = PLAYER_COLLIDER_RADIUS_METERS * FIT_RADIUS_SHARE;
+  fitCenter.copy(point).addScaledVector(up, radius + FIT_LIFT_METERS);
+  const length = PLAYER_COLLIDER_HEIGHT_METERS - PLAYER_COLLIDER_RADIUS_METERS * 2;
+  return world.castSphere(fitCenter, up, radius, length) === null;
+}
 
 /** The surface attracting the boots: how far, which way is up, and where. */
 export interface PlayerGravityFieldSample {
@@ -24,7 +61,9 @@ export interface PlayerGravityFieldSample {
  * nearest point, so a jump toward a wall falls onto the wall and a run off the
  * edge of a box curves around it. Within a short margin the surface already
  * pulling keeps pulling, so two surfaces at about the same distance do not take
- * turns.
+ * turns, and it keeps pulling a little beyond the range. A surface the player
+ * would not fit on (a stair riser, a small lip) pulls nothing, and an edge met
+ * at a slant (a stair nose) pulls like the face beside it.
  */
 export class PlayerGravityField {
   private attractor: number | null = null;
@@ -57,9 +96,13 @@ export class PlayerGravityField {
     const kept = this.keptProjection(rapierWorld, nearest);
     const point = kept ?? nearest.point;
     const distance = this.probe.distanceTo(point);
-    if (distance > PLAYER_GRAVITY_FIELD_RANGE_METERS) return this.lost();
+    const hold = this.attractor === null ? 0 : PLAYER_GRAVITY_FIELD_HOLD_METERS;
+    if (distance > PLAYER_GRAVITY_FIELD_RANGE_METERS + hold) return this.lost();
+    const sampled = this.write(point, distance, bodyUp);
+    if (!this.faceUp(world, sampled, bodyUp)) return this.lost();
+    if (!playerGravityFits(world, sampled.point, sampled.up)) return this.lost();
     this.attractor = kept ? this.attractor : nearest.collider.handle;
-    return this.write(point, distance, bodyUp);
+    return sampled;
   }
 
   /**
@@ -78,6 +121,24 @@ export class PlayerGravityField {
     const nearestDistance = this.probe.distanceTo(nearest.point);
     const keptDistance = this.probe.distanceTo(projection.point);
     return keptDistance <= nearestDistance + PLAYER_GRAVITY_FIELD_SWITCH_MARGIN_METERS ? projection.point : null;
+  }
+
+  /**
+   * Turns the pull of an edge or a corner met at a slant to the normal of the
+   * face hit there, so a stair nose pulls like its tread or its riser.
+   *
+   * @param world Collision world.
+   * @param sampled Sample (its up may change).
+   * @param bodyUp Unit up of the body.
+   * @returns False when no face is hit.
+   */
+  private faceUp(world: PlayerCollisionWorld, sampled: PlayerGravityFieldSample, bodyUp: THREE.Vector3): boolean {
+    if (sampled.distance < 1e-5 || sampled.up.dot(bodyUp) >= EDGE_FOLLOW_COS) return true;
+    toSurface.copy(sampled.up).negate();
+    const hit = world.raycastNearest(this.probe, toSurface, sampled.distance + 0.05);
+    if (!hit || hit.normal.dot(sampled.up) <= 0) return false;
+    sampled.up.copy(hit.normal).normalize();
+    return true;
   }
 
   /**

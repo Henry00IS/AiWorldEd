@@ -101,6 +101,42 @@ export function playerGravityTestRun(
   }
 }
 
+/**
+ * Builds a ring of slabs around the x axis, a round little planet seen from the
+ * side.
+ *
+ * @param sides Slab count.
+ * @param radius Distance from the axis to the middle of each slab's face.
+ * @returns Boxes of the ring.
+ */
+export function playerGravityTestRing(sides: number, radius: number): PlayerGravityTestBox[] {
+  const thickness = 0.5;
+  const width = 2 * radius * Math.tan(Math.PI / sides) + 0.02;
+  return Array.from({ length: sides }, (_, side) => {
+    const turn = (side * 2 * Math.PI) / sides;
+    const middle = radius - thickness / 2;
+    return [[8, thickness, width], [0, middle * Math.cos(turn), middle * Math.sin(turn)], turn] as const;
+  });
+}
+
+/**
+ * Builds a flight of stairs rising along +z from z 1, standing on the floor.
+ *
+ * @param rise Height of each step.
+ * @returns Boxes of the floor and the steps.
+ */
+export function playerGravityTestStairs(rise: number): PlayerGravityTestBox[] {
+  const depth = 0.3;
+  const steps = Array.from({ length: 10 }, (_, step): PlayerGravityTestBox => {
+    const height = (step + 1) * rise;
+    return [
+      [4, height, depth],
+      [0, height / 2, 1 + depth * (step + 0.5)],
+    ];
+  });
+  return [PLAYER_GRAVITY_TEST_FLOOR, ...steps];
+}
+
 /** A floor at y 0. */
 export const PLAYER_GRAVITY_TEST_FLOOR: PlayerGravityTestBox = [
   [30, 1, 30],

@@ -500,15 +500,17 @@ export class PlayerPlaySession {
    * put down at once): in first person the arm winds back and keeps drawing
    * back while the button is held, in third person the hold is timed. With the
    * keyboard picked, a click puts it down or away; with the grapple beam picked
-   * it fires the beam.
+   * it fires the beam. While hanging from a ledge or climbing only the beam
+   * works, and hooking it lets go.
    */
   pressToy(): void {
-    if (this.isActive && this.selected === PLAYER_TOY_KEYBOARD) return this.keyboardToggle();
     if (this.isActive && this.selected === PLAYER_TOY_GRAPPLE && this.activeCamera) {
       const [origin, forward] = this.viewRay(this.activeCamera);
-      this.grapple.press(origin, forward, performance.now() / 1000);
+      if (this.grapple.press(origin, forward, performance.now() / 1000)) this.gear.getStanceControl().letGo();
       return;
     }
+    if (this.isActive && this.gear.getStance() !== 'none') return this.host.showStatusMessage('Let Go To Use Toys');
+    if (this.isActive && this.selected === PLAYER_TOY_KEYBOARD) return this.keyboardToggle();
     const kind = this.host.ballSystem.getHeld();
     if (!this.isActive || kind === null) return;
     const now = performance.now() / 1000;

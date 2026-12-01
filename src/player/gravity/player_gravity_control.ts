@@ -16,7 +16,7 @@ import {
   PLAYER_GRAVITY_WALL_STEP_MAX_DEGREES,
   PLAYER_GRAVITY_WRAP_REACH_METERS,
 } from './player_gravity_constants.js';
-import { PlayerGravityField } from './player_gravity_field.js';
+import { PlayerGravityField, playerGravityFits } from './player_gravity_field.js';
 import { PLAYER_GRAVITY_GEAR_DEFAULT, type PlayerGravityGear } from './player_gravity_gear.js';
 import { playerGravityLandingSeconds, playerGravityRightingRate } from './player_gravity_landing.js';
 import { playerGravityTurnToward } from './player_gravity_turn.js';
@@ -35,8 +35,9 @@ const WALL_STEP_MIN_INTENT = 0.5;
  * is down: walking follows slopes, walking into a wall steps onto it, walking
  * over an outer edge wraps around it, and in the air the nearest surface pulls
  * (so a jump can fall onto a wall, or around a block like a small moon).
- * Without the boots world gravity pulls, and a tilted body turns upright while
- * it falls, quickly enough to be upright before it lands.
+ * Without the boots, or while the grapple beam pulls, world gravity pulls, and
+ * a tilted body turns upright while it falls, quickly enough to be upright
+ * before it lands. Surfaces the player would not fit on attract nothing.
  */
 export class PlayerGravityControl implements PlayerBodyGravity {
   private gear: PlayerGravityGear = PLAYER_GRAVITY_GEAR_DEFAULT;
@@ -77,8 +78,9 @@ export class PlayerGravityControl implements PlayerBodyGravity {
    */
   prepare(body: PlayerBodyState, world: PlayerCollisionWorld, deltaSeconds: number): void {
     this.wasGrounded = body.getIsGrounded();
+    if (body.getIsPulled()) this.field.forget();
     if (body.getIsHolding()) return;
-    if (this.gear === 'boots' && this.bootsPrepare(body, world, deltaSeconds)) return;
+    if (this.booted(body) && this.bootsPrepare(body, world, deltaSeconds)) return;
     this.fallPrepare(body, world, deltaSeconds);
   }
 
@@ -90,9 +92,20 @@ export class PlayerGravityControl implements PlayerBodyGravity {
    * @param world Collision world.
    */
   settle(body: PlayerBodyState, world: PlayerCollisionWorld): void {
-    if (this.gear !== 'boots' || body.getIsHolding()) return;
+    if (!this.booted(body) || body.getIsHolding()) return;
     if (this.stepOntoWall(body, world)) return;
     this.wrapEdge(body, world);
+  }
+
+  /**
+   * Returns whether the boots hold the body: worn, and no grapple beam pulling
+   * it.
+   *
+   * @param body Body.
+   * @returns True when the boots' gravity applies.
+   */
+  private booted(body: PlayerBodyState): boolean {
+    return this.gear === 'boots' && !body.getIsPulled();
   }
 
   /**
@@ -187,6 +200,7 @@ export class PlayerGravityControl implements PlayerBodyGravity {
     const hit = world.raycastNearest(this.probe, direction, WALL_STEP_REACH_METERS);
     const tilt = hit ? hit.normal.angleTo(up) : 0;
     if (!hit || tilt <= WALL_STEP_MIN_RADIANS || tilt > WALL_STEP_MAX_RADIANS) return false;
+    if (!playerGravityFits(world, hit.point, hit.normal)) return false;
     body.turnUp(playerGravityTurnToward(up, hit.normal, Math.PI, this.turn), true);
     body.placeFeet(this.probe.copy(hit.point).addScaledVector(hit.normal, PLAYER_COLLIDER_RADIUS_METERS * 0.05));
     this.field.forget();
