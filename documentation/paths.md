@@ -38,11 +38,11 @@ Select the object and click **Edit** at its centre. Every Path input of the obje
 
 - **Click** a point or the line of a stretch to select it, as in the curve editor. The inspector then shows the selected points' positions, one row per axis, or the selected stretches' settings.
 - **Shift+Click** adds to the selection and **Ctrl+Click** a point or line toggles it. **Drag** on empty space to box-select points; with Shift the box adds, with Ctrl it toggles.
-- **Drag** a selected point to move every selected point together. They move on the grid plane that faces the camera most: level in the Top view, upright in the Front and Side views, and snap to the grid while grid snapping is on. Hold **Shift** while dragging to turn snapping the other way; pressing or letting go of it takes effect at once. Press **X**, **Y** or **Z** during a drag to move only along that axis, the same key again frees it. The axes follow the Global or Local transform space, as the move gizmo does. One drag is one undo step.
-- **Ctrl+Click** on empty space adds a point after the last selected one (or after the last point when none is selected), on the same plane and snapped to the grid. Click corner after corner to trace a room.
+- **Drag** a selected point to move every selected point together. With **Vertex**, **Edge** or **Face** snapping on, the point lands on the corner, edge or face under the pointer, as objects do with the move gizmo; the object being edited is never a target. Elsewhere they move on the grid plane that faces the camera most: level in the Top view, upright in the Front and Side views, and snap to the grid while grid snapping is on. Hold **Shift** while dragging to turn snapping the other way; pressing or letting go of it takes effect at once. Press **X**, **Y** or **Z** during a drag to move only along that axis, the same key again frees it. The axes follow the Global or Local transform space, as the move gizmo does. One drag is one undo step.
+- **Ctrl+Click** on empty space adds a point after the last selected one (or after the last point when none is selected), on the corner, edge or face under the pointer, or else on the same plane and snapped to the grid. Click corner after corner to trace a room.
 - **Delete** removes the selected points; a Path always keeps two points.
 - **Esc** takes back a drag in progress, then clears the selection, then returns to Bounds.
-- A Bezier or Quadratic stretch shows its handles while it or its first point is selected; drag them like points.
+- A Bezier or Quadratic stretch shows its handles while it or its first point is selected; drag them like points, with the same snapping.
 
 With several points or stretches selected, the inspector shows what they share and a dash where they differ; typing a value sets it on all of them.
 

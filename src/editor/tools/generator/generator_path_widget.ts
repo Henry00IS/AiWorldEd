@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { Widget } from '@/editor/widgets/widget.js';
 import { WidgetScreenElements } from '@/editor/widgets/screen_button/widget_screen_elements.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
@@ -209,24 +210,46 @@ export class GeneratorPathWidget extends Widget {
   }
 
   /**
-   * Moves the grabbed points or handle to the pointer: on the grid plane
-   * through the grabbed one, or along the locked world axis.
+   * Moves the grabbed points or handle to the pointer: onto the vertex, edge or
+   * face under it when one is in reach, else on the grid plane through the
+   * grabbed one, or along the locked axis.
    *
    * @param grab Point or handle drag.
    */
   private dragApply(grab: GeneratorPathGrab): void {
     const host = this.host();
-    const editor = this.editor;
-    if (!host || !editor || !grab.path || (grab.kind !== 'points' && grab.kind !== 'handle')) return;
-    const { lastPointerClientX: x, lastPointerClientY: y } = editor;
-    const snap = (value: number): number => host.snapDistance(value, generatorShiftHeld(editor));
-    const axis = generatorAxisIndex(grab.axis);
-    const world =
-      axis === null
-        ? generatorPathPlanePoint(grab.pane, x, y, grab.anchor, snap)
-        : generatorPathAxisPoint(grab.pane, x, y, grab.anchor, generatorAxisUnit(axis, host.axisOrientation()), snap);
+    if (!host || !this.editor || !grab.path || (grab.kind !== 'points' && grab.kind !== 'handle')) return;
+    const world = this.pointerWorld(host, grab.pane, grab.anchor, grab.axis);
     const moved = world ? generatorPathDragged(grab, world) : null;
     if (moved) host.pathWrite(grab.path, moved);
+  }
+
+  /**
+   * Returns the world point under the pointer for a point placed from an
+   * anchor: on scene geometry in reach, else snapped to the grid on the plane
+   * facing the camera, or along a locked axis.
+   *
+   * @param host Edit host.
+   * @param pane Pane of the pointer.
+   * @param anchor World point being placed, as it was when the press started.
+   * @param lock Axis lock.
+   * @returns World point, or null when the pane looks along the plane or axis.
+   */
+  private pointerWorld(
+    host: GeneratorEditHost,
+    pane: EditorViewportPickContext,
+    anchor: THREE.Vector3,
+    lock: TransformModalAxis,
+  ): THREE.Vector3 | null {
+    const editor = this.editor!;
+    const { lastPointerClientX: x, lastPointerClientY: y } = editor;
+    const invert = generatorShiftHeld(editor);
+    const snapped = host.snapPoint({ pane, clientX: x, clientY: y, source: anchor, axis: lock, invert });
+    if (snapped) return snapped;
+    const snap = (value: number): number => host.snapDistance(value, invert);
+    const axis = generatorAxisIndex(lock);
+    if (axis === null) return generatorPathPlanePoint(pane, x, y, anchor, snap);
+    return generatorPathAxisPoint(pane, x, y, anchor, generatorAxisUnit(axis, host.axisOrientation()), snap);
   }
 
   /**
@@ -295,18 +318,18 @@ export class GeneratorPathWidget extends Widget {
   }
 
   /**
-   * Adds a point after the grabbed one at the grid point under a still Ctrl
-   * click, as one undo step, and selects it.
+   * Adds a point after the grabbed one under a still Ctrl click, on the scene
+   * geometry in reach or else at the grid point, as one undo step, and selects
+   * it.
    *
    * @param host Edit host.
    * @param grab Still Ctrl press.
    */
   private pointAdd(host: GeneratorEditHost, grab: GeneratorPathGrab): void {
-    const editor = this.editor;
     const path = grab.path;
-    if (!editor || !path) return;
-    const snap = (value: number): number => host.snapDistance(value, generatorShiftHeld(editor));
-    const world = generatorPathPlanePoint(grab.pane, grab.x, grab.y, grab.anchor, snap);
+    if (!this.editor || !path) return;
+    const world = this.pointerWorld(host, grab.pane, grab.anchor, TransformModalAxis.None);
+    host.snapEnd();
     if (!world) return;
     host.pathWrite(path, pathAssetPointInsert(path.path, grab.point, generatorPathScript(path, world)));
     host.changeEnd();
@@ -365,6 +388,7 @@ export class GeneratorPathWidget extends Widget {
   /** Forgets the press, hides the box select and gives the pointer back. */
   private grabStop(): void {
     this.grab = null;
+    this.host()?.snapEnd();
     this.shift.stop();
     if (this.marquee) this.marquee.hidden = true;
     this.clearWantsActiveLatch();

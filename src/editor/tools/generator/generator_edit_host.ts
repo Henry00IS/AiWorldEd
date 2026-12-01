@@ -6,6 +6,23 @@ import type { ModifierStackSlider } from '@/modifier/stack/widgets/modifier_stac
 import type { ModifierStackDraw } from '@/modifier/stack/widgets/modifier_stack_draw_record.js';
 import type { ModifierStackButton } from '@/modifier/stack/widgets/modifier_stack_button_record.js';
 import type { ModifierStackAim } from '@/modifier/stack/widgets/modifier_stack_aim_record.js';
+import type { TransformModalAxis } from '@/transform/modal/transform_modal_axis.js';
+
+/** One pointer sample of a point drag that may land on scene geometry. */
+export interface GeneratorEditSnapSample {
+  /** Pane under the pointer. */
+  pane: EditorViewportPickContext;
+  /** Pointer client X. */
+  clientX: number;
+  /** Pointer client Y. */
+  clientY: number;
+  /** World point being placed, as it was when the drag started. */
+  source: Vector3;
+  /** Axis lock of the drag. */
+  axis: TransformModalAxis;
+  /** True while Shift is held, which turns snapping the other way. */
+  invert: boolean;
+}
 
 /**
  * What the Edit button and the Generator tool need from the scene: the selected
@@ -115,6 +132,19 @@ export interface GeneratorEditHost {
    * @returns Snapped angle in degrees.
    */
   snapAngle(degrees: number, invert: boolean): number;
+
+  /**
+   * Returns where a dragged point lands on the vertex, edge or face under the
+   * pointer, as the move gizmo snaps, kept on the locked axis. The edited
+   * object itself is never a target.
+   *
+   * @param sample Pointer sample.
+   * @returns World point, or null when nothing is in reach or snapping is off.
+   */
+  snapPoint(sample: GeneratorEditSnapSample): Vector3 | null;
+
+  /** Ends a point drag's snapping and hides its marker. */
+  snapEnd(): void;
 
   /**
    * Returns the rotation of the X, Y and Z axis locks, as the transform gizmo

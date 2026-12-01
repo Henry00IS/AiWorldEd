@@ -31,12 +31,13 @@ import { editSnapDistanceToGrid } from '@/edit/tool/edit_axis_drag.js';
 import { isObjectOrAncestorLocked } from '@/utils/object_lock.js';
 import type { BridgeTransformInteraction } from '@/tools/bridge/bridge_transform_interaction.js';
 import { solidScriptNoticesPublish } from '@/solid_script/ui/solid_script_notices_channel.js';
+import { layoutGeneratorEditHostGeometrySnap, type LayoutGeneratorEditSnapDeps } from './layout_generator_edit_snap.js';
 
 /** Overlay reason held while the Generator tool is active. */
 const LAYOUT_GENERATOR_EDIT_REASON = 'generator-tool';
 
 /** Scene services the generator edit host reads. */
-export interface LayoutGeneratorEditHostDeps {
+export interface LayoutGeneratorEditHostDeps extends LayoutGeneratorEditSnapDeps {
   /** Object selection. */
   selectionManager: ManagerSelection;
   /** Overlay policy that hides gizmos and bounds rulers while editing. */
@@ -79,9 +80,11 @@ interface LayoutGeneratorEditDrag {
 export function layoutGeneratorEditHostCreate(deps: LayoutGeneratorEditHostDeps): GeneratorEditHost {
   const drag: { current: LayoutGeneratorEditDrag | null } = { current: null };
   const selected = (): THREE.Object3D | null => layoutGeneratorEditSelected(deps.selectionManager);
+  const snaps = layoutGeneratorEditHostSnaps(deps, selected);
   return {
     ...layoutGeneratorEditHostReads(deps, selected),
-    ...layoutGeneratorEditHostSnaps(deps, selected),
+    ...snaps,
+    ...layoutGeneratorEditHostGeometrySnap(deps, selected, snaps.axisOrientation),
     ...layoutGeneratorEditHostWrites(deps, drag, selected),
   };
 }
@@ -184,7 +187,10 @@ function layoutGeneratorEditHostWrites(
   deps: LayoutGeneratorEditHostDeps,
   drag: { current: LayoutGeneratorEditDrag | null },
   selected: () => THREE.Object3D | null,
-): Omit<GeneratorEditHost, keyof LayoutGeneratorEditHostReads | 'snapDistance' | 'snapAngle' | 'axisOrientation'> {
+): Omit<
+  GeneratorEditHost,
+  keyof LayoutGeneratorEditHostReads | 'snapDistance' | 'snapAngle' | 'axisOrientation' | 'snapPoint' | 'snapEnd'
+> {
   return {
     ...layoutGeneratorEditHostDrags(drag, selected),
     press: (button) => {

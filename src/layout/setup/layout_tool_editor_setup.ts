@@ -152,6 +152,8 @@ export interface LayoutToolEditorSetupDeps {
    * @returns Handler when grid tools are set up.
    */
   getGridOrientationHandler?: () => import('@/tools/grid/handler_grid_orientation.js').HandlerGridOrientation | null;
+  /** Geometry snap of the move gizmo, which path point drags share. */
+  getSnapDragController?: () => import('@/snap/session/snap_drag_controller.js').SnapDragController | null;
   /** Host for single-use Face Align, Seat, and Hinge. */
   getSnapAlignHost?: () => import('@/snap/tool/snap_align_host.js').SnapAlignHost | null;
   /**

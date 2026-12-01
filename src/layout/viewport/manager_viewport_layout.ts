@@ -421,6 +421,7 @@ export class ManagerViewportLayout extends ViewportLayoutCore {
       getEditModeCoordinator: () => this.editModeCoordinator ?? null,
       getGridOrientationHandler: () => this.gridOrientationHandler ?? null,
       getSnapAlignHost: () => this.createSnapAlignHost(),
+      getSnapDragController: () => this.snapDragController,
       editorOverlayPolicy: this.editorOverlayPolicy,
       commandStack: this.commandStack,
       setRailEditing: (editing) => this.toolsPaletteController?.setGeneratorEditing(editing),
