@@ -57,7 +57,7 @@ export const PLAYER_GRAVITY_VIEW_AIR_RATE_PER_SECOND = 20;
  * Part of the predicted time to the landing in which the camera finishes
  * righting itself (so it is upright before the feet touch down).
  */
-export const PLAYER_GRAVITY_RIGHTING_LEAD = 0.6;
+export const PLAYER_GRAVITY_RIGHTING_LEAD = 0.4;
 
 /** Slowest righting of the body while falling, in radians per second. */
 export const PLAYER_GRAVITY_RIGHTING_MIN_RADIANS_PER_SECOND = 2.5;

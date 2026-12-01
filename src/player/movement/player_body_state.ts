@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   PLAYER_AIR_ACCELERATION_METERS_PER_SECOND_SQUARED,
   PLAYER_AIR_DECELERATION_METERS_PER_SECOND_SQUARED,
+  PLAYER_COLLIDER_HEIGHT_METERS,
   PLAYER_COYOTE_TIME_SECONDS,
   PLAYER_FACING_TURN_RATE_RADIANS_PER_SECOND,
   PLAYER_GRAVITY_METERS_PER_SECOND_SQUARED,
@@ -259,15 +260,21 @@ export class PlayerBodyState {
   /**
    * Turns the body's up by a rotation. A standing body carries its velocity
    * along (walking over a bend); an airborne one keeps it as it was, so
-   * momentum survives the turn.
+   * momentum survives the turn. A standing body turns about its feet, an
+   * airborne one about its middle (righting under a ceiling swings the feet
+   * down instead of the head up into it).
    *
    * @param turn World rotation.
    * @param carryVelocity Whether the velocity turns too.
+   * @param aboutMiddle Whether to turn about the middle of the body.
    */
-  turnUp(turn: THREE.Quaternion, carryVelocity: boolean): void {
+  turnUp(turn: THREE.Quaternion, carryVelocity: boolean, aboutMiddle = false): void {
     const velocity = this.copyVelocityTo(this.scratchVelocity);
+    const half = aboutMiddle ? PLAYER_COLLIDER_HEIGHT_METERS / 2 : 0;
     if (carryVelocity) velocity.applyQuaternion(turn);
+    this.feetPosition.addScaledVector(this.up, half);
     this.up.applyQuaternion(turn).normalize();
+    this.feetPosition.addScaledVector(this.up, -half);
     this.setVelocity(velocity);
   }
 

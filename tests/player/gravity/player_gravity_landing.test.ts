@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
 import { playerGravityLandingSeconds, playerGravityRightingRate } from '@/player/gravity/player_gravity_landing.js';
 import {
+  PLAYER_GRAVITY_RIGHTING_LEAD,
   PLAYER_GRAVITY_RIGHTING_MAX_RADIANS_PER_SECOND,
   PLAYER_GRAVITY_RIGHTING_MIN_RADIANS_PER_SECOND,
 } from '@/player/gravity/player_gravity_constants.js';
@@ -38,7 +39,7 @@ describe('playerGravityLandingSeconds', () => {
 
 describe('playerGravityRightingRate', () => {
   it('finishes the turn early in the fall, within calm and quick limits', () => {
-    expect(playerGravityRightingRate(Math.PI / 2, 1)).toBeCloseTo(Math.PI / 2 / 0.6, 5);
+    expect(playerGravityRightingRate(Math.PI / 2, 1)).toBeCloseTo(Math.PI / 2 / PLAYER_GRAVITY_RIGHTING_LEAD, 5);
     expect(playerGravityRightingRate(Math.PI, 0.01)).toBe(PLAYER_GRAVITY_RIGHTING_MAX_RADIANS_PER_SECOND);
     expect(playerGravityRightingRate(0.01, 1)).toBe(PLAYER_GRAVITY_RIGHTING_MIN_RADIANS_PER_SECOND);
     expect(playerGravityRightingRate(1, null)).toBe(PLAYER_GRAVITY_RIGHTING_MIN_RADIANS_PER_SECOND);

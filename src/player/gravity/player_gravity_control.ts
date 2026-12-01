@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import type { PlayerCollisionWorld } from '@/player/collision/player_collision_world.js';
 import type { PlayerBodyGravity } from '@/player/movement/player_body_hooks.js';
 import type { PlayerBodyState } from '@/player/movement/player_body_state.js';
-import { PLAYER_COLLIDER_RADIUS_METERS, PLAYER_GRAVITY_METERS_PER_SECOND_SQUARED } from '@/player/player_constants.js';
+import {
+  PLAYER_COLLIDER_HEIGHT_METERS,
+  PLAYER_COLLIDER_RADIUS_METERS,
+  PLAYER_GRAVITY_METERS_PER_SECOND_SQUARED,
+  PLAYER_MAX_WALKABLE_SLOPE_DEGREES,
+} from '@/player/player_constants.js';
 import {
   PLAYER_GRAVITY_AIR_TURN_RADIANS_PER_SECOND,
   PLAYER_GRAVITY_FIELD_PULL_METERS_PER_SECOND_SQUARED,
@@ -17,11 +22,13 @@ import { playerGravityLandingSeconds, playerGravityRightingRate } from './player
 import { playerGravityTurnToward } from './player_gravity_turn.js';
 
 const WALL_STEP_MAX_RADIANS = THREE.MathUtils.degToRad(PLAYER_GRAVITY_WALL_STEP_MAX_DEGREES);
+const WALL_STEP_MIN_RADIANS = THREE.MathUtils.degToRad(PLAYER_MAX_WALKABLE_SLOPE_DEGREES);
 const GROUND_PROBE_LIFT_METERS = 0.2;
 const GROUND_PROBE_REACH_METERS = 0.6;
 const WALL_STEP_HEIGHT_METERS = PLAYER_COLLIDER_RADIUS_METERS + 0.05;
 const WALL_STEP_REACH_METERS = PLAYER_COLLIDER_RADIUS_METERS + 0.3;
 const WRAP_JUMP_SPEED_METERS_PER_SECOND = 0.5;
+const WALL_STEP_MIN_INTENT = 0.5;
 
 /**
  * Gravity of the worn gear. With the gravity boots the surface under the feet
@@ -115,6 +122,7 @@ export class PlayerGravityControl implements PlayerBodyGravity {
     body.turnUp(
       playerGravityTurnToward(up, sample.up, PLAYER_GRAVITY_AIR_TURN_RADIANS_PER_SECOND * deltaSeconds, this.turn),
       false,
+      true,
     );
     return true;
   }
@@ -135,7 +143,8 @@ export class PlayerGravityControl implements PlayerBodyGravity {
   }
 
   /**
-   * World gravity: pulls down and turns a tilted body upright before it lands.
+   * World gravity: pulls down and turns a tilted body upright (about its
+   * middle) before it lands, timed by where the feet will be once upright.
    *
    * @param body Body.
    * @param world Collision world.
@@ -147,36 +156,55 @@ export class PlayerGravityControl implements PlayerBodyGravity {
     const remaining = up.angleTo(THREE.Object3D.DEFAULT_UP);
     if (remaining < PLAYER_GRAVITY_UPRIGHT_RADIANS) return;
     if (body.getIsGrounded()) body.detach();
-    const feet = body.getFeetPosition();
+    const feet = this.probe
+      .copy(up)
+      .sub(THREE.Object3D.DEFAULT_UP)
+      .multiplyScalar(PLAYER_COLLIDER_HEIGHT_METERS / 2);
+    feet.add(body.getFeetPosition());
     const landing = playerGravityLandingSeconds(world, feet, body.copyVelocityTo(this.velocity), acceleration);
     const rate = playerGravityRightingRate(remaining, landing);
     this.side.set(1, 0, 0).applyQuaternion(body.getBasis());
     body.turnUp(
       playerGravityTurnToward(up, THREE.Object3D.DEFAULT_UP, rate * deltaSeconds, this.turn, this.side),
       false,
+      true,
     );
   }
 
   /**
-   * Stands the body on the steep surface it walked or flew into.
+   * Stands the body on the steep surface it flew into, or walks into while
+   * standing (any height, a low block too).
    *
    * @param body Body.
    * @param world Collision world.
    * @returns True when the body stepped onto it.
    */
   private stepOntoWall(body: PlayerBodyState, world: PlayerCollisionWorld): boolean {
-    const wall = body.copyWallNormalTo(this.normal);
-    if (wall.lengthSq() < 1e-6) return false;
-    if (body.getIsGrounded() && !body.getIsWallPushing()) return false;
+    const direction = this.stepDirection(body);
+    if (!direction) return false;
     const up = body.getUp();
-    if (wall.angleTo(up) > WALL_STEP_MAX_RADIANS) return false;
     this.probe.copy(body.getFeetPosition()).addScaledVector(up, WALL_STEP_HEIGHT_METERS);
-    const hit = world.raycastNearest(this.probe, this.down.copy(wall).negate(), WALL_STEP_REACH_METERS);
-    if (!hit || hit.normal.angleTo(up) > WALL_STEP_MAX_RADIANS) return false;
+    const hit = world.raycastNearest(this.probe, direction, WALL_STEP_REACH_METERS);
+    const tilt = hit ? hit.normal.angleTo(up) : 0;
+    if (!hit || tilt <= WALL_STEP_MIN_RADIANS || tilt > WALL_STEP_MAX_RADIANS) return false;
     body.turnUp(playerGravityTurnToward(up, hit.normal, Math.PI, this.turn), true);
     body.placeFeet(this.probe.copy(hit.point).addScaledVector(hit.normal, PLAYER_COLLIDER_RADIUS_METERS * 0.05));
     this.field.forget();
     return true;
+  }
+
+  /**
+   * Returns where to look for a surface to step onto: into the wall touched in
+   * flight, or where the body walks while standing.
+   *
+   * @param body Body.
+   * @returns Unit direction, or null when there is none.
+   */
+  private stepDirection(body: PlayerBodyState): THREE.Vector3 | null {
+    const wall = body.copyWallNormalTo(this.normal);
+    if (!body.getIsGrounded()) return wall.lengthSq() > 1e-6 ? this.down.copy(wall).negate() : null;
+    const intent = body.copyMoveIntentTo(this.down);
+    return intent.lengthSq() > WALL_STEP_MIN_INTENT ** 2 ? intent.normalize() : null;
   }
 
   /**

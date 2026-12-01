@@ -1,7 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
-import { PLAYER_GRAVITY_TEST_ROOM, playerGravityTestRig, playerGravityTestRun } from './player_gravity_test_utils.js';
+import {
+  PLAYER_GRAVITY_TEST_FLOOR,
+  PLAYER_GRAVITY_TEST_ROOM,
+  playerGravityTestRig,
+  playerGravityTestRun,
+} from './player_gravity_test_utils.js';
 
 describe('PlayerGravityControl', () => {
   beforeAll(async () => {
@@ -19,6 +24,26 @@ describe('PlayerGravityControl', () => {
     expect(rig.body.getFeetPosition().y).toBeCloseTo(4, 1);
     expect(rig.body.getIsGrounded()).toBe(true);
     expect(rig.look.frame.getUp().y).toBeLessThan(-0.95);
+  });
+
+  it('walks up the side of a low block too, then over onto its top', () => {
+    const rig = playerGravityTestRig(
+      [
+        PLAYER_GRAVITY_TEST_FLOOR,
+        [
+          [4, 0.5, 8],
+          [0, 0.25, 6],
+        ],
+      ],
+      new THREE.Vector3(0, 0, 0),
+      'boots',
+    );
+    let side = false;
+    playerGravityTestRun(rig, ['KeyW'], 80, (moving) => (side ||= moving.body.getUp().z < -0.99));
+    expect(side).toBe(true);
+    expect(rig.body.getUp().y).toBeGreaterThan(0.99);
+    expect(rig.body.getFeetPosition().y).toBeCloseTo(0.5, 1);
+    expect(rig.body.getFeetPosition().z).toBeGreaterThan(2.2);
   });
 
   it('falls onto the wall it jumps toward', () => {
