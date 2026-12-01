@@ -33,6 +33,8 @@ export interface VrSystemHost {
   editorWindow: () => EditorWindow | null;
   /** Shows a status bar message. */
   showStatusMessage: (message: string) => void;
+  /** Clicks a main toolbar button by its title; false when there is none. */
+  toolbarClick: (title: string) => boolean;
   /** Background color of the headset view. */
   clearColor: () => number;
 }

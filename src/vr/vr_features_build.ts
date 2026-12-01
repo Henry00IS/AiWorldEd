@@ -6,6 +6,9 @@ import type { VrSessionRuntime } from '@/vr/session/vr_session_runtime.js';
 import { VrToyFeature } from '@/vr/toys/vr_toy_feature.js';
 import type { VrFeature } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
+import { VrToolgunFeature } from '@/vr/workbench/vr_toolgun_feature.js';
+import { VrToolgunLoad } from '@/vr/workbench/vr_toolgun_load.js';
+import { VrWorkbenchFeature } from '@/vr/workbench/vr_workbench_feature.js';
 
 /**
  * Builds every VR feature of a starting session, in update order (a feature
@@ -16,7 +19,6 @@ import type { VrSystemHost } from '@/vr/vr_system_host.js';
  * @returns Features.
  */
 export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): readonly VrFeature[] {
-  void host;
   const balls = runtime.player.getBallSystem();
   const world = runtime.player.getCollisionWorld();
   const pointer = new VrPointerFeature(
@@ -29,8 +31,22 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     },
     runtime.layer,
   );
+  const keyboard = new VrKeyboardFeature(balls, runtime.locomotion);
+  const load = new VrToolgunLoad();
+  const bench = new VrWorkbenchFeature({
+    editor: () => host.editorWindow(),
+    toolbarClick: (title) => host.toolbarClick(title),
+    modifiers: pointer.modifiers,
+    keyboardToggle: () => keyboard.toggleRequest(),
+    toySelect: (kind) => balls.setHeld(kind),
+    layer: runtime.layer,
+    load,
+    showStatusMessage: (message) => host.showStatusMessage(message),
+  });
   return [
-    new VrKeyboardFeature(balls, runtime.locomotion),
+    keyboard,
+    bench,
+    new VrToolgunFeature(bench, pointer, load, runtime.layer, (message) => host.showStatusMessage(message)),
     pointer,
     new VrGrappleFeature(world, runtime.locomotion.body, runtime.layer, balls),
     new VrToyFeature(balls, runtime.layer),

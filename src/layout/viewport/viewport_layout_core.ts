@@ -1334,6 +1334,7 @@ export abstract class ViewportLayoutCore {
         perspectiveViewport: () => this.getPrimaryPerspectiveViewport(),
         editorWindow: () => this.toolEditorSystem?.editorWindow ?? null,
         showStatusMessage: (message) => this.showStatusMessage(message),
+        toolbarClick: (title) => this.toolbar.clickButtonByTitle(title),
       },
       this.aiCaptureDebugPanel,
     );

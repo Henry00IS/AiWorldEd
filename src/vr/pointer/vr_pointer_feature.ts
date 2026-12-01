@@ -40,6 +40,15 @@ export interface VrPointerHost {
 export class VrPointerFeature implements VrFeature {
   /** Modifier keys sent with laser events (set by the workbench). */
   modifiers: VrPointerModifiers = { ...VR_POINTER_NO_MODIFIERS };
+  /**
+   * Object the laser leaves from instead of the hand (the held toolgun's
+   * muzzle).
+   */
+  emitter: THREE.Object3D | null = null;
+  /** Name of a hand owner whose hand still carries the laser (the toolgun). */
+  carrier: string | null = null;
+  /** True while the trigger fires the toolgun instead of clicking. */
+  suppressClicks = false;
   private readonly driver: VrPointerDriver;
   private readonly smoothing = new VrPointerSmoothing();
   private readonly view: VrPointerView;
@@ -65,8 +74,7 @@ export class VrPointerFeature implements VrFeature {
   update(context: VrFrameContext): void {
     const hand = context.hands.right;
     if (!this.isAvailable(hand)) return this.off(hand);
-    hand.slot.copyRayOriginTo(this.rawOrigin);
-    hand.slot.copyRayDirectionTo(this.rawDirection);
+    this.aimRead(hand);
     this.smoothing.update(this.rawOrigin, this.rawDirection);
     const { origin, direction } = this.smoothing;
     const hit = this.driver.getIsPressed()
@@ -82,6 +90,23 @@ export class VrPointerFeature implements VrFeature {
   }
 
   /**
+   * Reads the raw aim from the emitter or the hand.
+   *
+   * @param hand Right hand.
+   */
+  private aimRead(hand: VrHand): void {
+    const emitter = this.emitter;
+    if (!emitter) {
+      hand.slot.copyRayOriginTo(this.rawOrigin);
+      hand.slot.copyRayDirectionTo(this.rawDirection);
+      return;
+    }
+    emitter.updateWorldMatrix(true, false);
+    this.rawOrigin.setFromMatrixPosition(emitter.matrixWorld);
+    this.rawDirection.set(0, 0, -1).transformDirection(emitter.matrixWorld);
+  }
+
+  /**
    * Tells whether the laser can run on a hand this frame.
    *
    * @param hand Right hand.
@@ -89,7 +114,9 @@ export class VrPointerFeature implements VrFeature {
    */
   private isAvailable(hand: VrHand): boolean {
     if (!hand.slot.isConnected() || this.host.isTeleportAiming()) return false;
-    return hand.owner === null || hand.owner === VR_POINTER_OWNER;
+    return (
+      hand.owner === null || hand.owner === VR_POINTER_OWNER || (this.carrier !== null && hand.owner === this.carrier)
+    );
   }
 
   /**
@@ -99,6 +126,7 @@ export class VrPointerFeature implements VrFeature {
    * @returns Button, or null.
    */
   private pressedButton(hand: VrHand): VrPointerButton | null {
+    if (this.suppressClicks) return null;
     if (hand.select.isHeld()) return 0;
     return hand.slot.input.isHeld('primary') ? 2 : null;
   }

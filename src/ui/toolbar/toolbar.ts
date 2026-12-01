@@ -253,6 +253,18 @@ export class Toolbar {
     return this.buttons.findIndex((entry) => this.buttonMatchesPrefix(entry, labelPrefix));
   }
 
+  /**
+   * Clicks the button with a title, as the user would (VR workbench).
+   *
+   * @param title Exact button title.
+   * @returns True when a button was clicked.
+   */
+  clickButtonByTitle(title: string): boolean {
+    const button = this.buttons.find((entry) => entry.title === title && !entry.disabled);
+    button?.click();
+    return button !== undefined;
+  }
+
   /** Disposes the toolbar by removing it from the DOM. */
   dispose(): void {
     if (this.container.parentNode) {

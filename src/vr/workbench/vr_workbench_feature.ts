@@ -1,0 +1,260 @@
+import * as THREE from 'three';
+import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
+import type { VrHand } from '@/vr/hands/vr_hand.js';
+import { VR_HAND_INDEX_TIP } from '@/vr/hands/vr_hand_joints.js';
+import { VR_HAPTIC_PRESS, VR_HAPTIC_TICK, vrHapticPulse } from '@/vr/input/vr_haptics.js';
+import { VR_POINTER_OWNER } from '@/vr/pointer/vr_pointer_feature.js';
+import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
+import { VR_THEME } from '@/vr/vr_theme.js';
+import type { VrToolgunLoad } from './vr_toolgun_load.js';
+import { vrWorkbenchCatalog, type VrWorkbenchCatalogHost } from './vr_workbench_catalog.js';
+import { VrWorkbenchGrab } from './vr_workbench_grab.js';
+import {
+  VR_WORKBENCH_BUTTON_HEIGHT,
+  VR_WORKBENCH_TOP_HEIGHT,
+  vrWorkbenchButtons,
+  type VrWorkbenchButtonRole,
+} from './vr_workbench_layout.js';
+import {
+  VR_WORKBENCH_HOLSTER,
+  VR_WORKBENCH_HOLSTER_YAW,
+  VrWorkbenchModel,
+  type VrWorkbenchButtonLook,
+} from './vr_workbench_model.js';
+import { VrWorkbenchPages } from './vr_workbench_pages.js';
+import { VrWorkbenchPoke } from './vr_workbench_poke.js';
+import type { VrWorkbenchTool } from './vr_workbench_tool.js';
+
+/** How far in front of the head the bench appears (meters). */
+const VR_WORKBENCH_SUMMON_DISTANCE = 0.55;
+
+/** How often the labels follow the editor (enabled states, live menus). */
+const VR_WORKBENCH_REFRESH_SECONDS = 0.5;
+
+/** Arrow labels by role and step. */
+const VR_WORKBENCH_ARROWS: Readonly<Record<string, string>> = {
+  'tabs:-1': '◀',
+  'tabs:1': '▶',
+  'page:-1': '▲',
+  'page:1': '▼',
+};
+
+/** What the workbench needs from the session. */
+export interface VrWorkbenchHost extends VrWorkbenchCatalogHost {
+  /** Helper layer. */
+  layer: PlayerHelperLayer;
+  /** The toolgun's loaded tool. */
+  load: VrToolgunLoad;
+  /**
+   * Shows a status message.
+   *
+   * @param message Message.
+   */
+  showStatusMessage: (message: string) => void;
+}
+
+/**
+ * The 3D workbench: summoned to waist height in front of the player with the
+ * right B button, moved by its side handles, and carrying the editor's whole
+ * arsenal on poke buttons: category tabs along the front edge, a page of tool
+ * tiles behind them. Poking a tile runs that tool through the editor's own
+ * entry point and loads it into the toolgun.
+ */
+export class VrWorkbenchFeature implements VrFeature {
+  readonly model: VrWorkbenchModel;
+  private readonly layout = vrWorkbenchButtons();
+  private readonly pages = new VrWorkbenchPages();
+  private readonly poke = new VrWorkbenchPoke(this.layout, VR_WORKBENCH_TOP_HEIGHT + VR_WORKBENCH_BUTTON_HEIGHT);
+  private readonly grab: VrWorkbenchGrab;
+  private readonly inverse = new THREE.Matrix4();
+  private readonly tip = new THREE.Vector3();
+  private readonly head = new THREE.Vector3();
+  private readonly forward = new THREE.Vector3();
+  private readonly holsterTurn = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(0, 1, 0),
+    VR_WORKBENCH_HOLSTER_YAW,
+  );
+  private isShown = false;
+  private refreshAt = 0;
+
+  /**
+   * Creates the bench (hidden until summoned).
+   *
+   * @param host Session host.
+   */
+  constructor(private readonly host: VrWorkbenchHost) {
+    this.model = new VrWorkbenchModel(this.layout);
+    this.model.root.visible = false;
+    this.grab = new VrWorkbenchGrab(this.model.root);
+    host.layer.helperAdd(this.model.root);
+  }
+
+  /** @inheritdoc */
+  update(context: VrFrameContext): void {
+    if (context.hands.right.slot.input.wasPressed('secondary')) this.summonToggle(context);
+    if (!this.isShown) return;
+    this.grab.update(context.hands.both);
+    this.model.root.updateMatrixWorld(true);
+    this.inverse.copy(this.model.root.matrixWorld).invert();
+    this.pokeUpdate(context.hands.both);
+    if (context.nowSeconds >= this.refreshAt) this.refresh(context.nowSeconds, false);
+  }
+
+  /**
+   * Tells whether the bench is out.
+   *
+   * @returns True when shown.
+   */
+  isVisible(): boolean {
+    return this.isShown;
+  }
+
+  /**
+   * Writes where the toolgun rests.
+   *
+   * @param position World position.
+   * @param quaternion World orientation.
+   */
+  holsterWorld(position: THREE.Vector3, quaternion: THREE.Quaternion): void {
+    this.model.root.updateMatrixWorld(true);
+    position.copy(VR_WORKBENCH_HOLSTER).applyMatrix4(this.model.root.matrixWorld);
+    this.model.root.getWorldQuaternion(quaternion).multiply(this.holsterTurn);
+  }
+
+  /**
+   * Brings the bench in front of the player, or sends it away.
+   *
+   * @param context Frame context.
+   */
+  summonToggle(context: VrFrameContext): void {
+    if (this.isShown) return this.show(false);
+    context.rig.copyHeadWorldTo(this.head);
+    context.rig.camera.getWorldDirection(this.forward).setY(0);
+    if (this.forward.lengthSq() < 1e-6) this.forward.set(0, 0, -1);
+    this.forward.normalize();
+    const root = this.model.root;
+    root.position.copy(this.head).addScaledVector(this.forward, VR_WORKBENCH_SUMMON_DISTANCE);
+    root.position.y = context.rig.root.position.y;
+    root.rotation.set(0, Math.atan2(-this.forward.x, -this.forward.z), 0);
+    this.show(true);
+    this.refresh(context.nowSeconds, true);
+  }
+
+  /**
+   * Shows or hides the bench.
+   *
+   * @param isShown Whether it is out.
+   */
+  private show(isShown: boolean): void {
+    this.isShown = isShown;
+    this.model.root.visible = isShown;
+    if (!isShown) this.grab.cancel();
+  }
+
+  /**
+   * Feeds the index fingertips of free hands to the buttons.
+   *
+   * @param hands Both hands.
+   */
+  private pokeUpdate(hands: readonly VrHand[]): void {
+    this.poke.begin();
+    for (const hand of hands) {
+      if (!hand.pose.isValid() || (hand.owner !== null && hand.owner !== VR_POINTER_OWNER)) continue;
+      hand.pose.copyJointTo(VR_HAND_INDEX_TIP, this.tip).applyMatrix4(this.inverse);
+      const pressed = this.poke.tip(this.tip, hand.pose.radii[VR_HAND_INDEX_TIP] ?? 0.008);
+      if (pressed >= 0) this.buttonPressed(pressed, hand);
+    }
+    this.poke.end();
+    for (let index = 0; index < this.layout.length; index++) this.model.buttonPress(index, this.poke.isHeld(index));
+  }
+
+  /**
+   * Acts on a poked button.
+   *
+   * @param index Button index.
+   * @param hand Poking hand.
+   */
+  private buttonPressed(index: number, hand: VrHand): void {
+    const role = this.layout[index]?.role;
+    if (!role) return;
+    vrHapticPulse(hand.slot, VR_HAPTIC_TICK);
+    if (role.kind === 'tool') this.toolUse(this.pages.toolAt(role.slot), hand);
+    else if (role.kind === 'tab') this.pages.tabPick(role.slot);
+    else if (role.kind === 'tabs') this.pages.tabsStep(role.step);
+    else this.pages.pageStep(role.step);
+    this.refresh(0, true);
+  }
+
+  /**
+   * Runs a tool and loads it into the toolgun.
+   *
+   * @param tool Tool on the tile, or null.
+   * @param hand Poking hand.
+   */
+  private toolUse(tool: VrWorkbenchTool | null, hand: VrHand): void {
+    if (!tool) return;
+    if (!tool.isEnabled()) return this.host.showStatusMessage(`${tool.label} is not available right now`);
+    tool.run();
+    this.host.load.set(tool);
+    vrHapticPulse(hand.slot, VR_HAPTIC_PRESS);
+    this.host.showStatusMessage(`VR: ${tool.label}`);
+  }
+
+  /**
+   * Redraws the labels that changed (tool states follow the editor), after
+   * reading the catalog again when asked (opening and navigating only: menus
+   * are rebuilt then, never on the periodic refresh).
+   *
+   * @param now Time in seconds.
+   * @param isCatalogRead Whether to read the catalog again.
+   */
+  private refresh(now: number, isCatalogRead: boolean): void {
+    this.refreshAt = now + VR_WORKBENCH_REFRESH_SECONDS;
+    if (isCatalogRead) this.pages.catalogSet(vrWorkbenchCatalog(this.host));
+    this.layout.forEach((button, index) => this.buttonDraw(index, button.role));
+    const loaded = this.host.load.get();
+    this.model.display.draw(`${loaded ? `Toolgun: ${loaded.label}` : 'Poke A Tool'}   ·   ${this.pages.describe()}`, {
+      background: VR_THEME.displayBackground,
+      color: VR_THEME.displayText,
+      size: 0.42,
+      accent: '#e86a17',
+    });
+  }
+
+  /**
+   * Draws one button for the current page.
+   *
+   * @param index Button index.
+   * @param role Its role.
+   */
+  private buttonDraw(index: number, role: VrWorkbenchButtonRole): void {
+    if (role.kind === 'tool') {
+      const tool = this.pages.toolAt(role.slot);
+      return this.model.buttonSet(index, tool?.label ?? '', vrWorkbenchToolLook(tool));
+    }
+    if (role.kind === 'tab') {
+      const category = this.pages.tabAt(role.slot);
+      const look: VrWorkbenchButtonLook = !category ? 'empty' : category === this.pages.getCategory() ? 'on' : 'idle';
+      return this.model.buttonSet(index, category ?? '', look);
+    }
+    this.model.buttonSet(index, VR_WORKBENCH_ARROWS[`${role.kind}:${role.step}`] ?? '', 'idle');
+  }
+
+  /** @inheritdoc */
+  dispose(): void {
+    this.host.layer.helperRemove(this.model.root);
+    this.model.dispose();
+  }
+}
+
+/**
+ * Returns how a tool tile looks.
+ *
+ * @param tool Tool, or null for an empty tile.
+ * @returns Look.
+ */
+export function vrWorkbenchToolLook(tool: VrWorkbenchTool | null): VrWorkbenchButtonLook {
+  if (!tool) return 'empty';
+  if (tool.isOn?.()) return 'on';
+  return tool.isEnabled() ? 'idle' : 'disabled';
+}

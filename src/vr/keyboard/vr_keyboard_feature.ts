@@ -31,6 +31,7 @@ export class VrKeyboardFeature implements VrFeature {
   private readonly forward = new THREE.Vector3();
   private readonly hit: VrKeyboardKeyHit = { key: -1, top: 0 };
   private isLocking = false;
+  private isToggleRequested = false;
 
   /**
    * Creates the feature.
@@ -45,7 +46,8 @@ export class VrKeyboardFeature implements VrFeature {
 
   /** @inheritdoc */
   update(context: VrFrameContext): void {
-    if (context.hands.left.slot.input.wasPressed('secondary')) this.toggle(context);
+    if (this.isToggleRequested || context.hands.left.slot.input.wasPressed('secondary')) this.toggle(context);
+    this.isToggleRequested = false;
     const keyboard = this.balls.getKeyboards().getLocal();
     const pose = keyboard?.getPose();
     if (!keyboard || !pose) return this.idle();
@@ -56,6 +58,11 @@ export class VrKeyboardFeature implements VrFeature {
     const now = this.balls.now();
     this.handPlay(context.hands.left, 0, now);
     this.handPlay(context.hands.right, VR_KEYBOARD_TIPS_PER_HAND, now);
+  }
+
+  /** Asks for a toggle on the next frame (from the workbench). */
+  toggleRequest(): void {
+    this.isToggleRequested = true;
   }
 
   /**

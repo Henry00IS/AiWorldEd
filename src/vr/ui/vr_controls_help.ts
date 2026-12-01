@@ -14,6 +14,16 @@ export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
     input: 'Right Laser + Trigger (Or Pinch)',
     action: 'Left mouse button in the world: select, drag gizmos and bounds handles, use the active tool',
   },
+  { input: 'B', action: 'Bring the workbench in front of you, or send it away' },
+  {
+    input: 'Fingertip On A Workbench Button',
+    action: 'Pick a category tab or page, or run a tool and load it into the toolgun',
+  },
+  { input: 'Grip A Workbench Handle', action: 'Carry the workbench and turn it' },
+  {
+    input: 'Right Grip On The Toolgun',
+    action: 'Pick up the toolgun: the laser leaves its muzzle; trigger fires a loaded action',
+  },
   { input: 'Right Laser + A', action: 'Right mouse button (tool menus and cancel)' },
   { input: 'Walk In Your Room', action: 'The body follows you; walls push you back' },
   {

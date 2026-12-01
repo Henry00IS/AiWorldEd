@@ -1,0 +1,154 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import type { EditorWindow } from '@/editor/window/editor_window.js';
+import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
+import { VR_POINTER_NO_MODIFIERS } from '@/vr/pointer/vr_pointer_events.js';
+import { VR_TOOLGUN_OWNER, VrToolgunFeature, type VrToolgunLaser } from '@/vr/workbench/vr_toolgun_feature.js';
+import { VrToolgunLoad } from '@/vr/workbench/vr_toolgun_load.js';
+import { VrWorkbenchFeature, vrWorkbenchToolLook } from '@/vr/workbench/vr_workbench_feature.js';
+import { VR_WORKBENCH_OWNER } from '@/vr/workbench/vr_workbench_grab.js';
+import {
+  VR_WORKBENCH_BUTTON_HEIGHT,
+  VR_WORKBENCH_TOP_HEIGHT,
+  VR_WORKBENCH_WIDTH,
+  vrWorkbenchButtons,
+} from '@/vr/workbench/vr_workbench_layout.js';
+import { VR_WORKBENCH_HANDLE_OFFSET } from '@/vr/workbench/vr_workbench_model.js';
+import { VrFeatureFixture } from '../vr_feature_fixture.js';
+import { vrHandAt, vrIndexAt, vrTestTool } from './vr_workbench_test_tools.js';
+
+/**
+ * Builds a bench on a fixture with a spying editor.
+ *
+ * @param fixture Fixture.
+ * @returns Bench, load, editor spies and status spy.
+ */
+function benchBuild(fixture: VrFeatureFixture) {
+  const editor = { userSwitchToBoundsTool: vi.fn() };
+  const load = new VrToolgunLoad();
+  const status = vi.fn();
+  const bench = new VrWorkbenchFeature({
+    editor: () => editor as unknown as EditorWindow,
+    toolbarClick: () => true,
+    modifiers: { ...VR_POINTER_NO_MODIFIERS },
+    keyboardToggle: vi.fn(),
+    toySelect: vi.fn(),
+    layer: fixture.layer,
+    load,
+    showStatusMessage: status,
+  });
+  return { bench, load, editor, status };
+}
+
+/**
+ * Presses right B for one frame and lets go for the next.
+ *
+ * @param fixture Fixture.
+ * @param features Features.
+ */
+function pressB(fixture: VrFeatureFixture, features: (VrWorkbenchFeature | VrToolgunFeature)[]): void {
+  fixture.buttons('right', { secondaryPressed: true });
+  fixture.frame(features);
+  fixture.buttons('right', { secondaryPressed: false });
+  fixture.frame(features);
+}
+
+describe('VrWorkbenchFeature', () => {
+  beforeAll(async () => {
+    await PhysicsRapierRuntime.ensureLoaded();
+  });
+
+  it('comes out in front of the player at waist height and goes away with B', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench } = benchBuild(fixture);
+    pressB(fixture, [bench]);
+    expect(bench.isVisible()).toBe(true);
+    expect(bench.model.root.position.z).toBeCloseTo(-0.55);
+    expect(bench.model.root.position.y).toBeCloseTo(0);
+    expect(bench.model.root.rotation.y).toBeCloseTo(0);
+    pressB(fixture, [bench]);
+    expect(bench.isVisible()).toBe(false);
+    bench.dispose();
+    expect(fixture.helpers.children).not.toContain(bench.model.root);
+  });
+
+  it('runs the poked tool through the editor and loads it into the toolgun', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench, load, editor, status } = benchBuild(fixture);
+    pressB(fixture, [bench]);
+    const tile = vrWorkbenchButtons()[0];
+    const tip = bench.model.root.localToWorld(
+      new THREE.Vector3(tile?.x, VR_WORKBENCH_TOP_HEIGHT + VR_WORKBENCH_BUTTON_HEIGHT + 0.002, tile?.z),
+    );
+    fixture.frame([bench], 1 / 90, () => vrIndexAt(fixture.hands.right, tip));
+    fixture.frame([bench], 1 / 90, () => vrIndexAt(fixture.hands.right, tip));
+    expect(editor.userSwitchToBoundsTool).toHaveBeenCalledOnce();
+    expect(load.get()?.label).toBe('Bounds');
+    expect(status).toHaveBeenCalledWith('VR: Bounds');
+  });
+
+  it('is carried by a side handle', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench } = benchBuild(fixture);
+    pressB(fixture, [bench]);
+    const handle = bench.model.root.localToWorld(
+      new THREE.Vector3(VR_WORKBENCH_WIDTH / 2 + VR_WORKBENCH_HANDLE_OFFSET, VR_WORKBENCH_TOP_HEIGHT - 0.02, 0),
+    );
+    fixture.buttons('left', { squeeze: 1 });
+    fixture.frame([bench], 1 / 90, () => vrHandAt(fixture.hands.left, handle));
+    expect(fixture.hands.left.owner).toBe(VR_WORKBENCH_OWNER);
+    const moved = handle.clone().add(new THREE.Vector3(0.2, 0.3, -0.1));
+    fixture.frame([bench], 1 / 90, () => vrHandAt(fixture.hands.left, moved));
+    expect(bench.model.root.position.x).toBeCloseTo(0.2);
+    expect(bench.model.root.position.y).toBeCloseTo(0);
+    expect(bench.model.root.position.z).toBeCloseTo(-0.65);
+    fixture.buttons('left', { squeeze: 0 });
+    fixture.frame([bench], 1 / 90, () => vrHandAt(fixture.hands.left, moved));
+    expect(fixture.hands.left.owner).toBeNull();
+  });
+
+  it('shows disabled and toggled tools differently', () => {
+    const tool = vrTestTool('Laser', 'Hold Shift', 'toggle');
+    expect(vrWorkbenchToolLook(tool)).toBe('idle');
+    expect(vrWorkbenchToolLook({ ...tool, isOn: () => true })).toBe('on');
+    expect(vrWorkbenchToolLook({ ...tool, isEnabled: () => false })).toBe('disabled');
+    expect(vrWorkbenchToolLook(null)).toBe('empty');
+  });
+});
+
+describe('VrToolgunFeature', () => {
+  beforeAll(async () => {
+    await PhysicsRapierRuntime.ensureLoaded();
+  });
+
+  it('is taken from the bench, carries the laser and fires a loaded action', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench, load } = benchBuild(fixture);
+    const laser: VrToolgunLaser = { emitter: null, carrier: null, suppressClicks: false };
+    const gun = new VrToolgunFeature(bench, laser, load, fixture.layer, vi.fn());
+    const features = [bench, gun];
+    pressB(fixture, features);
+    const rest = new THREE.Vector3();
+    bench.holsterWorld(rest, new THREE.Quaternion());
+    fixture.buttons('right', { squeeze: 1 });
+    fixture.frame(features, 1 / 90, () => vrHandAt(fixture.hands.right, rest));
+    expect(fixture.hands.right.owner).toBe(VR_TOOLGUN_OWNER);
+    expect(laser.emitter).not.toBeNull();
+    expect(laser.carrier).toBe(VR_TOOLGUN_OWNER);
+    const action = vrTestTool('Add', 'Cube');
+    load.set(action);
+    fixture.handPlace('right', new THREE.Vector3(0.3, 1.1, -0.2));
+    fixture.buttons('right', { squeeze: 1, trigger: 1 });
+    fixture.frame(features);
+    expect(action.run).toHaveBeenCalledOnce();
+    expect(laser.suppressClicks).toBe(true);
+    expect(fixture.helpers.getObjectByName('VR Toolgun')?.position.toArray()).toEqual([0.3, 1.1, -0.2]);
+    fixture.buttons('right', { squeeze: 0, trigger: 0 });
+    fixture.frame(features);
+    expect(fixture.hands.right.owner).toBeNull();
+    expect(laser.emitter).toBeNull();
+    expect(laser.suppressClicks).toBe(false);
+    gun.dispose();
+    bench.dispose();
+  });
+});

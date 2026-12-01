@@ -37,6 +37,17 @@ describe('Toolbar', () => {
     expect(button.textContent).toBe('Test Button');
   });
 
+  it('clicks an enabled button by its exact title', () => {
+    const onClick = vi.fn();
+    toolbar.addButton('Snap', onClick);
+    const off = toolbar.addButton('Undo', onClick);
+    off.disabled = true;
+    expect(toolbar.clickButtonByTitle('Snap')).toBe(true);
+    expect(toolbar.clickButtonByTitle('Undo')).toBe(false);
+    expect(toolbar.clickButtonByTitle('Sna')).toBe(false);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
   it('should add an icon button with accessible label', () => {
     const clickHandler = vi.fn();
     const button = toolbar.addIconButton('Undo', '<svg></svg>', clickHandler);
