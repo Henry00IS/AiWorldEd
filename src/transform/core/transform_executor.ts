@@ -4,6 +4,7 @@ import { GridSnap } from '@/transform/snap/grid_snap.js';
 import { NotificationGlobal } from '@/audio/notification/notification_global.js';
 import { TransformConstraint } from './transform_constraint.js';
 import { applyWorldPivotRotation } from './transform_world_pose.js';
+import { localPositionToWorld, worldDeltaToLocal, worldPositionToLocal } from './transform_parent_space.js';
 
 /**
  * Applies transform operations to selected objects. Handles translation,
@@ -134,7 +135,10 @@ export class TransformExecutor {
   }
 
   /**
-   * Writes one object's local position from its start plus a shared delta.
+   * Writes one object's local position from its start plus a shared world
+   * delta. Objects inside rotated or scaled groups convert the world delta into
+   * their parent's space so they follow the pointer instead of sliding along a
+   * turned or stretched axis.
    *
    * @param object The object to update.
    * @param initialPositions Map of object to pre-drag position.
@@ -149,7 +153,7 @@ export class TransformExecutor {
     if (!start) {
       return;
     }
-    object.position.copy(start).add(snappedDelta);
+    object.position.copy(start).add(worldDeltaToLocal(object, snappedDelta));
   }
 
   /**
@@ -589,13 +593,14 @@ export class TransformExecutor {
     const startPos = initialPositions.get(object);
     const startScale = initialScales.get(object);
     if (!startPos || !startScale) return;
-    const relativePos = startPos.clone().sub(pivot);
+    const startWorldPosition = localPositionToWorld(object, startPos);
+    const relativePos = startWorldPosition.sub(pivot);
     const projection = relativePos.dot(axis);
     const scaledRelative = relativePos
       .clone()
       .sub(axis.clone().multiplyScalar(projection))
       .add(axis.clone().multiplyScalar(projection * totalFactor));
-    object.position.copy(scaledRelative.add(pivot));
+    object.position.copy(worldPositionToLocal(object, scaledRelative.add(pivot)));
     object.scale.copy(startScale);
     this.multiplyLocalScaleComponent(object.scale, gizmoAxis, totalFactor);
   }
