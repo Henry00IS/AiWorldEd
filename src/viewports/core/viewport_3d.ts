@@ -48,6 +48,7 @@ export class Viewport3D extends ViewportBase {
   private grids: Grids;
   private flyingCamera!: CameraFlying;
   private cameraWidget: CameraWidget;
+  private isCameraWidgetShown = true;
   private ambientLight!: THREE.AmbientLight;
   private cameraHeadlight!: CameraHeadlight;
   private selectableObjects!: THREE.Mesh[];
@@ -361,6 +362,7 @@ export class Viewport3D extends ViewportBase {
    * the shared WebGL surface (no private widget renderer).
    */
   private renderCameraWidgetOverlay(): void {
+    if (!this.isCameraWidgetShown) return;
     const logicalSize = this.surface.getLogicalSize();
     const paneLogicalRect = measurePaneLogicalRectAgainst(
       this.contentElement,
@@ -490,6 +492,16 @@ export class Viewport3D extends ViewportBase {
    *
    * @returns The camera widget instance.
    */
+  /**
+   * Shows or hides the camera orientation arrows (hidden while VR borrows the
+   * camera).
+   *
+   * @param isShown True to draw them.
+   */
+  setCameraWidgetShown(isShown: boolean): void {
+    this.isCameraWidgetShown = isShown;
+  }
+
   getCameraWidget(): CameraWidget {
     return this.cameraWidget;
   }

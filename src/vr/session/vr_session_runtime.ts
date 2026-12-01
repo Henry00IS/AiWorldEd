@@ -74,6 +74,7 @@ export class VrSessionRuntime {
     this.player.setExternalPlay(this.locomotion.body);
     this.spawnPlace();
     this.pump.install(this.host.targetWindow);
+    this.host.desktopOverlaysShow?.(false);
     this.host.frameLoop.externalDriverBegin();
   }
 
@@ -199,6 +200,7 @@ export class VrSessionRuntime {
     this.player.setExternalPlay(null);
     this.lease.release();
     this.pump.uninstall();
+    this.host.desktopOverlaysShow?.(true);
     this.host.frameLoop.externalDriverEnd();
   }
 

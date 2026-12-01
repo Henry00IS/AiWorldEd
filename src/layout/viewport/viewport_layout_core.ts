@@ -651,6 +651,7 @@ export abstract class ViewportLayoutCore {
       canvas: () => this.sharedSurface.getCanvas(),
       viewports: () => this.getActiveViewports(),
       afterRender: (run) => this.renderLoop.afterRenderOnce(run),
+      isPaused: () => this.renderLoop.getIsExternallyDriven(),
       renderer: () => this.sharedSurface.getRenderer(),
       scene: () => this.sharedWorldScene.getScene(),
       world: () => this.worldObject,
@@ -1335,6 +1336,7 @@ export abstract class ViewportLayoutCore {
         editorWindow: () => this.toolEditorSystem?.editorWindow ?? null,
         showStatusMessage: (message) => this.showStatusMessage(message),
         toolbarClick: (title) => this.toolbar.clickButtonByTitle(title),
+        desktopOverlaysShow: (isShown) => this.cadRulerSystem.setSuspended(!isShown),
       },
       this.aiCaptureDebugPanel,
     );

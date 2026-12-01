@@ -23,6 +23,11 @@ export interface OffscreenCaptureThumbnailHost {
   viewports(): readonly ViewportEditor[];
   /** Runs work once, right after the next frame was drawn. */
   afterRender(run: () => void): void;
+  /**
+   * True while no thumbnail should be taken, such as while VR drives the
+   * frames.
+   */
+  isPaused?(): boolean;
   renderer(): THREE.WebGLRenderer;
   scene(): THREE.Scene;
   /** Level root. */
@@ -67,6 +72,7 @@ export class OffscreenCaptureThumbnailTaker {
    * @returns WebP image, or null.
    */
   async take(): Promise<Blob | null> {
+    if (this.host.isPaused?.() === true) return null;
     const grabbed = await this.viewGrab();
     const bitmap = grabbed ?? (await this.framedRender());
     if (bitmap === null) return null;

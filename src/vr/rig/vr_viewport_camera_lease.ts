@@ -8,8 +8,9 @@ import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
 
 /**
  * Borrows a perspective viewport's camera while VR runs: its fly controls are
- * switched off, VR places the camera (pointer picking and gizmo sizing follow
- * it), and the original pose and field of view come back afterwards.
+ * and orientation arrows are switched off, VR places the camera (pointer
+ * picking and gizmo sizing follow it), and the original pose and field of view
+ * come back afterwards.
  */
 export class VrViewportCameraLease {
   private readonly snapshot: PlayerCameraPoseSnapshot;
@@ -25,6 +26,7 @@ export class VrViewportCameraLease {
     this.snapshot = playerCameraCapturePose(camera);
     this.fov = camera.fov;
     viewport.setFlyingCameraEnabled(false);
+    viewport.setCameraWidgetShown(false);
   }
 
   /**
@@ -62,5 +64,6 @@ export class VrViewportCameraLease {
     camera.updateProjectionMatrix();
     this.viewport.syncFlyingCameraOrientation();
     this.viewport.setFlyingCameraEnabled(true);
+    this.viewport.setCameraWidgetShown(true);
   }
 }

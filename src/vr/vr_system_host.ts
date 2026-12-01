@@ -35,6 +35,11 @@ export interface VrSystemHost {
   showStatusMessage: (message: string) => void;
   /** Clicks a main toolbar button by its title; false when there is none. */
   toolbarClick: (title: string) => boolean;
+  /**
+   * Shows or hides the screen-only overlays (CAD ruler lines and labels) a
+   * headset cannot use.
+   */
+  desktopOverlaysShow?: (isShown: boolean) => void;
   /** Background color of the headset view. */
   clearColor: () => number;
 }

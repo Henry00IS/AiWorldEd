@@ -73,6 +73,7 @@ export class ManagerViewportLayout extends ViewportLayoutCore {
     canvas: () => this.sharedSurface.getCanvas(),
     viewports: () => this.getActiveViewports(),
     afterRender: (run) => this.renderLoop.afterRenderOnce(run),
+    isPaused: () => this.renderLoop.getIsExternallyDriven(),
     renderer: () => this.sharedSurface.getRenderer(),
     scene: () => this.sharedWorldScene.getScene(),
     world: () => this.worldObject,

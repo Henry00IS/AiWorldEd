@@ -91,7 +91,8 @@ export class LayoutRenderLoop {
 
   /**
    * Runs work once, right after the next frame was drawn into the shared
-   * canvas, while its pixels can still be read.
+   * canvas, while its pixels can still be read. Frames an outside clock drives
+   * (VR) do not draw the shared canvas, so the work waits for a desktop frame.
    *
    * @param run Work to run.
    */
@@ -251,7 +252,7 @@ export class LayoutRenderLoop {
     const activeViewports = this.frameUpdate();
     if (external) this.renderExternal(external);
     else this.renderMultiView(activeViewports);
-    this.afterRenderRun();
+    if (!external) this.afterRenderRun();
     this.updateMouseCursorForFrame();
     controllerAudioPlayback.endFrame();
   }

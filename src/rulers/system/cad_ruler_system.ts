@@ -64,6 +64,7 @@ export class CadRulerSystem {
    * geometry rebuilds when idle selection and cameras are unchanged.
    */
   private lastProjectionSignature: string;
+  private isSuspended = false;
 
   /** Creates an idle ruler system with no viewports attached. */
   constructor() {
@@ -88,6 +89,19 @@ export class CadRulerSystem {
     this.lastStatusText = '';
     this.isDisposed = false;
     this.lastProjectionSignature = '';
+  }
+
+  /**
+   * Stops or resumes every ruler line and label. While suspended (VR runs)
+   * nothing is rebuilt, so a moving head camera costs nothing.
+   *
+   * @param isSuspended True to hide and freeze the rulers.
+   */
+  setSuspended(isSuspended: boolean): void {
+    if (this.isSuspended === isSuspended || this.isDisposed) return;
+    this.isSuspended = isSuspended;
+    if (isSuspended) this.clearAll();
+    else this.rebuildAndUpload();
   }
 
   /**
@@ -212,7 +226,7 @@ export class CadRulerSystem {
    * while the camera is still (large maps with a visible bounds selection).
    */
   refreshLabelProjection(): void {
-    if (this.isDisposed) return;
+    if (this.isDisposed || this.isSuspended) return;
     if (!this.currentBounds && this.dragMode === 'idle') return;
     const signature = this.buildProjectionSignature();
     if (signature === this.lastProjectionSignature) return;
@@ -229,7 +243,7 @@ export class CadRulerSystem {
    * @param camera Active multi-view pane camera.
    */
   prepareForCamera(camera: THREE.Camera): void {
-    if (this.isDisposed) return;
+    if (this.isDisposed || this.isSuspended) return;
     const depthOcclusionEnabled = camera instanceof THREE.PerspectiveCamera;
     this.viewports.forEach((viewport) => {
       const isActive = viewport.getCamera() === camera;
@@ -383,6 +397,7 @@ export class CadRulerSystem {
    * each view parks rulers on its near side with a screen-stable stand-off.
    */
   private rebuildAndUpload(): void {
+    if (this.isSuspended) return;
     this.themeColorsSync();
     this.ghostSegments = [];
     this.lastStatusText = '';

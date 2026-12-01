@@ -80,4 +80,26 @@ describe('LayoutRenderLoop external driver', () => {
     loop.externalFrameStep({ viewport: () => null, render });
     expect(render).not.toHaveBeenCalled();
   });
+
+  it('keeps after-render work for the next desktop frame while externally driven', async () => {
+    loop = new LayoutRenderLoop();
+    const viewport = viewportFake();
+    loop.bind({
+      getActiveViewports: () => [viewport],
+      cameraFitCoordinator: { updateAnimations: vi.fn() } as unknown as CoordinatorCameraFit,
+      clipPlaneHandler: null,
+      onBeforeRender: vi.fn(),
+      multiViewComposer: { render: vi.fn() } as unknown as MultiViewComposer,
+      sharedScene: { getScene: () => new THREE.Scene() } as unknown as SharedWorldScene,
+    });
+    loop.externalDriverBegin();
+    const grab = vi.fn();
+    loop.afterRenderOnce(grab);
+    loop.externalFrameStep({ viewport: () => viewport, render: vi.fn() });
+    expect(grab).not.toHaveBeenCalled();
+    loop.externalDriverEnd();
+    await frameWait();
+    await frameWait();
+    expect(grab).toHaveBeenCalledTimes(1);
+  });
 });

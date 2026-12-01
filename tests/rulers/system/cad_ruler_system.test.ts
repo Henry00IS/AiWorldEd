@@ -106,6 +106,20 @@ describe('CadRulerSystem', () => {
     expect(texts).toContain('3');
   });
 
+  it('hides and freezes every ruler while suspended, and rebuilds on resume', () => {
+    const mesh = createBoxMesh(new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(2, 1, 3));
+    system.setSelectionMeshes([mesh]);
+    system.setSuspended(true);
+    expect(system.getLabels()).toHaveLength(0);
+    expect(system.getDimensionSegmentCount()).toBe(0);
+    system.setSelectionMeshes([mesh]);
+    camera.position.set(6, 5, 5);
+    system.refreshLabelProjection();
+    expect(system.getLabels()).toHaveLength(0);
+    system.setSuspended(false);
+    expect(system.getLabels().length).toBeGreaterThanOrEqual(3);
+  });
+
   it('should clear dimensions when selection is emptied', () => {
     const mesh = createBoxMesh(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 1, 1));
     system.setSelectionMeshes([mesh]);
