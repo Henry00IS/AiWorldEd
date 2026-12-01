@@ -41,6 +41,7 @@ export function setup(selected: THREE.Object3D | null) {
     aims: ModifierStackAim[];
     orientation: THREE.Quaternion;
     snapAt: ((sample: GeneratorEditSnapSample) => THREE.Vector3 | null) | null;
+    pathOnly: boolean;
   } = {
     selected,
     sliders: [],
@@ -50,6 +51,7 @@ export function setup(selected: THREE.Object3D | null) {
     aims: [],
     orientation: new THREE.Quaternion(),
     snapAt: null,
+    pathOnly: false,
   };
   const host: GeneratorEditHost = {
     selectedEditable: () => state.selected,
@@ -58,6 +60,7 @@ export function setup(selected: THREE.Object3D | null) {
     setEditing: vi.fn(),
     sliders: () => state.sliders,
     paths: () => state.paths,
+    pathOnly: () => state.pathOnly,
     draws: () => state.draws,
     buttons: () => state.buttons,
     press: vi.fn(),

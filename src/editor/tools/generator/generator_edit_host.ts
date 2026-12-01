@@ -78,6 +78,14 @@ export interface GeneratorEditHost {
    * @returns Paths; empty without a selected object with an edit mode.
    */
   paths(): ModifierStackPath[];
+
+  /**
+   * Returns whether the selected object is a Path object, which is nothing but
+   * its path, so its path tools show without picking a point first.
+   *
+   * @returns True for a Path object.
+   */
+  pathOnly(): boolean;
   /**
    * Returns the Debug drawings of the one selected object, with or without an
    * edit mode.

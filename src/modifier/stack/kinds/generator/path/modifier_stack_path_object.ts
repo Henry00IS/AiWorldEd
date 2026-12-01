@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { pathAssetDecode, PATH_ASSET_DEFAULT, type PathAsset } from '@/path/model/path_asset.js';
 import { modifierStackFrame, modifierStackVolumeBox } from '@/modifier/stack/evaluate/modifier_stack_frame.js';
+import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
 import { MODIFIER_STACK_SOLID_SCRIPT_INPUTS_KEY } from '@/modifier/stack/kinds/generator/solid_script/modifier_stack_solid_script_keys.js';
 
 /** Kind id of a Path object. */
@@ -8,6 +9,18 @@ export const MODIFIER_STACK_PATH_KIND = 'path';
 
 /** Name of the input a Path object stores its path in. */
 export const MODIFIER_STACK_PATH_INPUT = 'Path';
+
+/**
+ * Returns whether an object is a Path object.
+ *
+ * @param object Object.
+ * @returns True for a Path object.
+ */
+export function modifierStackIsPathObject(object: THREE.Object3D): boolean {
+  return (
+    ModifierVolume.isGenerator(object) && ModifierVolume.read(object).modifiers[0]?.kind === MODIFIER_STACK_PATH_KIND
+  );
+}
 
 /**
  * Returns the path a Path object's step stores, or the default path.

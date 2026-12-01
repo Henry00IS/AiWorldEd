@@ -1,6 +1,7 @@
 import { Tool } from '@/editor/tools/tool.js';
 import type { GeneratorEditHost } from './generator_edit_host.js';
 import { GeneratorPathWidget } from './generator_path_widget.js';
+import { GeneratorPathBar } from './generator_path_bar.js';
 import { GeneratorSliderWidget } from './generator_slider_widget.js';
 import { GeneratorDrawWidget } from './generator_draw_widget.js';
 import { GeneratorButtonWidget } from './generator_button_widget.js';
@@ -20,6 +21,8 @@ export class GeneratorTool extends Tool {
   private readonly sliders = new GeneratorSliderWidget();
   /** Paths of the edited object. */
   private readonly paths = new GeneratorPathWidget();
+  /** Path tools, shown while a path is selected. */
+  private readonly pathBar = new GeneratorPathBar();
   /** Debug drawings of the edited object. */
   private readonly drawings = new GeneratorDrawWidget();
   /** Widget Buttons and Widget Toggles of the edited object. */
@@ -32,10 +35,13 @@ export class GeneratorTool extends Tool {
     this.host()?.setEditing(true);
     this.editor?.addWidget(this.sliders);
     this.editor?.addWidget(this.paths);
+    this.editor?.addWidget(this.pathBar);
     this.editor?.addWidget(this.drawings);
     this.editor?.addWidget(this.buttons);
     this.editor?.addWidget(this.aims);
-    const pathHint = this.host()?.paths().length ? ' · Ctrl+Click Adds a Point · Del Removes It' : '';
+    const pathHint = this.host()?.paths().length
+      ? ' · Ctrl+Click Adds a Point · Double-Click a Line Inserts One · Del Removes It'
+      : '';
     this.editor?.getServices()?.setStatusMessage(`Generator${pathHint} · Esc Returns to Bounds`);
   }
 

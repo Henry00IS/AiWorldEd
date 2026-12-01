@@ -149,3 +149,27 @@ function scriptNode(): THREE.Mesh {
     inputs: { Rail: pathAssetEncode(RAIL) },
   });
 }
+
+describe('Path tools on the scene', () => {
+  it('tells a Path object, whose tools show at once, from a script with a Path input', () => {
+    expect(setup(nodeOf(MODIFIER_STACK_PATH_KIND, { inputs: { Path: pathAssetEncode(RAIL) } })).host.pathOnly()).toBe(
+      true,
+    );
+    expect(setup(scriptNode()).host.pathOnly()).toBe(false);
+  });
+
+  for (const [label, node] of [
+    ['a script Own Path', () => scriptNode()],
+    ['a Path object', () => nodeOf(MODIFIER_STACK_PATH_KIND, { inputs: { Path: pathAssetEncode(RAIL) } })],
+  ] as const) {
+    it(`keeps a twist written to ${label}, and takes it back as one undo step`, () => {
+      const { host, commandStack } = setup(node());
+      const [path] = host.paths();
+      host.pathWrite(path!, { ...path!.path, tilts: [0, 90, 180, 270, 720] });
+      host.changeEnd();
+      expect(host.paths()[0]?.path.tilts).toEqual([0, 90, 180, 270, 720]);
+      commandStack.undo();
+      expect(host.paths()[0]?.path.tilts).toBeUndefined();
+    });
+  }
+});

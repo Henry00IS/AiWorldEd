@@ -8,7 +8,7 @@ import {
 import { pathReferenceRead } from '@/path/model/path_reference.js';
 import { ModifierVolume, modifierVolumeSceneRoot } from '@/modifier/stack/modifier_volume.js';
 import {
-  MODIFIER_STACK_PATH_KIND,
+  modifierStackIsPathObject,
   modifierStackPathObjectAsset,
   modifierStackPathObjectFrame,
 } from './modifier_stack_path_object.js';
@@ -36,11 +36,7 @@ export interface ModifierStackScenePathsLinked {
 export function modifierStackScenePathObjects(sceneRoot: THREE.Object3D): THREE.Object3D[] {
   const found: THREE.Object3D[] = [];
   sceneRoot.traverse((object) => {
-    if (
-      ModifierVolume.isGenerator(object) &&
-      ModifierVolume.read(object).modifiers[0]?.kind === MODIFIER_STACK_PATH_KIND
-    )
-      found.push(object);
+    if (modifierStackIsPathObject(object)) found.push(object);
   });
   return found;
 }

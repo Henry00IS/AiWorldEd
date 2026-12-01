@@ -19,13 +19,29 @@ import { pathAssetSplitTidy, pathAssetStretchSplit } from './path_asset_split.js
  * @returns Reversed path.
  */
 export function pathAssetReverse(path: PathAsset): PathAsset {
-  const count = path.points.length;
-  const pointOf = (index: number): number => (path.closed ? (count - index) % count : count - 1 - index);
-  const stretchOf = (index: number): number => (path.closed ? (2 * count - index - 1) % count : count - 2 - index);
+  const { pointOf, stretchOf } = pathAssetReverseIndices(path);
   const points = path.points.map((_, index) => path.points[pointOf(index)]!);
   const segments = path.segments.map((_, index) => pathAssetSegmentReversed(path.segments[stretchOf(index)]!));
   const tilts = path.points.map((_, index) => -pathAssetTilt(path, pointOf(index)) + 0);
   return pathAssetFromData({ points, segments, closed: path.closed, tilts }) ?? path;
+}
+
+/**
+ * Returns where each point and stretch of a path goes when it is reversed; each
+ * works both ways, so it also tells where one came from.
+ *
+ * @param path Path.
+ * @returns Index of a point, and of a stretch, in the reversed path.
+ */
+export function pathAssetReverseIndices(path: PathAsset): {
+  pointOf: (index: number) => number;
+  stretchOf: (index: number) => number;
+} {
+  const count = path.points.length;
+  return {
+    pointOf: (index) => (path.closed ? (count - index) % count : count - 1 - index),
+    stretchOf: (index) => (path.closed ? (2 * count - index - 1) % count : count - 2 - index),
+  };
 }
 
 /**

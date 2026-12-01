@@ -3,7 +3,8 @@ import { Widget } from '@/editor/widgets/widget.js';
 import { WidgetScreenElements } from '@/editor/widgets/screen_button/widget_screen_elements.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
-import { pathAssetPointInsert, pathAssetPointsRemove } from '@/path/model/path_asset_edit.js';
+import { pathAssetPointInsert } from '@/path/model/path_asset_edit.js';
+import { pathEditDelete } from '@/path/edit/path_edit_actions.js';
 import {
   pathEditSelect,
   pathEditSelected,
@@ -41,6 +42,8 @@ import {
   generatorPathMarqueeShow,
   type GeneratorPathGrab,
 } from './generator_path_grab.js';
+import { GeneratorPathDoubleClick, generatorPathInsertAt, generatorPathLinePart } from './generator_path_insert.js';
+import { generatorPathOutcomeApply } from './generator_path_target.js';
 
 /** Pointer travel in pixels below which a press and release is a still click. */
 const GENERATOR_PATH_STILL_PX = 2;
@@ -55,9 +58,11 @@ type GeneratorPathPress = Omit<GeneratorPathGrab, 'mode' | 'x' | 'y' | 'moved' |
  * Dragging a selected point moves every selected point together, and dragging a
  * handle of a shown stretch bends it, on the grid plane facing the camera; X, Y
  * or Z locks the drag to that world axis and Shift turns grid snapping the
- * other way. Each drag is one undo step. A still Ctrl click on empty space adds
- * a point after the last selected one, Delete removes the selected points, and
- * Escape takes back a drag or clears the selection.
+ * other way; a dragged point or handle lands on a vertex, edge or face under
+ * the pointer when snapping reaches one. Each drag is one undo step. A still
+ * Ctrl click on empty space adds a point after the last selected one, a double
+ * click on the line of a stretch adds a point there, Delete removes the
+ * selected points, and Escape takes back a drag or clears the selection.
  */
 export class GeneratorPathWidget extends Widget {
   /** Point and handle dots by pane and key. */
@@ -68,6 +73,8 @@ export class GeneratorPathWidget extends Widget {
   private grab: GeneratorPathGrab | null = null;
   /** Box-select rectangle, once shown. */
   private marquee: HTMLElement | null = null;
+  /** Tells a double click on the line of a stretch from two clicks. */
+  private readonly double = new GeneratorPathDoubleClick();
   /** Turns snapping over at once when Shift changes during a drag. */
   private readonly shift = new GeneratorShiftWatch(() => {
     if (this.grab?.moved) this.dragApply(this.grab);
@@ -171,7 +178,7 @@ export class GeneratorPathWidget extends Widget {
     if (hit.kind === 'handle') return { ...base, kind: 'handle' };
     if (hit.kind === 'segment') {
       this.select(hit.path, { points: [], segments: [hit.point] }, mode);
-      return base;
+      return { ...base, kind: 'line' };
     }
     const current = pathEditSelected();
     const kept = mode === 'replace' && current && this.holds(current, hit.path, hit.point) ? current : null;
@@ -254,14 +261,16 @@ export class GeneratorPathWidget extends Widget {
 
   /**
    * Finishes a still click: a Ctrl click on empty space adds a point, a click
-   * on empty space clears the selection, and a click on a point of a larger
-   * selection selects only that point.
+   * on empty space clears the selection, a click on a point of a larger
+   * selection selects only that point, and a double click on the line of a
+   * stretch adds a point there.
    *
    * @param host Edit host.
    * @param grab Still press.
    */
   private click(host: GeneratorEditHost, grab: GeneratorPathGrab): void {
-    if (grab.kind === 'add') this.pointAdd(host, grab);
+    if (grab.kind === 'line') this.lineClick(host, grab);
+    else if (grab.kind === 'add') this.pointAdd(host, grab);
     else if (grab.kind === 'marquee' && grab.mode === 'replace') pathEditSelect(null);
     else if (grab.collapse && grab.path) this.select(grab.path, { points: [grab.point], segments: [] }, 'replace');
   }
@@ -337,6 +346,21 @@ export class GeneratorPathWidget extends Widget {
   }
 
   /**
+   * Adds a point where the line of a stretch is double clicked, keeping the
+   * shape, as one undo step, and selects it.
+   *
+   * @param host Edit host.
+   * @param grab Still press on the line.
+   */
+  private lineClick(host: GeneratorEditHost, grab: GeneratorPathGrab): void {
+    const path = grab.path;
+    const at = performance.now();
+    if (!path || !this.double.clicked({ key: path.key, stretch: grab.point, x: grab.x, y: grab.y, at })) return;
+    const part = generatorPathLinePart(path, grab.point, grab.pane, grab.x, grab.y);
+    generatorPathOutcomeApply(host, path, generatorPathInsertAt(path, grab.point, part));
+  }
+
+  /**
    * Removes the selected points as one undo step; the point after them is
    * selected.
    *
@@ -345,14 +369,10 @@ export class GeneratorPathWidget extends Widget {
    */
   private pointsRemove(host: GeneratorEditHost): boolean {
     const picked = generatorPathPicked(host);
-    const points = picked?.selection.points ?? [];
-    const removed = picked && points.length > 0 ? pathAssetPointsRemove(picked.path.path, points) : null;
-    if (!picked || !removed) return false;
-    host.pathWrite(picked.path, removed);
-    host.changeEnd();
-    const point = Math.min(points[0]!, removed.points.length - 1);
-    pathEditSelect({ stepId: picked.path.stepId, name: picked.path.name, points: [point], segments: [] });
-    return true;
+    return (
+      picked !== null &&
+      generatorPathOutcomeApply(host, picked.path, pathEditDelete(picked.path.path, picked.selection))
+    );
   }
 
   /**

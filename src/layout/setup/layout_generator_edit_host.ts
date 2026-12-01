@@ -30,6 +30,7 @@ import type { GridSnap } from '@/transform/snap/grid_snap.js';
 import { editSnapDistanceToGrid } from '@/edit/tool/edit_axis_drag.js';
 import { isObjectOrAncestorLocked } from '@/utils/object_lock.js';
 import type { BridgeTransformInteraction } from '@/tools/bridge/bridge_transform_interaction.js';
+import { modifierStackIsPathObject } from '@/modifier/stack/kinds/generator/path/modifier_stack_path_object.js';
 import { solidScriptNoticesPublish } from '@/solid_script/ui/solid_script_notices_channel.js';
 import { layoutGeneratorEditHostGeometrySnap, type LayoutGeneratorEditSnapDeps } from './layout_generator_edit_snap.js';
 
@@ -92,7 +93,16 @@ export function layoutGeneratorEditHostCreate(deps: LayoutGeneratorEditHostDeps)
 /** Parts of the edit host that read what can be edited. */
 type LayoutGeneratorEditHostReads = Pick<
   GeneratorEditHost,
-  'selectedEditable' | 'panes' | 'pickEditable' | 'setEditing' | 'sliders' | 'paths' | 'draws' | 'buttons' | 'aims'
+  | 'selectedEditable'
+  | 'panes'
+  | 'pickEditable'
+  | 'setEditing'
+  | 'sliders'
+  | 'paths'
+  | 'pathOnly'
+  | 'draws'
+  | 'buttons'
+  | 'aims'
 >;
 
 /**
@@ -114,6 +124,7 @@ function layoutGeneratorEditHostReads(
     setEditing: (editing) => layoutGeneratorEditOverlays(deps, editing),
     sliders: () => layoutGeneratorEditOf(selected(), modifierStackSliders),
     paths: () => layoutGeneratorEditOf(selected(), modifierStackPaths),
+    pathOnly: () => layoutGeneratorEditIsPath(selected()),
     draws: () => layoutGeneratorEditOf(layoutGeneratorEditOnly(deps.selectionManager), modifierStackDraws),
     buttons: () => layoutGeneratorEditOf(selected(), modifierStackButtons),
     aims: () => layoutGeneratorEditOf(selected(), modifierStackAims),
@@ -251,6 +262,16 @@ function layoutGeneratorEditAngle(deps: LayoutGeneratorEditHostDeps, degrees: nu
 function layoutGeneratorEditPick(deps: LayoutGeneratorEditHostDeps, clientX: number, clientY: number): void {
   const hit = deps.pickStack(clientX, clientY).find((mesh) => modifierStackEditSteps(mesh).length > 0);
   if (hit) deps.selectionManager.selectFromClick(hit, false, false);
+}
+
+/**
+ * Returns whether an object is a Path object.
+ *
+ * @param owner Object, or null.
+ * @returns True for a Path object.
+ */
+function layoutGeneratorEditIsPath(owner: THREE.Object3D | null): boolean {
+  return owner !== null && modifierStackIsPathObject(owner);
 }
 
 /**
