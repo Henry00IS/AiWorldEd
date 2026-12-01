@@ -47,6 +47,12 @@ function holdHand(side: number): HoldHand {
   return { side, grip: new THREE.Vector3(), reach: 1, at: new THREE.Vector3() };
 }
 
+/** Planar speed a hand taking hold is heard at (as loud as a walking step). */
+export const PLAYER_CHARACTER_HOLD_HANDS_GRIP_SPEED = 2;
+
+/** Receives a hand taking hold of a grip, at the grip in the world. */
+export type PlayerCharacterHoldHandsGrip = (at: THREE.Vector3) => void;
+
 const scratchLocal = new THREE.Vector3();
 const scratchIdeal = new THREE.Vector3();
 const scratchMotion = new THREE.Vector3();
@@ -60,9 +66,10 @@ const scratchInverse = new THREE.Quaternion();
  * turns. While pulling up they stay on their grips, so they end low as the body
  * rises. The body is drawn leaned into the wall (so straight arms reach the
  * edge). Derived from the stance and the body's motion alone, so remote players
- * show it too.
+ * show it too, and each hand taking hold is heard (a footstep at the grip).
  */
 export class PlayerCharacterHoldHands implements PlayerCharacterHandTargets {
+  private readonly grip: PlayerCharacterHoldHandsGrip;
   private kind: PlayerStanceKind = 'none';
   private lean = 0;
   private readonly left = holdHand(1);
@@ -70,6 +77,16 @@ export class PlayerCharacterHoldHands implements PlayerCharacterHandTargets {
   private readonly hands: readonly HoldHand[] = [this.left, this.right];
   private readonly lastFeet = new THREE.Vector3();
   private readonly motion = new THREE.Vector3();
+
+  /**
+   * Creates hands holding nothing.
+   *
+   * @param grip Receives each hand taking hold (grabbing on, or ending a
+   *   reach).
+   */
+  constructor(grip: PlayerCharacterHoldHandsGrip = () => undefined) {
+    this.grip = grip;
+  }
 
   /**
    * Updates the hold for a frame: leans the root into the wall and moves the
@@ -163,6 +180,7 @@ export class PlayerCharacterHoldHands implements PlayerCharacterHandTargets {
     root.localToWorld(this.ideal(hand.side, hand.grip));
     hand.at.copy(hand.grip);
     hand.reach = 1;
+    this.grip(hand.grip);
   }
 
   /**
@@ -186,7 +204,9 @@ export class PlayerCharacterHoldHands implements PlayerCharacterHandTargets {
     root.worldToLocal(scratchLocal.copy(hand.grip)).lerp(target, along);
     scratchLocal.z -= Math.sin(hand.reach * Math.PI) * REACH_ARC_METERS;
     root.localToWorld(hand.at.copy(scratchLocal));
-    if (hand.reach >= 1) root.localToWorld(hand.grip.copy(target));
+    if (hand.reach < 1) return;
+    root.localToWorld(hand.grip.copy(target));
+    this.grip(hand.grip);
   }
 
   /**

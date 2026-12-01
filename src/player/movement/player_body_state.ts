@@ -479,7 +479,7 @@ export class PlayerBodyState {
     this.tickGroundSnapSuppression(deltaSeconds);
     this.gravity?.prepare(this, world, look, deltaSeconds);
     this.basisRefresh(look);
-    if (this.stanceHold(inputManager, look, world, deltaSeconds)) return this.facingFinish(look, deltaSeconds, true);
+    if (this.stanceHold(inputManager, world, deltaSeconds)) return this.facingFinish(look, deltaSeconds, true);
     this.applyJumpEdge(inputManager);
     if (!this.isGrounded || this.groundSnapSuppressionTimeRemaining > 0) this.accelerate(deltaSeconds);
     this.buildHorizontalMotion(inputManager, look, deltaSeconds);
@@ -514,17 +514,11 @@ export class PlayerBodyState {
    * Gives the step to the stance while it holds the body.
    *
    * @param inputManager Keyboard input.
-   * @param look Look state.
    * @param world Collision world.
    * @param deltaSeconds Step in seconds.
    * @returns True when the stance moved the body this step.
    */
-  private stanceHold(
-    inputManager: ManagerInput,
-    look: PlayerLookState,
-    world: PlayerCollisionWorld,
-    deltaSeconds: number,
-  ): boolean {
+  private stanceHold(inputManager: ManagerInput, world: PlayerCollisionWorld, deltaSeconds: number): boolean {
     this.isHolding = this.stance?.hold(this, inputManager, world, deltaSeconds) ?? false;
     if (this.isHolding) this.jumpWasHeld = playerMovementIsJumpHeld(inputManager);
     return this.isHolding;

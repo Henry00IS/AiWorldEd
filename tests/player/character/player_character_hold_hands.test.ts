@@ -90,6 +90,17 @@ describe('PlayerCharacterHoldHands', () => {
     expect(Math.abs((last?.left.x ?? 0) - (last?.feet.x ?? 0))).toBeLessThan(0.5);
   });
 
+  it('is heard at each grip as a hand takes hold: both on grabbing, then one per reach', () => {
+    const grips: THREE.Vector3[] = [];
+    const hands = new PlayerCharacterHoldHands((at) => grips.push(at.clone()));
+    drive(hands, 'climb', 20, () => new THREE.Vector3());
+    expect(grips).toHaveLength(2);
+    const frames = drive(hands, 'climb', 90, (frame) => new THREE.Vector3(0, 1.8 * frame * STEP, 0));
+    const reached = reaches(frames).length;
+    expect(grips.length - 2).toBeGreaterThanOrEqual(reached - 1);
+    expect(grips.length - 2).toBeLessThanOrEqual(reached);
+  });
+
   it('climbs hand over hand up the wall, the hands on its face', () => {
     const hands = new PlayerCharacterHoldHands();
     drive(hands, 'climb', 20, () => new THREE.Vector3());

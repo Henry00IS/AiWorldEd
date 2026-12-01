@@ -35,8 +35,11 @@ import {
   PlayerCharacterFrameHands,
   PlayerCharacterGravityPivot,
 } from '@/player/character/player_character_gravity_pivot.js';
-import { PlayerCharacterHoldHands } from '@/player/character/player_character_hold_hands.js';
-import { PlayerCharacterBoots } from '@/player/character/player_character_boots.js';
+import {
+  PLAYER_CHARACTER_HOLD_HANDS_GRIP_SPEED,
+  PlayerCharacterHoldHands,
+} from '@/player/character/player_character_hold_hands.js';
+import { PlayerCharacterGearWear } from '@/player/character/player_character_gear_wear.js';
 import type { PlayerGravityWire } from '@/player/gravity/player_gravity_remote.js';
 import { PLAYER_GRAVITY_GEAR_DEFAULT, type PlayerGravityGear } from '@/player/gravity/player_gravity_gear.js';
 import type { PlayerStanceKind } from '@/player/stance/player_stance_kind.js';
@@ -107,9 +110,9 @@ const characterCollaborationSound: SoundCollaborationPresenceSink = (kind, x, y,
  * flags, faces where the member's body faces, turns head, neck and back toward
  * where they look, and makes their footsteps, jumps and landings heard. With
  * gravity gear it animates upright in the member's gravity frame and is turned
- * onto the wall or ceiling walked on (metal boots clang), and its hands hold
- * the ledge or the wall it hangs on or climbs. All of it costs nothing until a
- * member enters play mode.
+ * onto the wall or ceiling walked on (metal boots clang; climbing gloves show
+ * with the climbing kit), and its hands hold the ledge or the wall it hangs on
+ * or climbs. All of it costs nothing until a member enters play mode.
  */
 export class CharacterCollaborationPresence implements PresenceCollaborationItem {
   readonly object: THREE.Group;
@@ -140,7 +143,7 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
   private readonly hand = new THREE.Vector3();
   private readonly pivot = new PlayerCharacterGravityPivot();
   private readonly frameHands = new PlayerCharacterFrameHands(this.pivot);
-  private readonly holdHands = new PlayerCharacterHoldHands();
+  private readonly holdHands: PlayerCharacterHoldHands;
   private readonly frameShown = new THREE.Quaternion();
   private readonly frameTarget = new THREE.Quaternion();
   private readonly frameReach = new THREE.Vector3();
@@ -148,7 +151,7 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
   private readonly soundPoint = new THREE.Vector3();
   private gear: PlayerGravityGear = PLAYER_GRAVITY_GEAR_DEFAULT;
   private stance: PlayerStanceKind = 'none';
-  private boots: PlayerCharacterBoots | null = null;
+  private wear: PlayerCharacterGearWear | null = null;
 
   /**
    * Creates the character; the body appears once the model is loaded.
@@ -156,7 +159,7 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
    * @param name Display name.
    * @param color Member color.
    * @param model Character model source.
-   * @param sound Receives footsteps, jumps and landings.
+   * @param sound Receives footsteps, hands taking hold, jumps and landings.
    */
   constructor(
     name: string,
@@ -174,6 +177,9 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
       this.soundAt(sound, kind, x, y, z, strength),
     );
     this.animator = new PlayerCharacterAnimator((x, y, z, speed) => this.sound.step(x, y, z, speed, this.clock));
+    this.holdHands = new PlayerCharacterHoldHands((at) =>
+      sound('step', at.x, at.y, at.z, PLAYER_CHARACTER_HOLD_HANDS_GRIP_SPEED),
+    );
     this.flags = [];
     this.rig = null;
     this.teleported = true;
@@ -254,7 +260,7 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
     this.stance = wire?.stance ?? 'none';
     if (wire) this.frameTarget.copy(wire.frame);
     else this.frameTarget.identity();
-    this.boots?.setVisible(this.gear === 'boots');
+    this.wear?.wear(this.gear);
   }
 
   /**
@@ -472,8 +478,8 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
   dispose(): void {
     this.disposed = true;
     this.held.clear();
-    this.boots?.dispose();
-    this.boots = null;
+    this.wear?.dispose();
+    this.wear = null;
     this.beam.dispose();
     this.beamSound.dispose();
     this.animator.dispose();
@@ -570,8 +576,7 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
     this.body.add(rig.root);
     this.rig = rig;
     this.held.set(rig, this.held.getKind(), this.color);
-    this.boots = new PlayerCharacterBoots(rig, presenceCollaborationTag);
-    this.boots.setVisible(this.gear === 'boots');
+    this.wear = new PlayerCharacterGearWear(rig, presenceCollaborationTag, this.gear);
     this.animator.reset();
     this.place();
   }

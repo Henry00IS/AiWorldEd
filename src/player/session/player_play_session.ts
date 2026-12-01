@@ -424,7 +424,7 @@ export class PlayerPlaySession {
     );
     this.avatar.setHandTargets(this.keyboard.getHands());
     this.avatar.setReach(this.grapple.getAnchor());
-    this.avatar.setMetal(gear === 'boots');
+    this.avatar.setGear(gear);
     this.body.copyViewFeetTo(this.viewFeet);
     this.avatar.update(this.body, this.viewMode, deltaSeconds, this.viewFeet, frame, stance);
     balls.setGear({ gear, stance, frame }, this.viewFeet);

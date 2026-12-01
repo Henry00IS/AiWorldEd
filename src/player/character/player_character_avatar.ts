@@ -21,14 +21,15 @@ import {
   PlayerCharacterFrameHands,
   PlayerCharacterGravityPivot,
 } from './player_character_gravity_pivot.js';
-import { PlayerCharacterHoldHands } from './player_character_hold_hands.js';
-import { PlayerCharacterBoots } from './player_character_boots.js';
+import { PLAYER_CHARACTER_HOLD_HANDS_GRIP_SPEED, PlayerCharacterHoldHands } from './player_character_hold_hands.js';
+import { PlayerCharacterGearWear } from './player_character_gear_wear.js';
+import { PLAYER_GRAVITY_GEAR_DEFAULT, type PlayerGravityGear } from '@/player/gravity/player_gravity_gear.js';
 
 /**
  * Play-mode avatar: exclusive-state gait and footstep audio in first and third
  * person, plus third-person skeletal IK. It animates upright in the player's
  * gravity frame and is turned onto the surface walked on, and wears metal boots
- * while the gravity boots are on.
+ * while the gravity boots are on (steel gloves with the wall climbing kit).
  */
 export class PlayerCharacterAvatar {
   private readonly layer: PlayerHelperLayer;
@@ -49,12 +50,14 @@ export class PlayerCharacterAvatar {
   private readonly pivot = new PlayerCharacterGravityPivot();
   private readonly frameBody = new PlayerCharacterFrameBody(this.pivot);
   private readonly frameHands = new PlayerCharacterFrameHands(this.pivot);
-  private readonly holdHands = new PlayerCharacterHoldHands();
+  private readonly holdHands = new PlayerCharacterHoldHands((at) =>
+    NotificationGlobal.onPlayerFootstep(at.x, at.y, at.z, PLAYER_CHARACTER_HOLD_HANDS_GRIP_SPEED, false),
+  );
   private handTargets: PlayerCharacterHandTargets | null = null;
   private readonly frameReach = new THREE.Vector3();
   private readonly stepWorld = new THREE.Vector3();
-  private isMetal = false;
-  private boots: PlayerCharacterBoots | null = null;
+  private gear: PlayerGravityGear = PLAYER_GRAVITY_GEAR_DEFAULT;
+  private wear: PlayerCharacterGearWear | null = null;
 
   /**
    * Creates an avatar that can be attached to the editor overlay layer.
@@ -141,13 +144,14 @@ export class PlayerCharacterAvatar {
   }
 
   /**
-   * Makes the footsteps clang like metal boots, or sound like plain shoes.
+   * Shows the gear worn; footsteps clang in metal boots, else sound like plain
+   * shoes.
    *
-   * @param metal Whether metal boots are worn.
+   * @param gear Gear worn.
    */
-  setMetal(metal: boolean): void {
-    this.isMetal = metal;
-    this.boots?.setVisible(metal);
+  setGear(gear: PlayerGravityGear): void {
+    this.gear = gear;
+    this.wear?.wear(gear);
   }
 
   /**
@@ -160,7 +164,7 @@ export class PlayerCharacterAvatar {
    */
   private footstep(x: number, y: number, z: number, planarSpeed: number): void {
     const world = this.pivot.toWorldPoint(this.stepWorld.set(x, y, z), this.stepWorld);
-    NotificationGlobal.onPlayerFootstep(world.x, world.y, world.z, planarSpeed, this.isMetal);
+    NotificationGlobal.onPlayerFootstep(world.x, world.y, world.z, planarSpeed, this.gear === 'boots');
   }
 
   /**
@@ -263,8 +267,8 @@ export class PlayerCharacterAvatar {
     this.restoreOriginalMaterials();
     this.disposeTintedMaterials();
     this.originalMaterials = null;
-    this.boots?.dispose();
-    this.boots = null;
+    this.wear?.dispose();
+    this.wear = null;
     if (this.rig) {
       playerCharacterDisposeRig(this.rig.root);
       this.rig = null;
@@ -293,8 +297,7 @@ export class PlayerCharacterAvatar {
     this.rig = playerCharacterBuildRig();
     this.applyRoomColor();
     this.held.set(this.rig, this.held.getKind(), this.heldColor);
-    this.boots = new PlayerCharacterBoots(this.rig, playerCharacterTagHelperTree);
-    this.boots.setVisible(this.isMetal);
+    this.wear = new PlayerCharacterGearWear(this.rig, playerCharacterTagHelperTree, this.gear);
     this.pivot.group.add(this.rig.root);
   }
 
