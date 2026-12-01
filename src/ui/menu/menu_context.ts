@@ -3,8 +3,8 @@ import { PanelMenu } from './panel_menu.js';
 import type { ToolbarMenuEntry } from './menu_types.js';
 
 /**
- * A single item in a context menu: either an action row or a horizontal
- * separator.
+ * A single item in a context menu: an action row, a horizontal separator, a
+ * section caption, or a parent row that opens a nested flyout.
  */
 export type MenuContextItem =
   | {
@@ -27,6 +27,14 @@ export type MenuContextItem =
       /** Non-interactive section caption. */
       kind: 'heading';
       label: string;
+    }
+  | {
+      /** Parent row that opens a nested flyout of child items. */
+      kind: 'submenu';
+      /** The display label for the parent row. */
+      label: string;
+      /** Items shown in the flyout. */
+      children: MenuContextItem[];
     };
 
 /**
@@ -114,8 +122,9 @@ export class MenuContext {
 
   /**
    * Converts one context menu item into a toolbar menu entry. Separator kinds
-   * and items whose label is `'---'` become separator entries. Disabled actions
-   * become actions whose enablement check always returns false.
+   * and items whose label is `'---'` become separator entries. Submenu items
+   * convert their children the same way. Disabled actions become actions whose
+   * enablement check always returns false.
    *
    * @param item Context menu item to convert.
    * @returns The converted toolbar menu entry.
@@ -125,6 +134,8 @@ export class MenuContext {
       return { kind: 'separator' };
     }
     if (item.kind === 'heading') return { kind: 'heading', label: item.label };
+    if (item.kind === 'submenu')
+      return { kind: 'submenu', label: item.label, children: this.toMenuEntries(item.children) };
     if (item.label === '---') {
       return { kind: 'separator' };
     }
