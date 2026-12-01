@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type { PlayerCollisionWorld } from '@/player/collision/player_collision_world.js';
 import type { PlayerLookState } from '@/player/look/player_look_state.js';
-import type { PlayerBodyPull } from '@/player/movement/player_body_state.js';
+import type { PlayerBodyPull, PlayerBodyPullSurface } from '@/player/movement/player_body_state.js';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import { PLAYER_MIN_WALKABLE_NORMAL_Y } from '@/player/player_constants.js';
 import { PlayerGrappleBeam } from './player_grapple_beam.js';
 import {
+  PLAYER_GRAPPLE_ARRIVE_METERS,
   PLAYER_GRAPPLE_COOLDOWN_SECONDS,
   PLAYER_GRAPPLE_FIZZLE_METERS,
   PLAYER_GRAPPLE_FOV_KICK_DEGREES,
@@ -18,6 +19,7 @@ import {
   PLAYER_GRAPPLE_LEDGE_REACH_METERS,
   PLAYER_GRAPPLE_MAX_SPEED_METERS_PER_SECOND,
   PLAYER_GRAPPLE_RANGE_METERS,
+  PLAYER_GRAPPLE_SLACK_METERS,
 } from './player_grapple_constants.js';
 import {
   playerGrappleClimb,
@@ -52,13 +54,18 @@ export function playerGrappleHand(feet: THREE.Vector3, yaw: number, target: THRE
  * where it hooks the level, holding pulls the body toward it with physics
  * forces (through the body's pull), so it swings in arcs and flies on with its
  * momentum after letting go. A miss only flickers. Draws the beam, widens the
- * view at speed and plays its sounds.
+ * view at speed and plays its sounds. Once the body arrives near the surface
+ * hooked, the gravity boots may latch onto it: the beam then pulls the feet
+ * onto it until the boots stand there and it lets go.
  */
 export class PlayerGrapple implements PlayerBodyPull {
   private readonly beam: PlayerGrappleBeam;
   private readonly sound: PlayerGrappleSound;
   private anchor: THREE.Vector3 | null = null;
   private readonly target = new THREE.Vector3();
+  private readonly surface: PlayerBodyPullSurface = { point: new THREE.Vector3(), normal: new THREE.Vector3() };
+  private arrived = false;
+  private latched = false;
   private yankOwed = false;
   /**
    * Whether the hook is on a wall, ledge or floor (not a ceiling), so Space
@@ -114,7 +121,7 @@ export class PlayerGrapple implements PlayerBodyPull {
       return false;
     }
     this.anchor = hit.point.clone();
-    this.ledgeTarget(hit.point, hit.normal) ?? playerGrappleTarget(hit.point, hit.normal, this.target);
+    this.aimAt(hit.point, hit.normal);
     this.climbable = hit.normal.y > -PLAYER_MIN_WALKABLE_NORMAL_Y;
     this.yankOwed = true;
     this.beam.hook(this.anchor);
@@ -174,13 +181,45 @@ export class PlayerGrapple implements PlayerBodyPull {
     deltaSeconds: number,
   ): boolean {
     if (!this.anchor) return false;
-    playerGrappleOffset(feet, this.target, this.offset);
+    this.reach(feet);
     if (this.yankOwed) playerGrappleYank(velocity, this.offset, grounded);
     this.yankOwed = false;
     if (climbing && this.climbable) this.offset.y = Math.max(0, this.offset.y);
     playerGrapplePull(velocity, this.offset, this.look.copyLookForwardTo(this.aim), deltaSeconds);
     if (climbing) velocity.y = playerGrappleClimb(velocity.y, deltaSeconds);
     return true;
+  }
+
+  /**
+   * Writes the offset the pull closes (to the pull target, or to the surface
+   * for the feet once latched) and notes whether the body has arrived.
+   *
+   * @param feet Feet position.
+   */
+  private reach(feet: THREE.Vector3): void {
+    if (this.latched) this.offset.subVectors(this.surface.point, feet);
+    else playerGrappleOffset(feet, this.target, this.offset);
+    this.arrived = this.offset.length() < PLAYER_GRAPPLE_SLACK_METERS + PLAYER_GRAPPLE_ARRIVE_METERS;
+  }
+
+  /**
+   * Returns the surface hooked once the body has arrived near it (the pull
+   * slows down).
+   *
+   * @returns Surface, or null while still far or not hooked.
+   */
+  arrival(): PlayerBodyPullSurface | null {
+    return this.anchor && this.arrived ? this.surface : null;
+  }
+
+  /** Pulls the feet onto the surface hooked from now on (the boots latch). */
+  latch(): void {
+    this.latched = true;
+  }
+
+  /** Lets go now (the boots stand on the surface hooked). */
+  letGo(): void {
+    this.release(performance.now() / 1000);
   }
 
   /**
@@ -233,6 +272,22 @@ export class PlayerGrapple implements PlayerBodyPull {
   }
 
   /**
+   * Aims the pull at a hooked surface: up onto the ledge above a wall hooked
+   * just below its top, or off the surface hooked.
+   *
+   * @param point Hit point.
+   * @param normal Hit normal.
+   */
+  private aimAt(point: THREE.Vector3, normal: THREE.Vector3): void {
+    this.arrived = false;
+    this.latched = false;
+    if (this.ledgeTarget(point, normal)) return;
+    playerGrappleTarget(point, normal, this.target);
+    this.surface.point.copy(point);
+    this.surface.normal.copy(normal);
+  }
+
+  /**
    * Aims the pull up onto the ledge when the beam hooks a wall just below its
    * top (a ray drops onto the top from a little behind the face), so hooking
    * near the rim of a pit or the top of a tall wall lands the body on it.
@@ -248,6 +303,8 @@ export class PlayerGrapple implements PlayerBodyPull {
     above.y += PLAYER_GRAPPLE_LEDGE_REACH_METERS;
     const top = this.world.raycastNearest(above, DOWN, PLAYER_GRAPPLE_LEDGE_REACH_METERS);
     if (!top || top.distance < 0.05 || top.normal.y < PLAYER_MIN_WALKABLE_NORMAL_Y) return null;
+    this.surface.point.copy(top.point);
+    this.surface.normal.copy(top.normal);
     return playerGrappleTarget(top.point, top.normal, this.target);
   }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PHYSICS_LEVEL_GROUPS_LEVEL_QUERY } from '@/physics/level/physics_level_collision_groups.js';
 import type { PlayerCollisionWorld } from '@/player/collision/player_collision_world.js';
 import type { PlayerLookState } from '@/player/look/player_look_state.js';
 import type { PlayerBodyGravity } from '@/player/movement/player_body_hooks.js';
@@ -31,6 +32,10 @@ const WALL_STEP_HEIGHT_METERS = PLAYER_COLLIDER_RADIUS_METERS + 0.05;
 const WALL_STEP_REACH_METERS = PLAYER_COLLIDER_RADIUS_METERS + 0.3;
 const WRAP_JUMP_SPEED_METERS_PER_SECOND = 0.5;
 const WALL_STEP_MIN_INTENT = 0.5;
+const CONTACT_SLACK_METERS = 0.1;
+const LATCH_COS = Math.cos(THREE.MathUtils.degToRad(4));
+const LATCH_METERS = 0.4;
+const LATCH_GAP_METERS = PLAYER_COLLIDER_RADIUS_METERS * 0.05;
 
 /**
  * Gravity of the worn gear. With the gravity boots the surface under the feet
@@ -39,7 +44,9 @@ const WALL_STEP_MIN_INTENT = 0.5;
  * (so a jump can fall onto a wall, or around a block like a small moon).
  * Without the boots, or while the grapple beam pulls, world gravity pulls, and
  * a tilted body turns upright while it falls, quickly enough to be upright
- * before it lands. Surfaces the player would not fit on attract nothing.
+ * before it lands; but once the beam brings booted feet near the surface it
+ * hooked, the body turns to stand on it and latches on. Surfaces the player
+ * would not fit on attract nothing.
  */
 export class PlayerGravityControl implements PlayerBodyGravity {
   private gear: PlayerGravityGear = PLAYER_GRAVITY_GEAR_DEFAULT;
@@ -85,7 +92,52 @@ export class PlayerGravityControl implements PlayerBodyGravity {
     if (body.getIsPulled()) this.field.forget();
     if (body.getIsHolding()) return;
     if (this.booted(body) && this.bootsPrepare(body, world, look, deltaSeconds)) return;
+    if (this.latchPrepare(body, world, deltaSeconds)) return;
     this.fallPrepare(body, world, deltaSeconds);
+  }
+
+  /**
+   * Turns booted feet toward the surface the grapple beam brought the body to
+   * (once it arrived and the body fits there; head over heels about its side
+   * for a ceiling) while the beam pulls them onto it, and latches on when they
+   * get there.
+   *
+   * @param body Body.
+   * @param world Collision world.
+   * @param deltaSeconds Step in seconds.
+   * @returns False when the boots do not latch (world gravity applies).
+   */
+  private latchPrepare(body: PlayerBodyState, world: PlayerCollisionWorld, deltaSeconds: number): boolean {
+    const surface = this.gear === 'boots' ? body.getPullArrival() : null;
+    if (!surface || !playerGravityFits(world, surface.point, surface.normal)) return false;
+    body.latchPull();
+    body.getAcceleration().set(0, 0, 0);
+    const up = body.getUp();
+    const turn = PLAYER_GRAVITY_AIR_TURN_RADIANS_PER_SECOND * deltaSeconds;
+    this.side.set(1, 0, 0).applyQuaternion(body.getBasis());
+    body.turnUp(playerGravityTurnToward(up, surface.normal, turn, this.turn, this.side), false);
+    const there = body.getFeetPosition().distanceTo(surface.point) <= LATCH_METERS;
+    if (there && up.dot(surface.normal) >= LATCH_COS) this.latch(body, surface.point, surface.normal);
+    return true;
+  }
+
+  /**
+   * Stands the body on the surface the beam brought it to and lets go of the
+   * beam.
+   *
+   * @param body Body.
+   * @param point Point on the surface.
+   * @param normal Unit normal of the surface.
+   */
+  private latch(body: PlayerBodyState, point: THREE.Vector3, normal: THREE.Vector3): void {
+    const feet = body.getFeetPosition();
+    const gap = this.probe.copy(feet).sub(point).dot(normal);
+    const standing = this.probe.copy(feet).addScaledVector(normal, LATCH_GAP_METERS - gap);
+    body.turnUp(playerGravityTurnToward(body.getUp(), normal, Math.PI, this.turn), false);
+    body.letGoOfPull();
+    body.setVelocity(this.velocity.set(0, 0, 0));
+    body.placeFeet(standing);
+    this.field.forget();
   }
 
   /**
@@ -168,7 +220,8 @@ export class PlayerGravityControl implements PlayerBodyGravity {
   }
 
   /**
-   * Returns the normal of the ground right under the feet.
+   * Returns the normal of the ground right under the feet, or of the surface a
+   * tipped body lies against (the ray under the feet misses it).
    *
    * @param body Body.
    * @param world Collision world.
@@ -179,7 +232,30 @@ export class PlayerGravityControl implements PlayerBodyGravity {
     const up = body.getUp();
     this.probe.copy(body.getFeetPosition()).addScaledVector(up, GROUND_PROBE_LIFT_METERS);
     const hit = world.raycastNearest(this.probe, this.down.copy(up).negate(), GROUND_PROBE_REACH_METERS);
-    return hit ? this.normal.copy(hit.normal) : null;
+    return hit ? this.normal.copy(hit.normal) : this.tippedNormal(body, world);
+  }
+
+  /**
+   * Returns the normal of the surface touching the capsule's lower end when it
+   * is too steep to stand on: the body lies tipped against it rather than
+   * standing at an edge, and must turn to stand on it.
+   *
+   * @param body Body.
+   * @param world Collision world.
+   * @returns Unit normal (reused vector), or null when nothing tipped touches.
+   */
+  private tippedNormal(body: PlayerBodyState, world: PlayerCollisionWorld): THREE.Vector3 | null {
+    const level = world.syncLevelWorld();
+    if (!level) return null;
+    const up = body.getUp();
+    this.probe.copy(body.getFeetPosition()).addScaledVector(up, PLAYER_COLLIDER_RADIUS_METERS);
+    const nearest = level.getRapierWorld().projectPoint(this.probe, false, undefined, PHYSICS_LEVEL_GROUPS_LEVEL_QUERY);
+    if (!nearest) return null;
+    const normal = this.normal.copy(this.probe).sub(this.down.set(nearest.point.x, nearest.point.y, nearest.point.z));
+    const gap = normal.length();
+    if (gap < 1e-4 || gap > PLAYER_COLLIDER_RADIUS_METERS + CONTACT_SLACK_METERS) return null;
+    normal.divideScalar(gap);
+    return normal.angleTo(up) > WALL_STEP_MIN_RADIANS ? normal : null;
   }
 
   /**

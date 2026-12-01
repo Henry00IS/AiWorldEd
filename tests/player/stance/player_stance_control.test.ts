@@ -7,6 +7,7 @@ import type { PlayerGravityTestBox, PlayerGravityTestShape } from '../gravity/pl
 import {
   PLAYER_GRAVITY_TEST_FLOOR,
   playerGravityTestBrush,
+  playerGravityTestPrism,
   playerGravityTestRig,
   playerGravityTestRun,
 } from '../gravity/player_gravity_test_utils.js';
@@ -93,11 +94,55 @@ const ARCHWAY: readonly PlayerGravityTestShape[] = [
   ),
 ];
 
+/** A level outline corner (x, z). */
+type Corner = readonly [number, number];
+
+/**
+ * Outlines a ledge whose edge runs along z 2 from x 6 to a corner, then bends
+ * by an angle, toward the hanging body (inside) or away from it (outside).
+ *
+ * @param degrees Bend in degrees.
+ * @param inside True to bend toward the body.
+ * @param at X of the corner.
+ * @param length Length of the bent part.
+ * @returns Outline.
+ */
+function bentLedge(degrees: number, inside: boolean, at: number, length: number): Corner[] {
+  const radians = THREE.MathUtils.degToRad(degrees);
+  const end: Corner = [at - length * Math.cos(radians), 2 + (inside ? -1 : 1) * length * Math.sin(radians)];
+  if (!inside) return [[6, 2], [at, 2], end, degrees > 90 ? [6, end[1]] : [end[0], 12], [6, 12]];
+  const back: Corner = [end[0] - 0.7, end[1] - 0.7];
+  return [[6, 2], [at, 2], end, back, [-8, back[1]], [-8, 12], [6, 12]];
+}
+
+/**
+ * Outlines a ledge whose edge runs along z 2 from x 6, then curves a quarter
+ * turn in 15 degree pieces, toward the hanging body (inside) or away from it.
+ *
+ * @param inside True to curve toward the body.
+ * @returns Outline.
+ */
+function curvedLedge(inside: boolean): Corner[] {
+  const curve = Array.from({ length: 7 }, (_, piece): Corner => {
+    const angle = THREE.MathUtils.degToRad(15 * piece);
+    return [-1 - 4 * Math.sin(angle), inside ? -2 + 4 * Math.cos(angle) : 6 - 4 * Math.cos(angle)];
+  });
+  const end = curve[curve.length - 1] ?? [-5, 2];
+  const close: Corner[] = inside
+    ? [
+        [-8, end[1]],
+        [-8, 12],
+      ]
+    : [[end[0], 12]];
+  return [[6, 2], ...curve, ...close, [6, 12]];
+}
+
 /** How a body went around a corner: its largest yaw and feet jumps per step. */
 interface CornerTurn {
   turn: number;
   jump: number;
   clipped: boolean;
+  walls: THREE.Vector3[];
 }
 
 /**
@@ -105,11 +150,11 @@ interface CornerTurn {
  *
  * @param rig Hanging rig.
  * @param steps Step count.
- * @returns Largest yaw change and feet move in one step, and whether it
- *   clipped.
+ * @returns Largest yaw change and feet move in one step, whether it clipped,
+ *   and the walls held in turn.
  */
 function shimmyWatched(rig: ReturnType<typeof playerGravityTestRig>, steps: number): CornerTurn {
-  const seen: CornerTurn = { turn: 0, jump: 0, clipped: false };
+  const seen: CornerTurn = { turn: 0, jump: 0, clipped: false, walls: [] };
   let yaw = rig.body.getFacingYawRadians();
   const feet = rig.body.getFeetPosition().clone();
   playerGravityTestRun(rig, ['KeyD'], steps, (moving) => {
@@ -117,6 +162,8 @@ function shimmyWatched(rig: ReturnType<typeof playerGravityTestRig>, steps: numb
     seen.turn = Math.max(seen.turn, Math.abs(Math.atan2(Math.sin(now - yaw), Math.cos(now - yaw))));
     seen.jump = Math.max(seen.jump, feet.distanceTo(moving.body.getFeetPosition()));
     seen.clipped ||= !playerGravityFits(moving.world, moving.body.getFeetPosition(), THREE.Object3D.DEFAULT_UP);
+    const wall = moving.stance.getWallNormal();
+    if (!seen.walls.at(-1)?.equals(wall)) seen.walls.push(wall.clone());
     yaw = now;
     feet.copy(moving.body.getFeetPosition());
   });
@@ -127,10 +174,14 @@ function shimmyWatched(rig: ReturnType<typeof playerGravityTestRig>, steps: numb
  * Builds a body that jumped at the ledge and hangs from it.
  *
  * @param extra More boxes around the ledge.
+ * @param level Level with the ledge (its wall faces -z at z 2 in front of x 0).
  * @returns Rig hanging from the ledge.
  */
-function hangingRig(extra: readonly PlayerGravityTestBox[] = []): ReturnType<typeof playerGravityTestRig> {
-  const rig = playerGravityTestRig([...LEDGE, ...extra], new THREE.Vector3(0, 0, 0.8), 'none');
+function hangingRig(
+  extra: readonly PlayerGravityTestBox[] = [],
+  level: readonly PlayerGravityTestShape[] = LEDGE,
+): ReturnType<typeof playerGravityTestRig> {
+  const rig = playerGravityTestRig([...level, ...extra], new THREE.Vector3(0, 0, 0.8), 'none');
   playerGravityTestRun(rig, ['Space', 'KeyW'], 3);
   playerGravityTestRun(rig, ['KeyW'], 30);
   playerGravityTestRun(rig, [], 20);
@@ -203,6 +254,42 @@ describe('PlayerStanceControl', () => {
     expect(rig.stance.getWallNormal().x).toBeCloseTo(1, 3);
     expect(rig.body.getFeetPosition().x).toBeCloseTo(-2.61, 2);
     expect(playerGravityFits(rig.world, rig.body.getFeetPosition(), THREE.Object3D.DEFAULT_UP)).toBe(true);
+  });
+
+  it.each([
+    ['a 40 degree outside', bentLedge(40, false, -1, 5), [[-0.64, -0.77]]],
+    ['a 135 degree outside', bentLedge(135, false, -1, 5), [[-0.71, 0.71]]],
+    ['a 40 degree inside', bentLedge(40, true, -1, 5), [[0.64, -0.77]]],
+    ['a 135 degree inside', bentLedge(135, true, -3, 3), [[0.71, 0.71]]],
+    [
+      'an outside curved',
+      curvedLedge(false),
+      [
+        [-0.38, -0.92],
+        [-0.79, -0.61],
+        [-0.99, -0.13],
+      ],
+    ],
+    [
+      'an inside curved',
+      curvedLedge(true),
+      [
+        [0.38, -0.92],
+        [0.79, -0.61],
+        [0.99, -0.13],
+      ],
+    ],
+  ] as const)('follows %s bend of the edge smoothly, without flicking back', (_name, outline, bends) => {
+    const rig = hangingRig([], [PLAYER_GRAVITY_TEST_FLOOR, playerGravityTestPrism(outline, 3.4)]);
+    expect(rig.stance.getKind()).toBe('hang');
+    const seen = shimmyWatched(rig, 450);
+    expect(seen.clipped).toBe(false);
+    expect(seen.turn).toBeLessThan(0.15);
+    expect(seen.jump).toBeLessThan(0.08);
+    expect(rig.stance.getKind()).toBe('hang');
+    const flips = seen.walls.filter((wall, index) => (seen.walls[index + 2]?.distanceTo(wall) ?? 1) < 0.02);
+    expect(flips).toHaveLength(0);
+    for (const [x, z] of bends) expect(seen.walls.some((wall) => Math.hypot(wall.x - x, wall.z - z) < 0.02)).toBe(true);
   });
 
   it('lets go when the hanging feet touch the ground below the edge', () => {

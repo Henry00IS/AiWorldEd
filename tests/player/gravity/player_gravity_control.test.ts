@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
+import { PlayerGrapple } from '@/player/grapple/player_grapple.js';
+import { PlayerGrappleSound } from '@/player/grapple/player_grapple_sound.js';
 import type { PlayerBodyPull } from '@/player/movement/player_body_state.js';
 import {
   PLAYER_GRAVITY_TEST_FLOOR,
@@ -11,6 +13,7 @@ import {
   playerGravityTestRunUntil,
   playerGravityTestStairs,
   type PlayerGravityTestBox,
+  type PlayerGravityTestRig,
 } from './player_gravity_test_utils.js';
 
 /**
@@ -22,7 +25,29 @@ const HOVER: PlayerBodyPull = {
     velocity.set(0, 0, 0);
     return true;
   },
+  arrival: () => null,
+  latch: () => undefined,
+  letGo: () => undefined,
 };
+
+/**
+ * Hooks a grapple beam from the rig's eye onto a spot and holds it.
+ *
+ * @param rig Rig.
+ * @param spot Spot aimed at.
+ * @returns The grapple, hooked.
+ */
+function grappleTo(rig: PlayerGravityTestRig, spot: THREE.Vector3): PlayerGrapple {
+  const layer = { helperAdd: () => undefined, helperRemove: () => undefined };
+  const grapple = new PlayerGrapple(rig.world, rig.look, layer, () => undefined, new PlayerGrappleSound(() => null));
+  rig.body.setPull(grapple);
+  const eye = rig.body
+    .getFeetPosition()
+    .clone()
+    .setY(rig.body.getFeetPosition().y + 1.6);
+  grapple.press(eye, spot.clone().sub(eye).normalize(), 10);
+  return grapple;
+}
 
 describe('PlayerGravityControl', () => {
   beforeAll(async () => {
@@ -153,6 +178,38 @@ describe('PlayerGravityControl', () => {
     expect(rig.body.getUp().z).toBeLessThan(-0.99);
   });
 
+  it.each([
+    ['ceiling', new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 4, 1), new THREE.Vector3(0, -1, 0)],
+    ['wall', new THREE.Vector3(0, 0, -4), new THREE.Vector3(0, 2.5, 3), new THREE.Vector3(0, 0, -1)],
+  ] as const)('latches onto the %s the grapple beam pulled it to', (_name, feet, spot, normal) => {
+    const rig = playerGravityTestRig(PLAYER_GRAVITY_TEST_ROOM, feet, 'boots');
+    const grapple = grappleTo(rig, spot);
+    expect(grapple.getAnchor()).not.toBeNull();
+    let tilt = 0;
+    let previous = rig.body.getUp().clone();
+    playerGravityTestRunUntil(rig, [], 240, (moving) => {
+      tilt = Math.max(tilt, moving.body.getUp().angleTo(previous));
+      previous = moving.body.getUp().clone();
+      return grapple.getAnchor() === null;
+    });
+    expect(grapple.getAnchor()).toBeNull();
+    expect(tilt).toBeLessThan(0.15);
+    expect(rig.body.getUp().angleTo(normal)).toBeLessThan(0.01);
+    expect(rig.body.getFeetPosition().distanceTo(spot)).toBeLessThan(1);
+    playerGravityTestRun(rig, [], 60);
+    expect(rig.body.getIsGrounded()).toBe(true);
+    expect(rig.body.getUp().angleTo(normal)).toBeLessThan(0.01);
+    expect(rig.body.getFeetPosition().distanceTo(spot)).toBeLessThan(1);
+  });
+
+  it('hangs on the grapple beam at a ceiling without the boots', () => {
+    const rig = playerGravityTestRig(PLAYER_GRAVITY_TEST_ROOM, new THREE.Vector3(0, 0, 0), 'none');
+    const grapple = grappleTo(rig, new THREE.Vector3(0, 4, 1));
+    playerGravityTestRun(rig, [], 240);
+    expect(grapple.getAnchor()).not.toBeNull();
+    expect(rig.body.getUp().y).toBe(1);
+  });
+
   it('stays upright jumping up stairs (risers and noses do not tip the body)', () => {
     const rig = playerGravityTestRig(playerGravityTestStairs(0.3), new THREE.Vector3(0, 0, -0.5), 'boots');
     playerGravityTestRun(rig, [], 5);
@@ -179,6 +236,21 @@ describe('PlayerGravityControl', () => {
     expect(landingTilt ?? 1).toBeLessThan(0.02);
     expect(rig.body.getUp().y).toBeCloseTo(1, 5);
     expect(rig.body.getFeetPosition().y).toBeCloseTo(0, 1);
+  });
+
+  it.each([
+    ['floor', [PLAYER_GRAVITY_TEST_FLOOR], new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)],
+    ['wall', PLAYER_GRAVITY_TEST_ROOM, new THREE.Vector3(0, 2, 3), new THREE.Vector3(0, 0, -1)],
+  ] as const)('stands back up on the %s after tipping far over, without sliding', (_name, level, feet, normal) => {
+    const rig = playerGravityTestRig(level, feet, 'boots');
+    rig.body.turnUp(new THREE.Quaternion().setFromUnitVectors(THREE.Object3D.DEFAULT_UP, normal), false);
+    rig.body.placeFeet(feet);
+    rig.body.turnUp(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.48), false);
+    const start = rig.body.getFeetPosition().clone();
+    playerGravityTestRun(rig, [], 120);
+    expect(rig.body.getUp().angleTo(normal)).toBeLessThan(0.05);
+    expect(rig.body.getFeetPosition().distanceTo(start)).toBeLessThan(0.6);
+    expect(rig.body.getIsGrounded()).toBe(true);
   });
 
   it('walks into walls like a plain body without the boots', () => {

@@ -38,6 +38,14 @@ import {
   PLAYER_GRAVITY_VIEW_RATE_PER_SECOND,
 } from '@/player/gravity/player_gravity_constants.js';
 
+/** The surface a pull brings the body to: a point on it and its normal. */
+export interface PlayerBodyPullSurface {
+  /** Point on the surface. */
+  point: THREE.Vector3;
+  /** Unit normal of the surface, facing the body. */
+  normal: THREE.Vector3;
+}
+
 /** Something pulling the body, such as the grapple beam. */
 export interface PlayerBodyPull {
   /**
@@ -57,6 +65,20 @@ export interface PlayerBodyPull {
     climbing: boolean,
     deltaSeconds: number,
   ): boolean;
+
+  /**
+   * Returns the surface pulled to once the body has arrived near it (the pull
+   * slows down).
+   *
+   * @returns Surface, or null while still far or not pulling.
+   */
+  arrival(): PlayerBodyPullSurface | null;
+
+  /** Pulls the feet onto the surface from now on (the boots latch onto it). */
+  latch(): void;
+
+  /** Lets go of the body. */
+  letGo(): void;
 }
 
 /**
@@ -439,6 +461,26 @@ export class PlayerBodyState {
    */
   setPull(puller: PlayerBodyPull | null): void {
     this.puller = puller;
+  }
+
+  /**
+   * Returns the surface the body was pulled to once it arrived near it.
+   *
+   * @returns Surface, or null when not pulled or still far.
+   */
+  getPullArrival(): PlayerBodyPullSurface | null {
+    return this.isPulled ? (this.puller?.arrival() ?? null) : null;
+  }
+
+  /** Has the puller pull the feet onto its surface (the boots latch onto it). */
+  latchPull(): void {
+    this.puller?.latch();
+  }
+
+  /** Has the puller let go (the boots stand on its surface now). */
+  letGoOfPull(): void {
+    this.puller?.letGo();
+    this.isPulled = false;
   }
 
   /**

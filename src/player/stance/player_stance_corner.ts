@@ -52,7 +52,8 @@ export class PlayerStanceCorner {
     this.fromYaw = Math.atan2(-from.normal.x, -from.normal.z);
     this.turnYaw = playerStanceCornerWrap(Math.atan2(-to.normal.x, -to.normal.z) - this.fromYaw);
     const arc = Math.abs(this.turnAngle) * (this.fromRadius + this.toRadius) * 0.5;
-    this.seconds = Math.max(PLAYER_STANCE_CORNER_SECONDS, arc / PLAYER_STANCE_CORNER_SPEED_METERS_PER_SECOND);
+    const least = (PLAYER_STANCE_CORNER_SECONDS * Math.abs(this.turnYaw)) / (Math.PI / 2);
+    this.seconds = Math.max(least, arc / PLAYER_STANCE_CORNER_SPEED_METERS_PER_SECOND, 1e-3);
     this.progress = 0;
   }
 

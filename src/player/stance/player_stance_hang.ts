@@ -27,6 +27,8 @@ const SHIMMY_RISE_SLACK_METERS = 0.2;
 const SHIMMY_CLEARANCE_METERS = 0.05;
 const SHIMMY_HAND_SPREAD_METERS = 0.3;
 const CORNER_REACH_METERS = PLAYER_COLLIDER_RADIUS_METERS + PLAYER_STANCE_WALL_GAP_METERS + 0.35;
+const BEND_MIN_COS = Math.cos(THREE.MathUtils.degToRad(3));
+const BEND_TURNS = [90, 60, 120, 30, 150, 15].map((degrees) => THREE.MathUtils.degToRad(degrees));
 const REACH_OUT_METERS = 0.8;
 const REACH_OUT_MIN_RISE_METERS = 1.2;
 const REACH_OUT_MAX_RISE_METERS = 3;
@@ -52,6 +54,7 @@ export class PlayerStanceHang {
   private readonly side = new THREE.Vector3();
   private readonly travel = new THREE.Vector3();
   private readonly turned = new THREE.Vector3();
+  private readonly bend = new THREE.Vector3();
   private readonly scratch = new THREE.Vector3();
   private readonly corner = new PlayerStanceCorner();
   private pullProgress = 0;
@@ -206,8 +209,8 @@ export class PlayerStanceHang {
 
   /**
    * Moves the hands along the edge when the edge goes on there and nothing
-   * blocks the body; where a wall blocks the way or the edge ends, turns the
-   * corner instead.
+   * blocks the body; where the edge bends (by any angle), a wall blocks the way
+   * or the edge ends, turns the corner instead.
    *
    * @param world Collision world.
    * @param distance Signed distance along the edge (positive to the right).
@@ -218,11 +221,14 @@ export class PlayerStanceHang {
     this.travel.copy(this.side).multiplyScalar(Math.sign(distance));
     this.target.copy(this.feet).setY(this.feet.y + PLAYER_COLLIDER_RADIUS_METERS * 2);
     const reach = step + SHIMMY_CLEARANCE_METERS;
-    if (world.castSphere(this.target, this.travel, PLAYER_COLLIDER_RADIUS_METERS * 0.9, reach))
-      return this.turnCorner(world, this.feet, this.travel);
+    if (world.castSphere(this.target, this.travel, PLAYER_COLLIDER_RADIUS_METERS * 0.9, reach)) {
+      this.turnBend(world, true, step);
+      return;
+    }
     const facing = this.turned.copy(this.ledge.normal).negate();
     this.target.copy(this.feet).addScaledVector(this.travel, step + SHIMMY_HAND_SPREAD_METERS);
-    if (!this.ledgeAt(world, this.target, facing)) return this.turnOutside(world, facing);
+    if (!this.ledgeAt(world, this.target, facing)) return this.turnBend(world, false, step);
+    if (this.turnTo(world)) return;
     this.target.copy(this.feet).addScaledVector(this.travel, step);
     if (!this.ledgeAt(world, this.target, facing)) return;
     this.copyLedge();
@@ -230,16 +236,40 @@ export class PlayerStanceHang {
   }
 
   /**
-   * Turns around an outside corner where the edge ends: looks for the edge on
-   * the side face around it.
+   * Turns around a corner of any angle: where a wall blocks the way (inside) or
+   * the edge ends (outside), looks for the edge of the next face, trying turns
+   * of several angles (each probe takes the face's own normal, so any angle
+   * near one tried is found).
    *
    * @param world Collision world.
-   * @param facing Direction toward the wall held so far.
+   * @param inside True when a wall blocks the way, false when the edge ends.
+   * @param step Distance moved this step.
    */
-  private turnOutside(world: PlayerCollisionWorld, facing: THREE.Vector3): void {
-    this.target.copy(this.feet).addScaledVector(this.travel, CORNER_REACH_METERS);
-    this.target.addScaledVector(facing, CORNER_REACH_METERS);
-    this.turnCorner(world, this.target, this.travel.negate());
+  private turnBend(world: PlayerCollisionWorld, inside: boolean, step: number): void {
+    const normal = this.ledge.normal;
+    for (const angle of BEND_TURNS) {
+      const [cos, sin] = [Math.cos(angle), inside ? -Math.sin(angle) : Math.sin(angle)];
+      this.bend.copy(normal).multiplyScalar(cos).addScaledVector(this.travel, sin);
+      if (this.turnCorner(world, this.bendSpot(inside, step, cos, sin), this.turned.copy(this.bend).negate())) return;
+    }
+  }
+
+  /**
+   * Writes where to look for the next face from: the feet for an inside corner;
+   * for an outside one, past the corner, out from the guessed face and along
+   * it.
+   *
+   * @param inside True for an inside corner.
+   * @param step Distance moved this step.
+   * @param cos Cosine of the guessed turn.
+   * @param sin Sine of the guessed turn (signed toward the travel).
+   * @returns The spot (the reused target).
+   */
+  private bendSpot(inside: boolean, step: number, cos: number, sin: number): THREE.Vector3 {
+    if (inside) return this.target.copy(this.feet);
+    this.target.copy(this.ledge.wall).addScaledVector(this.travel, step + SHIMMY_HAND_SPREAD_METERS / 2);
+    this.target.addScaledVector(this.bend, CORNER_REACH_METERS).addScaledVector(this.travel, cos * CORNER_REACH_METERS);
+    return this.target.addScaledVector(this.ledge.normal, -sin * CORNER_REACH_METERS).setY(this.feet.y);
   }
 
   /**
@@ -257,23 +287,34 @@ export class PlayerStanceHang {
   }
 
   /**
-   * Takes the edge of the wall around a corner as the one held when the body
-   * fits hanging below it, and starts swinging the body around the corner to
-   * hang in front of it.
+   * Looks for the edge of the wall around a corner and turns to it.
    *
    * @param world Collision world.
    * @param spot Feet position to look for the edge from.
    * @param facing Direction toward the wall around the corner.
+   * @returns True when the turn started.
    */
-  private turnCorner(world: PlayerCollisionWorld, spot: THREE.Vector3, facing: THREE.Vector3): void {
-    if (!this.ledgeAt(world, spot, facing)) return;
-    if (this.candidate.normal.dot(this.ledge.normal) > 0.5) return;
-    if (!this.roomAt(world, playerStanceLedgeHangFeet(this.candidate, this.target))) return;
+  private turnCorner(world: PlayerCollisionWorld, spot: THREE.Vector3, facing: THREE.Vector3): boolean {
+    return this.ledgeAt(world, spot, facing) && this.turnTo(world);
+  }
+
+  /**
+   * Takes the edge found as the one held when its wall bends away from the one
+   * held and the body fits hanging below it, and starts swinging the body
+   * around the bend to hang in front of it.
+   *
+   * @param world Collision world.
+   * @returns True when the turn started.
+   */
+  private turnTo(world: PlayerCollisionWorld): boolean {
+    if (this.candidate.normal.dot(this.ledge.normal) > BEND_MIN_COS) return false;
+    if (!this.roomAt(world, playerStanceLedgeHangFeet(this.candidate, this.target))) return false;
     this.corner.start(
       { feet: this.feet, normal: this.ledge.normal, wall: this.ledge.wall },
       { feet: this.target, normal: this.candidate.normal, wall: this.candidate.wall },
     );
     this.copyLedge();
+    return true;
   }
 
   /**

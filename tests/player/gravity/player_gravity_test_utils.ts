@@ -205,3 +205,19 @@ export function playerGravityTestBrush(corners: readonly number[]): THREE.Mesh {
   mesh.updateMatrixWorld(true);
   return mesh;
 }
+
+/**
+ * Builds an upright prism standing on y 0 from a level outline.
+ *
+ * @param outline Outline corners as x, z pairs (a simple polygon).
+ * @param height Height of the prism.
+ * @returns Prism mesh.
+ */
+export function playerGravityTestPrism(outline: readonly (readonly [number, number])[], height: number): THREE.Mesh {
+  const shape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+  geometry.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geometry);
+  mesh.updateMatrixWorld(true);
+  return mesh;
+}
