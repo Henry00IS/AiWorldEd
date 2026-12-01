@@ -45,6 +45,7 @@ function generatorPathTwistView(path: ModifierStackPath): PathAssetTwistView {
 export function generatorPathTwistLines(path: ModifierStackPath): GeneratorPathTwistLine[] {
   const selection = pathEditSelected();
   const mine = selection?.stepId === path.stepId && selection.name === path.name ? selection.points : [];
+  if (!path.path.tilts && mine.length === 0) return [];
   const ups = generatorPathTwistView(path).ups;
   const shown = path.path.tilts ? ups : ups.filter((up) => mine.includes(up.point));
   return shown.map((up) => generatorPathTwistWorld(path, up));
