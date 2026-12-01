@@ -31,6 +31,15 @@ export class VrLocomotion {
   }
 
   /**
+   * Tells whether the right stick aims a teleport (the hand's laser yields).
+   *
+   * @returns True while aiming.
+   */
+  getIsTeleportAiming(): boolean {
+    return this.teleport.getIsAiming();
+  }
+
+  /**
    * Holds the body on its spot (playing the keyboard) or frees it.
    *
    * @param locked True to hold it.
@@ -52,10 +61,9 @@ export class VrLocomotion {
     this.teleportUpdate(rig, hands, world);
     this.snapTurnUpdate(rig, hands);
     const left = hands.left.input;
-    const right = hands.right.input;
     const stickX = this.isLocked ? 0 : left.values.stickX;
     const stickY = this.isLocked ? 0 : left.values.stickY;
-    const jump = right.isHeld('primary') || left.isHeld('primary');
+    const jump = left.isHeld('primary');
     this.body.controls.set(stickX, stickY, left.isHeld('stick'), jump && !this.isLocked);
     this.body.update(rig, world, deltaSeconds);
   }

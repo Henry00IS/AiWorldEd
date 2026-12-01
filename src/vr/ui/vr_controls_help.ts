@@ -9,7 +9,12 @@ export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
   { input: 'Left Stick', action: 'Walk where you look (click in to run)' },
   { input: 'Right Stick Left / Right', action: 'Snap turn 45°' },
   { input: 'Right Stick Forward', action: 'Aim a teleport arc, let go to jump there' },
-  { input: 'A / X', action: 'Jump' },
+  { input: 'X', action: 'Jump' },
+  {
+    input: 'Right Laser + Trigger (Or Pinch)',
+    action: 'Left mouse button in the world: select, drag gizmos and bounds handles, use the active tool',
+  },
+  { input: 'Right Laser + A', action: 'Right mouse button (tool menus and cancel)' },
   { input: 'Walk In Your Room', action: 'The body follows you; walls push you back' },
   {
     input: 'Grip (Or Make A Fist)',

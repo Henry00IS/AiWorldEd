@@ -1,5 +1,7 @@
 import { VrGrappleFeature } from '@/vr/grapple/vr_grapple_feature.js';
 import { VrKeyboardFeature } from '@/vr/keyboard/vr_keyboard_feature.js';
+import { VrPointerFeature } from '@/vr/pointer/vr_pointer_feature.js';
+import { vrPointerSurfaceViewport } from '@/vr/pointer/vr_pointer_surface_viewport.js';
 import type { VrSessionRuntime } from '@/vr/session/vr_session_runtime.js';
 import { VrToyFeature } from '@/vr/toys/vr_toy_feature.js';
 import type { VrFeature } from '@/vr/vr_feature.js';
@@ -17,8 +19,19 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
   void host;
   const balls = runtime.player.getBallSystem();
   const world = runtime.player.getCollisionWorld();
+  const pointer = new VrPointerFeature(
+    {
+      surface: vrPointerSurfaceViewport(runtime.lease),
+      claimCamera: () => {
+        runtime.isCameraPlacedByFeature = true;
+      },
+      isTeleportAiming: () => runtime.locomotion.getIsTeleportAiming(),
+    },
+    runtime.layer,
+  );
   return [
     new VrKeyboardFeature(balls, runtime.locomotion),
+    pointer,
     new VrGrappleFeature(world, runtime.locomotion.body, runtime.layer, balls),
     new VrToyFeature(balls, runtime.layer),
   ];
