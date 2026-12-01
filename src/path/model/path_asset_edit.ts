@@ -2,6 +2,7 @@ import {
   PATH_ASSET_ARC_AXIS,
   PATH_ASSET_ARC_DEGREES,
   pathAssetFromData,
+  pathAssetTilt,
   type PathAsset,
   type PathAssetPoint,
   type PathAssetSegment,
@@ -33,21 +34,38 @@ export function pathAssetPointMove(path: PathAsset, index: number, point: PathAs
 
 /**
  * Adds a point after another. A point added after the end of an open path gets
- * a straight stretch; one added inside a stretch splits it into two of its
- * kind.
+ * a straight stretch and the twist of the end; one added inside a stretch
+ * splits it into two of its kind and twists halfway between its ends.
  *
  * @param path Path.
  * @param after Index of the point the new one follows.
  * @param point New point.
+ * @param tilt Twist of the new point, or undefined for the one described.
  * @returns Changed path.
  */
-export function pathAssetPointInsert(path: PathAsset, after: number, point: PathAssetPoint): PathAsset {
+export function pathAssetPointInsert(path: PathAsset, after: number, point: PathAssetPoint, tilt?: number): PathAsset {
   const points = [...path.points];
   points.splice(after + 1, 0, point);
   const segments = [...path.segments];
   const split = path.segments[after];
   segments.splice(split ? after + 1 : after, 0, split ?? { kind: 'Straight' });
-  return pathAssetFromData({ points, segments, closed: path.closed }) ?? path;
+  const tilts = path.points.map((_, index) => pathAssetTilt(path, index));
+  tilts.splice(after + 1, 0, tilt ?? pathAssetInsertTilt(path, after, split !== undefined));
+  return pathAssetFromData({ points, segments, closed: path.closed, tilts }) ?? path;
+}
+
+/**
+ * Returns the twist a point added after another gets: halfway between the ends
+ * of the stretch it splits, or the twist of the end it follows.
+ *
+ * @param path Path.
+ * @param after Index of the point the new one follows.
+ * @param inside True when the new point splits a stretch.
+ * @returns Twist in degrees.
+ */
+function pathAssetInsertTilt(path: PathAsset, after: number, inside: boolean): number {
+  const from = pathAssetTilt(path, after);
+  return inside ? (from + pathAssetTilt(path, (after + 1) % path.points.length)) / 2 : from;
 }
 
 /**
@@ -65,6 +83,7 @@ export function pathAssetPointRemove(path: PathAsset, index: number): PathAsset 
     points: path.points.filter((_, at) => at !== index),
     segments: path.segments.filter((_, at) => at !== leaving),
     closed: path.closed,
+    tilts: path.tilts?.filter((_, at) => at !== index),
   });
 }
 

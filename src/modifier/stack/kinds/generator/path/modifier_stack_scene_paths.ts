@@ -118,8 +118,8 @@ export function modifierStackScenePathsFollowed(inputs: Readonly<Record<string, 
 }
 
 /**
- * Returns a Path object's path in other coordinates: points move along, and
- * handle offsets and arc axes turn along.
+ * Returns a Path object's path in other coordinates: points move along, handle
+ * offsets and arc axes turn along, and twists stay.
  *
  * @param node Path object.
  * @param worldToTarget Matrix from the world to the coordinates wanted.
@@ -133,6 +133,7 @@ function modifierStackScenePathIn(node: THREE.Object3D, worldToTarget: THREE.Mat
     points: path.points.map((point) => modifierStackScenePathRound(new THREE.Vector3(...point).applyMatrix4(matrix))),
     segments: path.segments.map((segment) => modifierStackScenePathSegmentTurn(segment, turn)),
     closed: path.closed,
+    ...(path.tilts ? { tilts: path.tilts } : {}),
   };
 }
 

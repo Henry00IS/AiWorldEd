@@ -32,12 +32,8 @@ function snapScene(kinds: { vertex?: boolean; edge?: boolean; face?: boolean }, 
   edited.position.set(-3, 3, 0);
   world.add(target, edited);
   world.updateMatrixWorld(true);
-  const policy = new SnapPolicy();
-  policy.setVertexEnabled(kinds.vertex === true);
-  policy.setEdgeEnabled(kinds.edge === true);
-  policy.setFaceEnabled(kinds.face === true);
   const controller = new SnapDragController(
-    policy,
+    snapPolicy(kinds),
     new GridSnap(user, 1),
     () => world,
     () => null,
