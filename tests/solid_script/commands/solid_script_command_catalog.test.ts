@@ -339,6 +339,9 @@ describe('solid script command catalog', () => {
     expect(fallback('rotate_to', 'to')).toBe('0, 0, 0');
     expect(fallback('scale_by', 'by')).toBe('1, 1, 1');
     expect(fallback('linear_extrude', 'scale')).toBe('1, 1');
+    expect(fallback('randomize', 'move')).toBe('0, 0, 0');
+    expect(fallback('randomize', 'turn')).toBe('0, 0, 0');
+    expect(fallback('randomize', 'scale')).toBe('1');
     const plain = JSON.stringify(run({ command: 'cube' }).shapes);
     expect(JSON.stringify(run({ command: 'transform' }, { command: 'cube' }, { command: 'end' }).shapes)).toBe(plain);
     const selected = [{ command: 'cube' }, { command: 'select_objects' }, { command: 'move_by' }];
@@ -349,6 +352,9 @@ describe('solid script command catalog', () => {
     ).toBe(plain);
     expect(
       JSON.stringify(run({ command: 'cube' }, { command: 'select_objects' }, { command: 'scale_by' }).shapes),
+    ).toBe(plain);
+    expect(
+      JSON.stringify(run({ command: 'cube' }, { command: 'select_objects' }, { command: 'randomize' }).shapes),
     ).toBe(plain);
   });
 
