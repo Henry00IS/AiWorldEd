@@ -477,7 +477,7 @@ export class PlayerBodyState {
   ): void {
     this.tickCoyoteTime(deltaSeconds);
     this.tickGroundSnapSuppression(deltaSeconds);
-    this.gravity?.prepare(this, world, deltaSeconds);
+    this.gravity?.prepare(this, world, look, deltaSeconds);
     this.basisRefresh(look);
     if (this.stanceHold(inputManager, look, world, deltaSeconds)) return this.facingFinish(look, deltaSeconds, true);
     this.applyJumpEdge(inputManager);

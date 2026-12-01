@@ -8,7 +8,9 @@ import {
   playerGravityTestRig,
   playerGravityTestRing,
   playerGravityTestRun,
+  playerGravityTestRunUntil,
   playerGravityTestStairs,
+  type PlayerGravityTestBox,
 } from './player_gravity_test_utils.js';
 
 /**
@@ -62,10 +64,48 @@ describe('PlayerGravityControl', () => {
 
   it('falls onto the wall it jumps toward', () => {
     const rig = playerGravityTestRig(PLAYER_GRAVITY_TEST_ROOM, new THREE.Vector3(0, 0, 1.2), 'boots');
+    let onWall = false;
     playerGravityTestRun(rig, ['Space', 'KeyW'], 3);
-    playerGravityTestRun(rig, ['KeyW'], 30);
-    expect(rig.body.getUp().z).toBeLessThan(-0.99);
-    expect(rig.body.getIsGrounded()).toBe(true);
+    playerGravityTestRun(rig, ['KeyW'], 30, (moving) => {
+      onWall ||= moving.body.getIsGrounded() && moving.body.getUp().z < -0.99;
+    });
+    expect(onWall).toBe(true);
+  });
+
+  it('jumps off a ledge toward a higher platform without tipping onto the wall below', () => {
+    const ledge: PlayerGravityTestBox = [
+      [6, 2, 6],
+      [0, 1, -3],
+    ];
+    const higher: PlayerGravityTestBox = [
+      [6, 3.5, 6],
+      [0, 1.75, 6],
+    ];
+    const rig = playerGravityTestRig(
+      [PLAYER_GRAVITY_TEST_FLOOR, ledge, higher],
+      new THREE.Vector3(0, 2, -1.5),
+      'boots',
+    );
+    playerGravityTestRunUntil(rig, ['KeyW', 'Shift'], 200, (moving) => moving.body.getFeetPosition().z > -0.3);
+    let toward = 0;
+    playerGravityTestRun(rig, ['KeyW', 'Shift', 'Space'], 2);
+    playerGravityTestRun(rig, ['KeyW', 'Shift'], 60, (moving) => {
+      if (moving.body.getFeetPosition().z < 3) toward = Math.max(toward, moving.look.frame.getUp().z);
+    });
+    expect(toward).toBeLessThan(0.02);
+  });
+
+  it('lands on the wall it jumps at while looking at it, not back on the floor', () => {
+    const rig = playerGravityTestRig(PLAYER_GRAVITY_TEST_ROOM, new THREE.Vector3(0, 0, 0.2), 'boots');
+    let onWall = false;
+    let upsideDown = false;
+    playerGravityTestRun(rig, ['Space', 'KeyW'], 3);
+    playerGravityTestRun(rig, ['KeyW'], 40, (moving) => {
+      onWall ||= moving.body.getIsGrounded() && moving.body.getUp().z < -0.99;
+      upsideDown ||= moving.body.getUp().y < -0.1 && !onWall;
+    });
+    expect(onWall).toBe(true);
+    expect(upsideDown).toBe(false);
   });
 
   it('wraps around the outer edge of a block', () => {

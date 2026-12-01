@@ -14,9 +14,10 @@ export interface PlayerBodyGravity {
    *
    * @param body Body.
    * @param world Collision world.
+   * @param look Look state (where the player looks).
    * @param deltaSeconds Step in seconds.
    */
-  prepare(body: PlayerBodyState, world: PlayerCollisionWorld, deltaSeconds: number): void;
+  prepare(body: PlayerBodyState, world: PlayerCollisionWorld, look: PlayerLookState, deltaSeconds: number): void;
   /**
    * Runs after the body moved: may carry it onto another surface.
    *

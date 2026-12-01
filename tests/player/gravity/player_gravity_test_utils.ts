@@ -102,6 +102,24 @@ export function playerGravityTestRun(
 }
 
 /**
+ * Steps a rig at 60 steps per second with keys held until a condition holds.
+ *
+ * @param rig Rig.
+ * @param keys Held keys.
+ * @param steps Most steps.
+ * @param done Checked after every step.
+ */
+export function playerGravityTestRunUntil(
+  rig: PlayerGravityTestRig,
+  keys: readonly string[],
+  steps: number,
+  done: (rig: PlayerGravityTestRig) => boolean,
+): void {
+  const input = playerGravityTestInput(keys);
+  for (let step = 0; step < steps && !done(rig); step++) rig.body.update(input, rig.look, rig.world, 1 / 60);
+}
+
+/**
  * Builds a ring of slabs around the x axis, a round little planet seen from the
  * side.
  *

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PlayerCollisionWorld } from '@/player/collision/player_collision_world.js';
+import type { PlayerLookState } from '@/player/look/player_look_state.js';
 import type { PlayerBodyGravity } from '@/player/movement/player_body_hooks.js';
 import type { PlayerBodyState } from '@/player/movement/player_body_state.js';
 import {
@@ -17,6 +18,7 @@ import {
   PLAYER_GRAVITY_WRAP_REACH_METERS,
 } from './player_gravity_constants.js';
 import { PlayerGravityField, playerGravityFits } from './player_gravity_field.js';
+import { createPlayerGravityHeading } from './player_gravity_heading.js';
 import { PLAYER_GRAVITY_GEAR_DEFAULT, type PlayerGravityGear } from './player_gravity_gear.js';
 import { playerGravityLandingSeconds, playerGravityRightingRate } from './player_gravity_landing.js';
 import { playerGravityTurnToward } from './player_gravity_turn.js';
@@ -42,6 +44,7 @@ const WALL_STEP_MIN_INTENT = 0.5;
 export class PlayerGravityControl implements PlayerBodyGravity {
   private gear: PlayerGravityGear = PLAYER_GRAVITY_GEAR_DEFAULT;
   private readonly field = new PlayerGravityField();
+  private readonly heading = createPlayerGravityHeading();
   private wasGrounded = false;
   private readonly turn = new THREE.Quaternion();
   private readonly probe = new THREE.Vector3();
@@ -74,13 +77,14 @@ export class PlayerGravityControl implements PlayerBodyGravity {
    *
    * @param body Body.
    * @param world Collision world.
+   * @param look Look state (where the player looks).
    * @param deltaSeconds Step in seconds.
    */
-  prepare(body: PlayerBodyState, world: PlayerCollisionWorld, deltaSeconds: number): void {
+  prepare(body: PlayerBodyState, world: PlayerCollisionWorld, look: PlayerLookState, deltaSeconds: number): void {
     this.wasGrounded = body.getIsGrounded();
     if (body.getIsPulled()) this.field.forget();
     if (body.getIsHolding()) return;
-    if (this.booted(body) && this.bootsPrepare(body, world, deltaSeconds)) return;
+    if (this.booted(body) && this.bootsPrepare(body, world, look, deltaSeconds)) return;
     this.fallPrepare(body, world, deltaSeconds);
   }
 
@@ -109,34 +113,57 @@ export class PlayerGravityControl implements PlayerBodyGravity {
   }
 
   /**
-   * Boots pull: the ground's slope while standing, the nearest surface while
-   * airborne.
+   * Boots pull: the ground's slope while standing, the likeliest wanted surface
+   * while airborne.
    *
    * @param body Body.
    * @param world Collision world.
+   * @param look Look state.
    * @param deltaSeconds Step in seconds.
    * @returns False when no surface is near (world gravity takes over).
    */
-  private bootsPrepare(body: PlayerBodyState, world: PlayerCollisionWorld, deltaSeconds: number): boolean {
+  private bootsPrepare(
+    body: PlayerBodyState,
+    world: PlayerCollisionWorld,
+    look: PlayerLookState,
+    deltaSeconds: number,
+  ): boolean {
+    if (!body.getIsGrounded()) return this.airPrepare(body, world, look, deltaSeconds);
     const up = body.getUp();
-    if (body.getIsGrounded()) {
-      const ground = this.groundNormal(body, world);
-      if (ground)
-        body.turnUp(
-          playerGravityTurnToward(up, ground, PLAYER_GRAVITY_GROUND_TURN_RADIANS_PER_SECOND * deltaSeconds, this.turn),
-          true,
-        );
-      body.getAcceleration().copy(body.getUp()).multiplyScalar(-PLAYER_GRAVITY_FIELD_PULL_METERS_PER_SECOND_SQUARED);
-      return true;
-    }
-    const sample = this.field.sample(world, body.getFeetPosition(), up);
+    const ground = this.groundNormal(body, world);
+    if (ground)
+      body.turnUp(
+        playerGravityTurnToward(up, ground, PLAYER_GRAVITY_GROUND_TURN_RADIANS_PER_SECOND * deltaSeconds, this.turn),
+        true,
+      );
+    body.getAcceleration().copy(body.getUp()).multiplyScalar(-PLAYER_GRAVITY_FIELD_PULL_METERS_PER_SECOND_SQUARED);
+    return true;
+  }
+
+  /**
+   * Boots pull in the air: toward the surface the player most likely wants,
+   * judged by distance, flight and look.
+   *
+   * @param body Body.
+   * @param world Collision world.
+   * @param look Look state.
+   * @param deltaSeconds Step in seconds.
+   * @returns False when no surface is near (world gravity takes over).
+   */
+  private airPrepare(
+    body: PlayerBodyState,
+    world: PlayerCollisionWorld,
+    look: PlayerLookState,
+    deltaSeconds: number,
+  ): boolean {
+    const up = body.getUp();
+    body.copyVelocityTo(this.heading.velocity);
+    look.copyLookForwardTo(this.heading.look);
+    const sample = this.field.sample(world, body.getFeetPosition(), up, this.heading);
     if (!sample) return false;
     body.getAcceleration().copy(sample.up).multiplyScalar(-PLAYER_GRAVITY_FIELD_PULL_METERS_PER_SECOND_SQUARED);
-    body.turnUp(
-      playerGravityTurnToward(up, sample.up, PLAYER_GRAVITY_AIR_TURN_RADIANS_PER_SECOND * deltaSeconds, this.turn),
-      false,
-      true,
-    );
+    const turn = PLAYER_GRAVITY_AIR_TURN_RADIANS_PER_SECOND * deltaSeconds;
+    body.turnUp(playerGravityTurnToward(up, sample.up, turn, this.turn), false, true);
     return true;
   }
 
