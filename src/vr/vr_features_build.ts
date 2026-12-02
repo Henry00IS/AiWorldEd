@@ -70,6 +70,7 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     invertedWorldIsOn: () => host.invertedWorldIsOn?.() ?? false,
     invertedWorldSet: (inverted) => host.invertedWorldSet?.(inverted),
     transformApply: (action) => host.transformApply?.(action),
+    modifierEdit: (edit) => host.modifierEdit?.(edit),
     overlayToggle: (overlay) => host.overlayToggle?.(overlay),
     overlayIsOn: (overlay) => host.overlayIsOn?.(overlay) ?? false,
     toolbarIsOn: (title) => host.toolbarIsOn?.(title) ?? false,

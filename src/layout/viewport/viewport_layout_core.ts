@@ -1,4 +1,5 @@
 import { solidScriptSystemHostInstall } from '@/solid_script/ui/solid_script_system_host.js';
+import { vrModifierCommandBuild, vrModifierTarget, type VrModifierEdit } from '@/vr/workbench/vr_workbench_modifiers.js';
 import type { VrWorkbenchEditHost } from '@/vr/workbench/vr_workbench_catalog_edit.js';
 import { vrColorCommandBuild, vrColorOf } from '@/vr/workbench/vr_workbench_colors.js';
 import { vrBakeableGenerators } from '@/vr/workbench/vr_workbench_solid.js';
@@ -1391,6 +1392,7 @@ export abstract class ViewportLayoutCore {
       invertedWorldIsOn: () => this.solidModelController?.isInvertedWorldForSelection() ?? false,
       invertedWorldSet: (inverted) => this.solidModelController?.setInvertedWorldForSelection(inverted),
       transformApply: (action) => this.vrTransformApply(action),
+      modifierEdit: (edit) => this.vrModifierEdit(edit),
       overlayToggle: (overlay) => this.getPrimaryPerspectiveViewport()?.getViewportToolbar().overlayToggle(overlay),
       overlayIsOn: (overlay) =>
         this.getPrimaryPerspectiveViewport()?.getViewportToolbar().isOverlayActive(overlay) ?? false,
@@ -1431,6 +1433,22 @@ export abstract class ViewportLayoutCore {
     this.refreshOutliner();
     this.refreshAfterWorldMutation();
     this.showStatusMessage(`Converted ${volumes.length} shape(s) to brushes`);
+  }
+
+  /**
+   * Edits the selected object's modifier stack from the VR bench (one undo
+   * step), as the inspector's Add Modifier menu does.
+   *
+   * @param edit Stack edit.
+   */
+  protected vrModifierEdit(edit: VrModifierEdit): void {
+    const target = vrModifierTarget(this.selectionManager.getAllSelectedObjectsAsArray());
+    if (!target) return this.showStatusMessage('Select one brush, group or modifier volume');
+    const command = vrModifierCommandBuild(target, edit);
+    if (!command) return this.showStatusMessage(edit.kind === 'add' ? 'The modifier stack is full' : 'No modifier to remove');
+    this.commandStack.push(command);
+    this.refreshAfterWorldMutation();
+    this.showStatusMessage(edit.kind === 'add' ? 'Added a modifier' : 'Removed the last modifier');
   }
 
   /**

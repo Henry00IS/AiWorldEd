@@ -1,4 +1,5 @@
 import { MODIFIER_GENERATOR_NODE_KINDS } from '@/modifier/stack/modifier_generator_node.js';
+import { vrWorkbenchCatalogModifiers, type VrWorkbenchModifierHost } from './vr_workbench_modifiers.js';
 import { modifierStackKindFind } from '@/modifier/stack/modifier_stack_catalog.js';
 import type { KeyboardShortcutAction } from '@/settings/store/settings_types.js';
 import type { ViewportToolbarOverlay } from '@/ui/viewport_chrome/viewport_toolbar.js';
@@ -52,7 +53,11 @@ export interface VrWorkbenchTexture {
 }
 
 /** What the editing tabs need from the editor (each optional: tabs shrink). */
-export interface VrWorkbenchEditHost extends VrWorkbenchColorHost, VrWorkbenchSolidHost, VrWorkbenchTransformHost {
+export interface VrWorkbenchEditHost
+  extends VrWorkbenchColorHost,
+    VrWorkbenchSolidHost,
+    VrWorkbenchTransformHost,
+    VrWorkbenchModifierHost {
   /** Runs a configured keyboard shortcut as if pressed. */
   shortcutRun?: (action: KeyboardShortcutAction) => boolean;
   /** Adds a solid model brush in front of the camera. */
@@ -230,6 +235,7 @@ export function vrWorkbenchCatalogEdit(host: VrWorkbenchEditHost): VrWorkbenchTo
   return [
     ...vrWorkbenchCatalogTransform(host),
     ...vrWorkbenchShapeTools(host),
+    ...vrWorkbenchCatalogModifiers(host),
     ...vrWorkbenchTextureTools(host),
     ...vrWorkbenchCatalogColors(host),
     ...vrWorkbenchViewTools(host),

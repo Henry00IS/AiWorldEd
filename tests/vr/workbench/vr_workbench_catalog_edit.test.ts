@@ -33,6 +33,7 @@ function editHost(): Required<VrWorkbenchEditHost> {
     invertedWorldIsOn: () => false,
     invertedWorldSet: vi.fn(),
     transformApply: vi.fn(),
+    modifierEdit: vi.fn(),
     overlayToggle: vi.fn(),
     overlayIsOn: () => true,
   };
