@@ -51,6 +51,20 @@ describe('ConvexPolygonClipper', () => {
     expect(clipped.length).toBe(4);
   });
 
+  it('emits the table-stored vertex objects so rings share them', () => {
+    const table = new HashedVertexTable();
+    const plane = new SolidPlane(new THREE.Vector3(1, 0, 0), 0);
+    const first = ConvexPolygonClipper.clipByPlane(unitSquare(), plane, SOLID_FAT_PLANE_EPSILON, table);
+    const second = ConvexPolygonClipper.clipByPlane(unitSquare(), plane, SOLID_FAT_PLANE_EPSILON, table);
+    const stored = new Set(table.verticesFrom(0));
+    for (const point of [...first.inside, ...first.outside, ...second.inside, ...second.outside]) {
+      expect(stored.has(point)).toBe(true);
+    }
+    const firstCut = first.inside.filter((point) => Math.abs(point.x) < 1e-9);
+    const secondCut = second.inside.filter((point) => Math.abs(point.x) < 1e-9);
+    for (const point of secondCut) expect(firstCut).toContain(point);
+  });
+
   it('welds clip intersections through a shared vertex table', () => {
     const table = new HashedVertexTable();
     const plane = new SolidPlane(new THREE.Vector3(1, 0, 0), 0);

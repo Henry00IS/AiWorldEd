@@ -262,14 +262,16 @@ export class ConvexPolygonClipper {
   }
 
   /**
-   * Returns a snapped point when a vertex table is provided, otherwise a plain
-   * clone.
+   * Returns the welded stored vertex when a vertex table is provided, otherwise
+   * a plain clone.
    *
    * @param point Source point.
    * @param vertexTable Optional welder; when present, snaps the point.
    * @param _forceSnap Unused; snap always occurs when a vertex table is
    *   present.
-   * @returns Point suitable for ring storage.
+   * @returns Point suitable for ring storage. With a vertex table this is the
+   *   stored welded vertex itself, shared with other rings and never to be
+   *   mutated, so a ring costs no new vector per vertex.
    */
   private static emitVertex(
     point: THREE.Vector3,
@@ -278,7 +280,7 @@ export class ConvexPolygonClipper {
   ): THREE.Vector3 {
     void _forceSnap;
     if (vertexTable) {
-      return vertexTable.snap(point);
+      return vertexTable.weldShared(point);
     }
     return point.clone();
   }
