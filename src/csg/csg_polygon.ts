@@ -15,6 +15,7 @@ export class CsgPolygon {
   private planeConstant: number;
   private surfaceMapping: FaceTextureMapping | null;
   private uvs: CsgCornerUv[] | null;
+  private sourceSlot: number;
 
   /**
    * Creates a polygon from three or more vertices that share a plane.
@@ -34,6 +35,7 @@ export class CsgPolygon {
     this.planeNormal = plane.normal;
     this.planeConstant = plane.constant;
     this.surfaceMapping = surfaceMapping ? cloneFaceTextureMapping(surfaceMapping) : null;
+    this.sourceSlot = -1;
   }
 
   /**
@@ -42,7 +44,28 @@ export class CsgPolygon {
    * @returns A new CsgPolygon with copied vertices and mapping.
    */
   clone(): CsgPolygon {
-    return new CsgPolygon(this.vertices, this.surfaceMapping, this.uvs);
+    const copy = new CsgPolygon(this.vertices, this.surfaceMapping, this.uvs);
+    copy.sourceSlot = this.sourceSlot;
+    return copy;
+  }
+
+  /**
+   * Returns the index of the input polygon this one was cut from, or -1 when
+   * none was set.
+   *
+   * @returns Source slot index.
+   */
+  getSourceSlot(): number {
+    return this.sourceSlot;
+  }
+
+  /**
+   * Sets the index of the input polygon this one was cut from.
+   *
+   * @param slot Source slot index, or -1.
+   */
+  setSourceSlot(slot: number): void {
+    this.sourceSlot = slot;
   }
 
   /** Reverses vertex winding and negates the plane normal and constant. */

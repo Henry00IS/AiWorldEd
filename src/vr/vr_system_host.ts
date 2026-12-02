@@ -41,6 +41,11 @@ export interface VrSystemHost {
   editModeEnter?: () => void;
   /** Picks what Edit Mode selects: vertices, edges or faces. */
   componentModeSet?: (mode: EditorComponentMode) => void;
+  /**
+   * Whether the editor is computing a fired tool off the main thread (a mesh
+   * boolean).
+   */
+  isEditorWorking?: () => boolean;
   /** Makes the selected solid brushes and groups add, subtract or intersect. */
   brushOperationSet?: (operation: SolidOperation) => void;
   /**

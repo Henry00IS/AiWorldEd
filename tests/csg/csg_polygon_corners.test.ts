@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CsgBooleanOps, CsgOperation } from '@/csg/csg_boolean_ops.js';
+import { CsgBooleanOps } from '@/csg/csg_boolean_ops.js';
+import { CsgOperation } from '@/csg/csg_operation.js';
 import { CsgPolygon } from '@/csg/csg_polygon.js';
 
 /**

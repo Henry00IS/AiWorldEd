@@ -1339,6 +1339,7 @@ export abstract class ViewportLayoutCore {
         editModeEnter: () => !this.isEditModeActive() && this.toolsPaletteController?.toggleInteractionMode(),
         componentModeSet: (mode) => this.toolsPaletteController?.setComponentMode(mode),
         brushOperationSet: (operation) => this.solidModelController?.setOperationOnSelection(operation),
+        isEditorWorking: () => this.csgActionHandler?.isBooleanWorking() ?? false,
         desktopOverlaysShow: (isShown) => this.cadRulerSystem.setSuspended(!isShown),
         liveCsgBudgetSet: (budgetMs) => this.solidModelController?.setLiveBudget(budgetMs),
       },

@@ -217,4 +217,59 @@ describe('VrToolgunFeature', () => {
     gun.dispose();
     bench.dispose();
   });
+
+  it('Shows Working on the display while the editor computes a fired tool, then ticks the hand', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench, load } = benchBuild(fixture);
+    const laser: VrToolgunLaser = { emitter: null, carrier: null, suppressClicks: false };
+    let isWorking = false;
+    const gun = new VrToolgunFeature(
+      bench,
+      laser,
+      load,
+      fixture.layer,
+      vi.fn(),
+      (run) => run(),
+      () => false,
+      () => isWorking,
+    );
+    const features = [bench, gun];
+    pressB(fixture, features);
+    const rest = new THREE.Vector3();
+    bench.holsterWorld(rest, new THREE.Quaternion());
+    fixture.buttons('right', { squeeze: 1 });
+    fixture.frame(features, 1 / 90, () => vrHandAt(fixture.hands.right, rest));
+    const glow = gunGlowMaterial(fixture);
+    const idleColor = glow.color.getHex();
+    isWorking = true;
+    fixture.frame(features, 0.1);
+    fixture.frame(features, 0.1);
+    expect(glow.color.getHex()).not.toBe(idleColor);
+    const pulses = fixture.hapticPulses('right');
+    isWorking = false;
+    fixture.frame(features);
+    expect(glow.color.getHex()).toBe(idleColor);
+    expect(fixture.hapticPulses('right')).toBe(pulses + 1);
+    gun.dispose();
+    bench.dispose();
+  });
 });
+
+/**
+ * Finds the toolgun's glowing emitter material.
+ *
+ * @param fixture Feature fixture.
+ * @returns Emitter material.
+ */
+function gunGlowMaterial(fixture: VrFeatureFixture): THREE.MeshBasicMaterial {
+  const gun = fixture.helpers.getObjectByName('VR Toolgun');
+  const glows: THREE.MeshBasicMaterial[] = [];
+  gun?.traverse((child) => {
+    if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshBasicMaterial && !child.material.map) {
+      if (!child.material.transparent) glows.push(child.material);
+    }
+  });
+  const glow = glows[0];
+  if (!glow) throw new Error('toolgun has no glow');
+  return glow;
+}

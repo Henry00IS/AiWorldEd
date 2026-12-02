@@ -74,6 +74,7 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
       (message) => host.showStatusMessage(message),
       defer,
       () => host.editorWindow()?.isToolBusy ?? false,
+      () => host.isEditorWorking?.() ?? false,
     ),
     pointer,
     new VrGrappleFeature(world, runtime.locomotion.body, runtime.layer, balls),

@@ -1,14 +1,8 @@
 import * as THREE from 'three';
 import { CsgPolygon } from './csg_polygon.js';
 import { BuilderCsgMesh } from './builder_csg_mesh.js';
-import { CsgBspNode } from './csg_bsp_node.js';
-
-/** Supported CSG boolean operation kinds. */
-export enum CsgOperation {
-  UNION = 'union',
-  SUBTRACT = 'subtract',
-  INTERSECT = 'intersect',
-}
+import { csgBooleanPolygonsOperate } from './csg_boolean_polygons.js';
+import { CsgOperation } from './csg_operation.js';
 
 /**
  * Performs BSP-based CSG boolean operations on mesh pairs. Suitable for
@@ -53,69 +47,7 @@ export class CsgBooleanOps {
    * @returns Resulting polygons.
    */
   operatePolygons(polygonsA: CsgPolygon[], polygonsB: CsgPolygon[], operation: CsgOperation): CsgPolygon[] {
-    const a = new CsgBspNode(polygonsA.filter((polygon) => polygon.hasArea()).map((polygon) => polygon.clone()));
-    const b = new CsgBspNode(polygonsB.filter((polygon) => polygon.hasArea()).map((polygon) => polygon.clone()));
-    if (operation === CsgOperation.UNION) {
-      return this.computeUnion(a, b);
-    }
-    if (operation === CsgOperation.SUBTRACT) {
-      return this.computeSubtract(a, b);
-    }
-    return this.computeIntersect(a, b);
-  }
-
-  /**
-   * Computes A ∪ B.
-   *
-   * @param a BSP for mesh A.
-   * @param b BSP for mesh B.
-   * @returns Union polygons.
-   */
-  private computeUnion(a: CsgBspNode, b: CsgBspNode): CsgPolygon[] {
-    a.clipTo(b);
-    b.clipTo(a);
-    b.invert();
-    b.clipTo(a);
-    b.invert();
-    a.build(b.allPolygons());
-    return a.allPolygons();
-  }
-
-  /**
-   * Computes A − B.
-   *
-   * @param a BSP for mesh A.
-   * @param b BSP for mesh B.
-   * @returns Difference polygons.
-   */
-  private computeSubtract(a: CsgBspNode, b: CsgBspNode): CsgPolygon[] {
-    a.invert();
-    a.clipTo(b);
-    b.clipTo(a);
-    b.invert();
-    b.clipTo(a);
-    b.invert();
-    a.build(b.allPolygons());
-    a.invert();
-    return a.allPolygons();
-  }
-
-  /**
-   * Computes A ∩ B.
-   *
-   * @param a BSP for mesh A.
-   * @param b BSP for mesh B.
-   * @returns Intersection polygons.
-   */
-  private computeIntersect(a: CsgBspNode, b: CsgBspNode): CsgPolygon[] {
-    a.invert();
-    b.clipTo(a);
-    b.invert();
-    a.clipTo(b);
-    b.clipTo(a);
-    a.build(b.allPolygons());
-    a.invert();
-    return a.allPolygons();
+    return csgBooleanPolygonsOperate(polygonsA, polygonsB, operation);
   }
 
   /**
@@ -124,7 +56,7 @@ export class CsgBooleanOps {
    * @param mesh The mesh to inspect.
    * @returns The color hex, or white when unavailable.
    */
-  private extractMeshColor(mesh: THREE.Mesh): number {
+  extractMeshColor(mesh: THREE.Mesh): number {
     const material = mesh.material;
     if (material && !Array.isArray(material) && 'color' in material) {
       const color = (material as THREE.MeshStandardMaterial).color;

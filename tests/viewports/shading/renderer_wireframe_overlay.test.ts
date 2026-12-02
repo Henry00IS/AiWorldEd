@@ -50,10 +50,16 @@ describe('RendererWireframeOverlay', () => {
       expect(renderer.getOverlayForMesh(emptyMesh)).toBeUndefined();
     });
 
-    it('should use EdgesGeometry for line creation', () => {
+    it('draws the crease edges EdgesGeometry finds, built once for every viewport', () => {
       renderer.setMeshes([meshA]);
       const overlay = renderer.getOverlayForMesh(meshA)!;
-      expect(overlay.geometry instanceof THREE.EdgesGeometry).toBe(true);
+      const expected = new THREE.EdgesGeometry(meshA.geometry, 1).getAttribute('position').array;
+      const drawn = overlay.geometry.getAttribute('position').array;
+      expect(Array.from(drawn)).toEqual(Array.from(expected));
+      const otherViewport = new RendererWireframeOverlay(new THREE.Scene());
+      otherViewport.setMeshes([meshA]);
+      expect(otherViewport.getOverlayForMesh(meshA)?.geometry.getAttribute('position').array).toBe(drawn);
+      otherViewport.dispose();
     });
 
     it('should use the correct orange line color', () => {

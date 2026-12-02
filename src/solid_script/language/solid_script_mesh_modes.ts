@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CsgBooleanOps, CsgOperation } from '@/csg/csg_boolean_ops.js';
+import { CsgBooleanOps } from '@/csg/csg_boolean_ops.js';
+import { CsgOperation } from '@/csg/csg_operation.js';
 import { CsgPolygon } from '@/csg/csg_polygon.js';
 import { solidScriptShapeMeshes, type SolidScriptShapeMesh, type SolidScriptUv } from './solid_script_mesh.js';
 import type { SolidScriptShape } from './solid_script_shape.js';

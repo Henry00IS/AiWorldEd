@@ -4,6 +4,10 @@ import { SELECTION_HIGHLIGHT_USERDATA_KEY } from '@/selection/object/selection_h
 import { hasEdgeBuildableGeometry } from '@/utils/mesh_edge_sync.js';
 import { SOLID_BRUSH_USERDATA_KEY } from '@/solid/model/solid_brush_visual.js';
 import { isEditModeWireframeSuppressed } from '@/utils/edit_mode_wireframe_suppress.js';
+import {
+  UTILS_EDGES_THRESHOLD_OUTLINE_DEGREES,
+  utilsEdgesGeometryCached,
+} from '@/utils/utils_edges_positions_cache.js';
 
 /**
  * Renders wireframe overlays on top of the viewport scene. Overlays are
@@ -170,7 +174,7 @@ export class RendererWireframeOverlay {
    * @param mesh The source mesh to generate edges from.
    */
   private addMeshOverlay(mesh: THREE.Mesh): void {
-    const edgesGeometry = new THREE.EdgesGeometry(mesh.geometry);
+    const edgesGeometry = utilsEdgesGeometryCached(mesh.geometry, UTILS_EDGES_THRESHOLD_OUTLINE_DEGREES);
     const lineSegments = new THREE.LineSegments(edgesGeometry, this.lineMaterial);
     lineSegments.userData['isWireframeOverlay'] = true;
     lineSegments.renderOrder = 997;

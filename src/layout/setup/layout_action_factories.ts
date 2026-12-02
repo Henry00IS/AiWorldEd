@@ -1,6 +1,6 @@
 import type { ToolbarMenuEntry } from '@/ui/menu/menu_types.js';
 import * as THREE from 'three';
-import { CsgOperation } from '@/csg/csg_boolean_ops.js';
+import { CsgOperation } from '@/csg/csg_operation.js';
 import { EditorShellOutlinerActions, EditorToolbarActions } from '@/layout/shell/builder_editor_shell.js';
 import {
   applyOutlinerRename,

@@ -11,6 +11,7 @@ export const DESKTOP_VIEW_WORKERS = {
   project_history_thumbnail_worker: 'src/project/history/thumbnail/project_history_thumbnail_worker.ts',
   offscreen_capture_thumbnail_worker: 'src/viewports/capture/offscreen_capture_thumbnail_worker.ts',
   image_manager_thumbnail_worker: 'src/texture/image_manager/image_manager_thumbnail_worker.ts',
+  csg_boolean_worker: 'src/csg/worker/csg_boolean_worker.ts',
 } as const;
 
 /** Name of a worker the desktop app ships. */

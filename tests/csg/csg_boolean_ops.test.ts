@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
-import { CsgBooleanOps, CsgOperation } from '@/csg/csg_boolean_ops.js';
+import { CsgBooleanOps } from '@/csg/csg_boolean_ops.js';
+import { CsgOperation } from '@/csg/csg_operation.js';
 import { BuilderCsgMesh } from '@/csg/builder_csg_mesh.js';
 import { TerrainGenerator } from '@/terrain/terrain_generator.js';
 

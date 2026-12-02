@@ -12,5 +12,6 @@ export const VR_THEME = {
   displayBackground: '#05080f',
   displayText: '#ffb070',
   displayMuted: '#6d7d96',
+  displayWorking: '#ffe27a',
   skin: 0xd9a385,
 } as const;

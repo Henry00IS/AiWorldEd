@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { HandlerCsgAction, resolveMeshCsgResultName } from '@/tools/csg/handler_csg_action.js';
 import { ManagerSelection } from '@/selection/object/manager_selection.js';
 import { CommandStack } from '@/commands/command_stack.js';
-import { CsgOperation } from '@/csg/csg_boolean_ops.js';
+import { CsgOperation } from '@/csg/csg_operation.js';
 import { SOLID_BRUSH_USERDATA_KEY } from '@/solid/model/solid_brush_visual.js';
 import { SOLID_MODEL_RESULT_USERDATA_KEY } from '@/solid/model/solid_model.js';
 import { hierarchyNameAllocator } from '@/utils/utils_hierarchy_name_allocator.js';

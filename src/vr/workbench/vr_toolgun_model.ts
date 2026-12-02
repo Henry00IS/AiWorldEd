@@ -18,6 +18,12 @@ const VR_TOOLGUN_SCREEN_WIDTH = 0.042;
 /** Visible screen height (meters). */
 const VR_TOOLGUN_SCREEN_HEIGHT = 0.022;
 
+/** What the display reads while the editor works on a fired tool. */
+const VR_TOOLGUN_WORKING_TEXT = 'WORKING...';
+
+/** Glow pulses per second while the editor works. */
+const VR_TOOLGUN_WORKING_PULSE_HZ = 2.5;
+
 /** How long the muzzle flash shows (seconds). */
 const VR_TOOLGUN_FLASH_SECONDS = 0.07;
 
@@ -35,8 +41,12 @@ export class VrToolgunModel {
   private readonly flash: THREE.Mesh;
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
+  private readonly glowMaterial: THREE.MeshBasicMaterial;
+  private readonly glowColor = new THREE.Color(VR_THEME.laser);
+  private readonly workingColor = new THREE.Color(VR_THEME.accent);
   private flashUntil = 0;
   private name = '';
+  private isWorking = false;
 
   /** Builds the gun. */
   constructor() {
@@ -44,9 +54,9 @@ export class VrToolgunModel {
     const shape = vrToolgunGeometryBuild();
     this.part(shape.body, this.material(0x3a4456, 0.42, 0.3), 0, 0, 0);
     this.part(shape.trim, this.material(VR_THEME.accent, 0.35, 0.2), 0, 0, 0);
-    const glowMaterial = new THREE.MeshBasicMaterial({ color: VR_THEME.laser, toneMapped: false });
-    this.materials.push(glowMaterial);
-    this.part(shape.glow, glowMaterial, 0, 0, 0);
+    this.glowMaterial = new THREE.MeshBasicMaterial({ color: VR_THEME.laser, toneMapped: false });
+    this.materials.push(this.glowMaterial);
+    this.part(shape.glow, this.glowMaterial, 0, 0, 0);
     this.displayBuild();
     this.muzzle.position.set(0, 0.046, -0.215);
     this.root.add(this.muzzle);
@@ -96,9 +106,28 @@ export class VrToolgunModel {
   nameSet(name: string): void {
     if (name === this.name && this.display.texture.image) return;
     this.name = name;
-    this.display.drawMarquee(name ? name.toUpperCase() : 'NO TOOL', {
+    this.displayDraw();
+  }
+
+  /**
+   * Shows that the editor is working on a fired tool: the display reads
+   * WORKING... and the glow pulses until it is done.
+   *
+   * @param isWorking Whether the editor is working.
+   */
+  workingSet(isWorking: boolean): void {
+    if (isWorking === this.isWorking) return;
+    this.isWorking = isWorking;
+    this.displayDraw();
+    if (!isWorking) this.glowMaterial.color.copy(this.glowColor);
+  }
+
+  /** Draws the working notice or the tool name on the display. */
+  private displayDraw(): void {
+    const name = this.name;
+    this.display.drawMarquee(this.isWorking ? VR_TOOLGUN_WORKING_TEXT : name ? name.toUpperCase() : 'NO TOOL', {
       background: VR_THEME.displayBackground,
-      color: name ? VR_THEME.displayText : VR_THEME.displayMuted,
+      color: this.isWorking ? VR_THEME.displayWorking : name ? VR_THEME.displayText : VR_THEME.displayMuted,
       size: 0.56,
       accent: null,
     });
@@ -114,6 +143,26 @@ export class VrToolgunModel {
     const texture = this.display.texture;
     texture.offset.x = (texture.offset.x + VR_TOOLGUN_SCROLL_SPEED * deltaSeconds) % 1;
     this.flash.visible = now < this.flashUntil;
+    if (this.isWorking) this.workingPulse(now);
+  }
+
+  /**
+   * Pulses the glow between the laser and accent colors.
+   *
+   * @param now Time in seconds.
+   */
+  private workingPulse(now: number): void {
+    const blend = 0.5 + 0.5 * Math.sin(now * Math.PI * 2 * VR_TOOLGUN_WORKING_PULSE_HZ);
+    this.glowMaterial.color.copy(this.glowColor).lerp(this.workingColor, blend);
+  }
+
+  /**
+   * Whether the display shows the working notice.
+   *
+   * @returns True while working.
+   */
+  isShowingWorking(): boolean {
+    return this.isWorking;
   }
 
   /**

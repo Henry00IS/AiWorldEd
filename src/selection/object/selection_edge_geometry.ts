@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import {
+  UTILS_EDGES_THRESHOLD_SELECTION_DEGREES,
+  utilsEdgesGeometryCached,
+} from '@/utils/utils_edges_positions_cache.js';
 import { getTriangleCount } from '@/selection/pick/utils_triangle_geometry.js';
 import { buildGeometryPickStamp } from '@/selection/pick/mesh_pick_acceleration.js';
 import { getOrBuildMeshDocumentOutlineEdges } from '@/mesh/convert/mesh_document_outline_edges.js';
@@ -12,12 +16,6 @@ const SELECTION_EDGE_CACHE_USERDATA_KEY = 'selectionEdgeGeometryCache';
  * interactive).
  */
 export const SELECTION_EDGE_DENSE_TRIANGLE_THRESHOLD = 24_000;
-
-/**
- * Angle threshold (degrees) for EdgesGeometry when building dense-safe
- * outlines. Only used when no MeshDocument is available.
- */
-const SELECTION_EDGE_ANGLE_THRESHOLD = 20;
 
 /** Cached edge geometry tied to a geometry content stamp. */
 interface SelectionEdgeGeometryCache {
@@ -76,7 +74,7 @@ function buildSelectionEdgeGeometry(geometry: THREE.BufferGeometry): THREE.Buffe
   if (triangleCount >= SELECTION_EDGE_DENSE_TRIANGLE_THRESHOLD) {
     return createBoundingBoxEdgeGeometry(geometry);
   }
-  return new THREE.EdgesGeometry(geometry, SELECTION_EDGE_ANGLE_THRESHOLD);
+  return utilsEdgesGeometryCached(geometry, UTILS_EDGES_THRESHOLD_SELECTION_DEGREES);
 }
 
 /**

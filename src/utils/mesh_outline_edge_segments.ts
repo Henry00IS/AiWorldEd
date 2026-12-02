@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import {
+  UTILS_EDGES_THRESHOLD_OUTLINE_DEGREES,
+  utilsEdgesPositionsCached,
+} from '@/utils/utils_edges_positions_cache.js';
 import { readPersistentMeshDocument } from '@/mesh/document/mesh_document_binding.js';
 import {
   meshTopologyFaceHalfEdgeIndices,
@@ -6,12 +10,6 @@ import {
   meshTopologyHalfEdgeDestinationVertex,
 } from '@/mesh/topology/mesh_topology_query.js';
 import { buildGeometryPickStamp } from '@/selection/pick/mesh_pick_acceleration.js';
-
-/**
- * Angle threshold matching content decorative edges and solid brush wireframes.
- * Coplanar triangulation diagonals stay soft and are excluded.
- */
-export const MESH_OUTLINE_EDGE_ANGLE_THRESHOLD_DEGREES = 1;
 
 /** UserData cache for packed local outline edge segments. */
 const OUTLINE_EDGE_SEGMENT_CACHE_USERDATA_KEY = 'meshOutlineEdgeSegmentCache';
@@ -131,15 +129,9 @@ function appendLocalVertex(segments: number[], positions: Float32Array, vertexIn
  * @returns Flat local segment positions.
  */
 function buildOutlineEdgesFromHardEdgesGeometry(geometry: THREE.BufferGeometry): Float32Array {
-  const edgesGeometry = new THREE.EdgesGeometry(geometry, MESH_OUTLINE_EDGE_ANGLE_THRESHOLD_DEGREES);
-  const position = edgesGeometry.getAttribute('position');
-  if (!(position instanceof THREE.BufferAttribute) || position.count < 2) {
-    edgesGeometry.dispose();
-    return new Float32Array(0);
-  }
-  const localPositions = new Float32Array(position.array as ArrayLike<number>);
-  edgesGeometry.dispose();
-  return localPositions;
+  const cached = utilsEdgesPositionsCached(geometry, UTILS_EDGES_THRESHOLD_OUTLINE_DEGREES);
+  if (cached.length < 6) return new Float32Array(0);
+  return new Float32Array(cached);
 }
 
 /**

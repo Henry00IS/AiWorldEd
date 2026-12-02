@@ -19,7 +19,27 @@ import { playerBallFakeLevel } from '../player/ball/player_ball_fake_room.js';
 function slotSimulated(handedness: VrHandedness): VrHandSlot {
   const slot = new VrHandSlot(handedness, { ray: new THREE.Group(), grip: new THREE.Group(), hand: new THREE.Group() });
   slot.simulate(true);
+  slot.source = slotHapticSource();
   return slot;
+}
+
+/** Haptic pulses each simulated controller has received. */
+const VR_FEATURE_FIXTURE_PULSES = new WeakMap<XRInputSource, { intensity: number; milliseconds: number }[]>();
+
+/**
+ * Builds an input source whose gamepad only records haptic pulses.
+ *
+ * @returns Input source.
+ */
+function slotHapticSource(): XRInputSource {
+  const pulses: { intensity: number; milliseconds: number }[] = [];
+  const pulse = (intensity: number, milliseconds: number): Promise<boolean> => {
+    pulses.push({ intensity, milliseconds });
+    return Promise.resolve(true);
+  };
+  const source = { gamepad: { hapticActuators: [{ pulse }] } } as unknown as XRInputSource;
+  VR_FEATURE_FIXTURE_PULSES.set(source, pulses);
+  return source;
 }
 
 /** A headset-free VR frame for feature tests: rig, hands, toys and a level. */
@@ -74,6 +94,27 @@ export class VrFeatureFixture {
    */
   buttons(handedness: VrHandedness, values: Partial<VrInputValues>): void {
     this.slots.get(handedness).simulateValues(values);
+  }
+
+  /**
+   * Returns the haptic pulses a hand's controller has received.
+   *
+   * @param handedness Hand.
+   * @returns Pulses in order.
+   */
+  hapticPulseList(handedness: VrHandedness): readonly { intensity: number; milliseconds: number }[] {
+    const source = this.slots.get(handedness).source;
+    return (source && VR_FEATURE_FIXTURE_PULSES.get(source)) ?? [];
+  }
+
+  /**
+   * Counts the haptic pulses a hand's controller has received.
+   *
+   * @param handedness Hand.
+   * @returns Number of pulses.
+   */
+  hapticPulses(handedness: VrHandedness): number {
+    return this.hapticPulseList(handedness).length;
   }
 
   /**

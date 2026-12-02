@@ -14,6 +14,7 @@ const DESKTOP_VIEW_WORKER_SITES: Record<DesktopViewWorkerName, string> = {
   project_history_thumbnail_worker: 'src/project/history/thumbnail/project_history_thumbnail_encoder.ts',
   offscreen_capture_thumbnail_worker: 'src/viewports/capture/offscreen_capture_thumbnail_encoder.ts',
   image_manager_thumbnail_worker: 'src/texture/image_manager/image_manager_thumbnail_maker.ts',
+  csg_boolean_worker: 'src/csg/worker/csg_boolean_worker_client.ts',
 };
 
 /** Vite's own pattern for workers it bundles (vite:worker-import-meta-url). */

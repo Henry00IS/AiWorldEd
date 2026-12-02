@@ -25,8 +25,8 @@ function csgBspCornerPush(side: CsgBspCorners, corner: CsgBspCorner): void {
 }
 
 /**
- * Turns one side of a split into a polygon, keeping the source's mapping and
- * texture coordinates; a side with no area is dropped.
+ * Turns one side of a split into a polygon, keeping the source's mapping,
+ * source slot and texture coordinates; a side with no area is dropped.
  *
  * @param into List the piece goes to.
  * @param side Corners of that side.
@@ -36,6 +36,7 @@ function csgBspPiecePush(into: CsgPolygon[], side: CsgBspCorners, source: CsgPol
   if (side.vertices.length < 3) return;
   const uvs = side.uvs.every((uv) => uv !== null) ? (side.uvs as CsgCornerUv[]) : null;
   const piece = new CsgPolygon(side.vertices, source.getSurfaceMapping(), uvs);
+  piece.setSourceSlot(source.getSourceSlot());
   if (piece.hasArea()) into.push(piece);
 }
 

@@ -51,6 +51,8 @@ export class VrToolgunFeature implements VrFeature {
    * @param defer Runs editor work right after the headset frame.
    * @param isEditorBusy Whether an editor tool owns input (an extrude or inset
    *   waiting for its confirming click), so the trigger reaches the laser.
+   * @param isEditorWorking Whether the editor is still computing a fired tool
+   *   off the main thread (a mesh boolean).
    */
   constructor(
     private readonly bench: VrWorkbenchFeature,
@@ -60,6 +62,7 @@ export class VrToolgunFeature implements VrFeature {
     private readonly showStatusMessage: (message: string) => void,
     private readonly defer: (run: () => void) => void = (run) => run(),
     private readonly isEditorBusy: () => boolean = () => false,
+    private readonly isEditorWorking: () => boolean = () => false,
   ) {
     this.model.root.visible = false;
     layer.helperAdd(this.model.root);
@@ -68,6 +71,7 @@ export class VrToolgunFeature implements VrFeature {
   /** @inheritdoc */
   update(context: VrFrameContext): void {
     this.displaySync();
+    this.workingSync();
     const hand = context.hands.right;
     if (this.holder && !this.holder.grab.isHeld()) this.putBack();
     if (!this.holder) this.restUpdate(hand);
@@ -80,6 +84,17 @@ export class VrToolgunFeature implements VrFeature {
     if (this.load.getVersion() === this.version) return;
     this.version = this.load.getVersion();
     this.model.nameSet(this.load.get()?.label ?? '');
+  }
+
+  /**
+   * Shows the editor's background work on the display and ticks the holding
+   * hand when it is done.
+   */
+  private workingSync(): void {
+    const isWorking = this.isEditorWorking();
+    if (isWorking === this.model.isShowingWorking()) return;
+    this.model.workingSet(isWorking);
+    if (!isWorking && this.holder) vrHapticPulse(this.holder.slot, VR_HAPTIC_TICK);
   }
 
   /**

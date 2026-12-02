@@ -1,5 +1,9 @@
 import { modifierVolumeIs } from '@/modifier/volume/modifier_volume_is.js';
 import * as THREE from 'three';
+import {
+  UTILS_EDGES_THRESHOLD_OUTLINE_DEGREES,
+  utilsEdgesGeometryCached,
+} from '@/utils/utils_edges_positions_cache.js';
 import { Theme } from '@/theme.js';
 import { SELECTION_HIGHLIGHT_USERDATA_KEY } from '@/selection/object/selection_highlight.js';
 import {
@@ -74,7 +78,7 @@ function resolveDecorativeEdgeGeometry(mesh: THREE.Mesh): THREE.BufferGeometry {
     documentEdges.userData['meshDocumentOutlineShared'] = true;
     return documentEdges;
   }
-  return new THREE.EdgesGeometry(mesh.geometry, 1);
+  return utilsEdgesGeometryCached(mesh.geometry, UTILS_EDGES_THRESHOLD_OUTLINE_DEGREES);
 }
 
 /**
