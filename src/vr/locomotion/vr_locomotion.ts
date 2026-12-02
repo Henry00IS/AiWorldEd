@@ -18,9 +18,9 @@ export const VR_LOCOMOTION_STEER_HORIZONTAL_MIN = 0.25;
 /**
  * Getting around in VR: the left stick walks where the player looks, or where
  * the left controller points when the player picks the hand (clicked in, it
- * runs), the right stick turns in 45 degree snaps sideways and aims a
- * teleport forward, A or X jumps, and walking in the play space moves the body
- * through the level's collision.
+ * runs), the right stick turns in 45 degree snaps sideways and aims a teleport
+ * forward, A or X jumps, and walking in the play space moves the body through
+ * the level's collision.
  */
 export class VrLocomotion {
   readonly body = new VrLocomotionBody();

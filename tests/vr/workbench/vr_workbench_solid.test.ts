@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
-import { vrBakeableGenerators, vrWorkbenchCatalogInvertedWorld, vrWorkbenchCatalogSolid } from '@/vr/workbench/vr_workbench_solid.js';
+import {
+  vrBakeableGenerators,
+  vrWorkbenchCatalogInvertedWorld,
+  vrWorkbenchCatalogSolid,
+} from '@/vr/workbench/vr_workbench_solid.js';
 
 describe('vrWorkbenchSolid', () => {
   it('finds only shape generators among the selection', () => {

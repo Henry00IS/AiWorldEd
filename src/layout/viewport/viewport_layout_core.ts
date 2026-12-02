@@ -1407,7 +1407,7 @@ export abstract class ViewportLayoutCore {
       modifierEdit: (edit) => this.vrModifierEdit(edit),
       modifierStack: () => {
         const target = vrModifierTarget(this.selectionManager.getAllSelectedObjectsAsArray());
-        return target ? ModifierVolume.read(target).modifiers : null;
+        return target ? ModifierVolume.read(target) : null;
       },
       transformFieldRead: (field) => {
         const first = this.selectionManager.getFirstSelectedObject();

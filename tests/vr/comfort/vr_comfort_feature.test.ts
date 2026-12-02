@@ -83,7 +83,8 @@ describe('VrComfortFeature move direction', () => {
     const { feature, run } = comfortBuild(settings);
     settings.moveDirectionSet('hand');
     run(1);
-    const locomotion = (feature as unknown as { locomotion: { moveDirectionSet: ReturnType<typeof vi.fn> } }).locomotion;
+    const locomotion = (feature as unknown as { locomotion: { moveDirectionSet: ReturnType<typeof vi.fn> } })
+      .locomotion;
     expect(locomotion.moveDirectionSet).toHaveBeenLastCalledWith('hand');
     feature.dispose();
   });

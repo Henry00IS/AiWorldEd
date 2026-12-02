@@ -1,9 +1,15 @@
 import { modifierStackKindFind } from '@/modifier/stack/modifier_stack_catalog.js';
-import type { ModifierStackEntry, ModifierStackField } from '@/modifier/stack/modifier_stack_types.js';
+import type {
+  ModifierStackEntry,
+  ModifierStackField,
+  ModifierStackSettings,
+} from '@/modifier/stack/modifier_stack_types.js';
 import type { VrNumpadField } from '@/vr/numpad/vr_numpad_field.js';
 import { vrNumpadFieldTool, type VrWorkbenchInspectorHost } from './vr_workbench_inspector.js';
 import {
   VR_WORKBENCH_MODIFIERS,
+  vrModifierCanDuplicate,
+  vrModifierPlace,
   vrModifierTool,
   type VrModifierEdit,
   type VrWorkbenchModifierHost,
@@ -63,7 +69,7 @@ export function vrModifierChoiceNext(field: ModifierStackField, value: unknown):
  * @returns Parameters, or null once it is gone.
  */
 function vrModifierLive(host: VrModifierCardHost, id: string): Record<string, unknown> | null {
-  const entry = host.modifierStack?.()?.find((candidate) => candidate.id === id);
+  const entry = host.modifierStack?.()?.modifiers.find((candidate) => candidate.id === id);
   return entry ? vrModifierParameters(entry) : null;
 }
 
@@ -130,12 +136,27 @@ function vrModifierFieldTool(
 }
 
 /**
+ * Builds a card tile (a toggle, so the toolgun keeps its tool).
+ *
+ * @param label Label.
+ * @param run Action.
+ * @param isEnabled Whether the desktop card menu allows it.
+ * @returns Tool.
+ */
+function vrModifierCardTile(label: string, run: () => void, isEnabled = true): VrWorkbenchTool {
+  return { ...vrModifierTool(label, run), kind: 'toggle', isEnabled: () => isEnabled };
+}
+
+/**
  * Builds an open card's tiles: back to the stack, move up or down, on or off,
- * remove, then its settings.
+ * duplicate, remove, then its settings. Like the desktop card menu, a
+ * generator's first modifier cannot move, be duplicated or removed, and nothing
+ * moves above it.
  *
  * @param host Host.
  * @param edit Stack edit.
  * @param card Open-card holder.
+ * @param stack Stack holding the open modifier.
  * @param entry Open modifier.
  * @returns Tools.
  */
@@ -143,20 +164,40 @@ export function vrModifierCardTools(
   host: VrModifierCardHost,
   edit: (edit: VrModifierEdit) => void,
   card: { id: string | null },
+  stack: ModifierStackSettings,
   entry: ModifierStackEntry,
 ): VrWorkbenchTool[] {
-  const tile = (label: string, run: () => void): VrWorkbenchTool => ({ ...vrModifierTool(label, run), kind: 'toggle' });
+  const place = vrModifierPlace(stack, entry.id);
+  const id = entry.id;
   const isOn = (): boolean =>
-    host.modifierStack?.()?.find((candidate) => candidate.id === entry.id)?.enabled ?? entry.enabled;
+    host.modifierStack?.()?.modifiers.find((candidate) => candidate.id === id)?.enabled ?? entry.enabled;
   return [
-    tile(`◂ ${entry.name}`, () => (card.id = null)),
-    tile('Move Up', () => edit({ kind: 'move', id: entry.id, delta: -1 })),
-    tile('Move Down', () => edit({ kind: 'move', id: entry.id, delta: 1 })),
-    { ...tile('On', () => edit({ kind: 'enabled', id: entry.id, value: !isOn() })), isOn },
-    tile('Remove', () => {
-      card.id = null;
-      edit({ kind: 'remove', id: entry.id });
-    }),
+    vrModifierCardTile(`◂ ${entry.name}`, () => (card.id = null)),
+    vrModifierCardTile(
+      'Move Up',
+      () => edit({ kind: 'move', id, delta: -1 }),
+      !place.isPinned && place.index > place.top,
+    ),
+    vrModifierCardTile(
+      'Move Down',
+      () => edit({ kind: 'move', id, delta: 1 }),
+      !place.isPinned && place.index < place.count - 1,
+    ),
+    { ...vrModifierCardTile('On', () => edit({ kind: 'enabled', id, value: !isOn() })), isOn },
+    vrModifierCardTile('Duplicate', () => edit({ kind: 'duplicate', id }), vrModifierCanDuplicate(place)),
+    vrModifierCardTile('Remove', () => vrModifierCardRemove(card, edit, id), !place.isPinned),
     ...vrModifierCardFields(entry).map((field) => vrModifierFieldTool(host, edit, entry, field)),
   ];
+}
+
+/**
+ * Closes the card, then removes its modifier.
+ *
+ * @param card Open-card holder.
+ * @param edit Stack edit.
+ * @param id Modifier id.
+ */
+function vrModifierCardRemove(card: { id: string | null }, edit: (edit: VrModifierEdit) => void, id: string): void {
+  card.id = null;
+  edit({ kind: 'remove', id });
 }

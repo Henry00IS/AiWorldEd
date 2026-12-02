@@ -164,8 +164,8 @@ function keyboardEventDigit(event: KeyboardEvent): string | null {
 }
 
 /**
- * Builds the key down event a configured shortcut would produce (for running
- * a shortcut without a keyboard, such as from VR).
+ * Builds the key down event a configured shortcut would produce (for running a
+ * shortcut without a keyboard, such as from VR).
  *
  * @param shortcut Configured code and modifiers.
  * @returns Cancelable key down event, not dispatched anywhere.

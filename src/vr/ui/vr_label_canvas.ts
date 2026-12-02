@@ -256,8 +256,7 @@ export class VrLabelCanvas {
    *
    * @param text Text.
    * @param style Look.
-   * @param image Picture shown left of the text (a texture thumbnail), or
-   *   null.
+   * @param image Picture shown left of the text (a texture thumbnail), or null.
    * @returns True when the canvas was painted (its texture uploads next
    *   render).
    */

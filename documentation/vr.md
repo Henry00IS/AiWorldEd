@@ -141,7 +141,9 @@ On the Modifiers tab, press a modifier in the stack to open its card:
 - **◂ name** goes back to the stack.
 - **Move Up** and **Move Down** reorder it.
 - **On** switches it off and on.
+- **Duplicate** copies it right below itself.
 - **Remove** deletes it.
+- A generator's first modifier (the one that builds the shape) stays first: it can't move, be copied or removed, as on the desktop.
 - A number setting (Count, Step X…) opens the number pad.
 - A choice (Axis, Spacing…) steps to the next option on every press, and a switch flips.
 

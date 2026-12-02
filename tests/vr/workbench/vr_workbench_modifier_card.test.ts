@@ -25,7 +25,7 @@ function stackHost() {
   const opened: VrNumpadField[] = [];
   const host = {
     modifierEdit: vi.fn(edit),
-    modifierStack: () => ModifierVolume.read(volume).modifiers,
+    modifierStack: () => ModifierVolume.read(volume),
     modifierCard: card,
     numpadOpen: (field: VrNumpadField) => opened.push(field),
     numpadFieldKey: () => opened.at(-1)?.key ?? null,
@@ -63,7 +63,7 @@ describe('VR modifier cards', () => {
     tap(host, '1. Linear Array');
     expect(card.id).not.toBeNull();
     const open = vrWorkbenchCatalogModifiers(host).map((tool) => tool.label);
-    expect(open.slice(0, 5)).toEqual(['◂ Linear Array', 'Move Up', 'Move Down', 'On', 'Remove']);
+    expect(open.slice(0, 6)).toEqual(['◂ Linear Array', 'Move Up', 'Move Down', 'On', 'Duplicate', 'Remove']);
     expect(open).toContain('Count: 3');
     expect(open.some((label) => label.startsWith('Spacing: '))).toBe(true);
   });
@@ -112,6 +112,36 @@ describe('VR modifier cards', () => {
     expect(vrModifierEditStatus({ kind: 'param', id: 'a', key: 'axis', value: 'Z', label: 'Axis' }, true)).toBe(
       'Axis: Z',
     );
+  });
+
+  it('duplicates a modifier right after itself', () => {
+    const { volume, host } = stackHost();
+    tap(host, '1. Linear Array');
+    tap(host, 'Duplicate');
+    expect(kinds(volume)).toEqual(['linear', 'linear', 'mirror']);
+  });
+
+  it('keeps the first modifier of a generator stack pinned, as the desktop card menu does', () => {
+    const { volume, host } = stackHost();
+    ModifierVolume.write(volume, { ...ModifierVolume.read(volume), role: 'generator' });
+    const [first, second] = ModifierVolume.read(volume).modifiers;
+    if (!first || !second) throw new Error('stack');
+    expect(vrModifierCommandBuild(volume, { kind: 'move', id: first.id, delta: 1 })).toBeNull();
+    expect(vrModifierCommandBuild(volume, { kind: 'move', id: second.id, delta: -1 })).toBeNull();
+    expect(vrModifierCommandBuild(volume, { kind: 'remove', id: first.id })).toBeNull();
+    expect(vrModifierCommandBuild(volume, { kind: 'duplicate', id: first.id })).toBeNull();
+    tap(host, '1. Linear Array');
+    const enabled = (label: string) =>
+      vrWorkbenchCatalogModifiers(host)
+        .find((tool) => tool.label === label)
+        ?.isEnabled();
+    expect([enabled('Move Up'), enabled('Move Down'), enabled('Duplicate'), enabled('Remove')]).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(vrModifierEditStatus({ kind: 'remove', id: first.id }, false)).toBe('Not possible for this modifier');
   });
 
   it('wraps choices, hides fields of other modes and words statuses', () => {

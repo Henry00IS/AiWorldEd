@@ -17,7 +17,10 @@ describe('VrWorkbenchThumbnails', () => {
     expect(thumbnails.get('blob:brick')).toBeNull();
     await vi.waitFor(() => expect(thumbnails.get('blob:brick')).toBe(bitmap));
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(createMock).toHaveBeenCalledWith(expect.any(Blob), expect.objectContaining({ resizeWidth: VR_WORKBENCH_THUMBNAIL_PIXELS }));
+    expect(createMock).toHaveBeenCalledWith(
+      expect.any(Blob),
+      expect.objectContaining({ resizeWidth: VR_WORKBENCH_THUMBNAIL_PIXELS }),
+    );
     thumbnails.clear();
     expect(close).toHaveBeenCalledOnce();
   });

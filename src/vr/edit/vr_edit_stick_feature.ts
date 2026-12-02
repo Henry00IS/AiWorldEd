@@ -21,8 +21,8 @@ export interface VrEditStickHost {
 /**
  * Undo and redo without the workbench: pull the right stick back to undo (it
  * pushes forward to teleport and sideways to turn, so back was free), click it
- * in to redo. Both buzz the controller: a firm press when the editor took it,
- * a light tick when there was nothing to undo or redo.
+ * in to redo. Both buzz the controller: a firm press when the editor took it, a
+ * light tick when there was nothing to undo or redo.
  */
 export class VrEditStickFeature implements VrFeature {
   private isArmed = true;

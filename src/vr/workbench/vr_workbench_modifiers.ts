@@ -3,6 +3,7 @@ import { CommandModifierStackSet } from '@/modifier/stack/command_modifier_stack
 import { modifierStackKinds } from '@/modifier/stack/modifier_stack_catalog.js';
 import {
   modifierStackAdd,
+  modifierStackDuplicate,
   modifierStackMove,
   modifierStackParameterSet,
   modifierStackPatch,
@@ -16,6 +17,8 @@ import type { VrWorkbenchInspectorHost } from './vr_workbench_inspector.js';
 import { vrModifierCardTools } from './vr_workbench_modifier_card.js';
 import {
   VR_WORKBENCH_MODIFIERS,
+  vrModifierCanDuplicate,
+  vrModifierPlace,
   vrModifierTool,
   type VrModifierEdit,
   type VrWorkbenchModifierHost,
@@ -46,12 +49,25 @@ export function vrModifierTarget(objects: readonly THREE.Object3D[]): THREE.Obje
  */
 function vrModifierNext(stack: ModifierStackSettings, edit: VrModifierEdit): ModifierStackSettings {
   if (edit.kind === 'add') return modifierStackAdd(stack, edit.id);
-  if (edit.kind === 'remove') return modifierStackRemove(stack, edit.id);
+  if (edit.kind === 'remove')
+    return vrModifierPlace(stack, edit.id).isPinned ? stack : modifierStackRemove(stack, edit.id);
+  if (edit.kind === 'duplicate') return vrModifierDuplicated(stack, edit.id);
   if (edit.kind === 'enabled') return modifierStackPatch(stack, edit.id, { enabled: edit.value });
   if (edit.kind === 'param') return modifierStackParameterSet(stack, edit.id, edit.key, edit.value);
   if (edit.kind === 'move') return vrModifierMoved(stack, edit.id, edit.delta);
   const last = stack.modifiers.at(-1);
-  return last ? modifierStackRemove(stack, last.id) : stack;
+  return last && !vrModifierPlace(stack, last.id).isPinned ? modifierStackRemove(stack, last.id) : stack;
+}
+
+/**
+ * Duplicates a modifier right after itself, as the desktop card menu does.
+ *
+ * @param stack Stack.
+ * @param id Modifier id.
+ * @returns Next stack (unchanged when pinned or full).
+ */
+function vrModifierDuplicated(stack: ModifierStackSettings, id: string): ModifierStackSettings {
+  return vrModifierCanDuplicate(vrModifierPlace(stack, id)) ? modifierStackDuplicate(stack, id) : stack;
 }
 
 /**
@@ -60,12 +76,13 @@ function vrModifierNext(stack: ModifierStackSettings, edit: VrModifierEdit): Mod
  * @param stack Stack.
  * @param id Modifier id.
  * @param delta -1 up, 1 down.
- * @returns Next stack (unchanged at either end).
+ * @returns Next stack (unchanged at either end, and a generator's pinned first
+ *   modifier never moves nor has anything moved above it).
  */
 function vrModifierMoved(stack: ModifierStackSettings, id: string, delta: number): ModifierStackSettings {
-  const index = stack.modifiers.findIndex((entry) => entry.id === id);
-  if (index < 0) return stack;
-  return modifierStackMove(stack, id, index + delta);
+  const { index, top, isPinned } = vrModifierPlace(stack, id);
+  if (index < 0 || isPinned) return stack;
+  return modifierStackMove(stack, id, Math.max(top, index + delta));
 }
 
 /**
@@ -96,10 +113,11 @@ export function vrWorkbenchCatalogModifiers(
 ): VrWorkbenchTool[] {
   const edit = host.modifierEdit;
   if (!edit) return [];
-  const entries = host.modifierStack?.() ?? [];
+  const stack = host.modifierStack?.() ?? null;
+  const entries = stack?.modifiers ?? [];
   const card = host.modifierCard;
   const open = card ? entries.find((entry) => entry.id === card.id) : undefined;
-  if (card && open) return vrModifierCardTools(host, edit, card, open);
+  if (card && stack && open) return vrModifierCardTools(host, edit, card, stack, open);
   const sections = new Set<string>(MODIFIER_STACK_ADD_MENU_SECTIONS.map(([category]) => category));
   const kinds = modifierStackKinds.filter((kind) => sections.has(kind.category));
   return [
@@ -138,9 +156,12 @@ function vrModifierCardOpenTool(
  * @returns Message.
  */
 export function vrModifierEditStatus(edit: VrModifierEdit, isDone: boolean): string {
-  if (!isDone) return edit.kind === 'add' ? 'The modifier stack is full' : 'Nothing to change';
+  if (!isDone && edit.kind === 'add') return 'The modifier stack is full';
+  if (!isDone)
+    return edit.kind === 'param' || edit.kind === 'enabled' ? 'Nothing to change' : 'Not possible for this modifier';
   if (edit.kind === 'add') return 'Added a modifier';
   if (edit.kind === 'removeLast' || edit.kind === 'remove') return 'Removed the modifier';
+  if (edit.kind === 'duplicate') return 'Duplicated the modifier';
   if (edit.kind === 'move') return edit.delta < 0 ? 'Moved the modifier up' : 'Moved the modifier down';
   if (edit.kind === 'enabled') return edit.value ? 'Turned the modifier on' : 'Turned the modifier off';
   return `${edit.label ?? edit.key}: ${String(edit.value)}`;

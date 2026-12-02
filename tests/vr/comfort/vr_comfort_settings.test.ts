@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { VR_COMFORT_MOVE_DIRECTION_KEY, VR_COMFORT_VIGNETTE_KEY, VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
+import {
+  VR_COMFORT_MOVE_DIRECTION_KEY,
+  VR_COMFORT_VIGNETTE_KEY,
+  VrComfortSettings,
+} from '@/vr/comfort/vr_comfort_settings.js';
 
 /**
  * Builds an in-memory storage.
