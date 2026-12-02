@@ -2,6 +2,11 @@ import { solidScriptSystemHostInstall } from '@/solid_script/ui/solid_script_sys
 import type { VrWorkbenchEditHost } from '@/vr/workbench/vr_workbench_catalog_edit.js';
 import { vrColorCommandBuild, vrColorOf } from '@/vr/workbench/vr_workbench_colors.js';
 import { vrBakeableGenerators } from '@/vr/workbench/vr_workbench_solid.js';
+import {
+  vrTransformCommandBuild,
+  vrTransformIsScale,
+  type VrTransformAction,
+} from '@/vr/workbench/vr_workbench_transform.js';
 import { CommandModifierVolumeBake } from '@/modifier/stack/bake/command_modifier_volume_bake.js';
 import { modifierStackHelpersSync } from '@/modifier/stack/helpers/modifier_stack_helpers.js';
 import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
@@ -1380,7 +1385,27 @@ export abstract class ViewportLayoutCore {
       brushOrderSet: (end) =>
         this.solidModelController?.moveBrushesInOrder(this.selectionManager.getAllSelectedObjectsAsArray(), end),
       generatorBake: () => this.vrGeneratorBake(),
+      transformApply: (action) => this.vrTransformApply(action),
     };
+  }
+
+  /**
+   * Applies a VR bench transform edit to the selection, with the inspector's
+   * texture lock handling and scene refresh.
+   *
+   * @param action Edit.
+   */
+  protected vrTransformApply(action: VrTransformAction): void {
+    const objects = filterUnlockedObjects(this.selectionManager.getAllSelectedObjectsAsArray());
+    const command = vrTransformCommandBuild(objects, action);
+    if (!command) return this.showStatusMessage('Select an object to transform');
+    const isScale = vrTransformIsScale(action);
+    const meshes = objects.filter((object): object is THREE.Mesh => object instanceof THREE.Mesh);
+    if (isScale) this.textureLock.prepareContentMeshesForTextureOps(meshes);
+    this.commandStack.push(command);
+    this.textureLock.applyContentTransformPolicy(meshes, !isScale, isScale);
+    this.refreshVisualsAfterTransformCommit(objects);
+    this.updateGizmoPivot();
   }
 
   /**

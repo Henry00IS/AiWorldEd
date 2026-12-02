@@ -29,6 +29,7 @@ function editHost(): Required<VrWorkbenchEditHost> {
     colorCurrent: () => null,
     brushOrderSet: vi.fn(),
     generatorBake: vi.fn(),
+    transformApply: vi.fn(),
   };
 }
 
