@@ -50,7 +50,7 @@ export interface ModifierStackArrayPlan {
 }
 
 /** Copy count field shared by array kinds that expose a count. */
-const MODIFIER_STACK_ARRAY_COUNT_FIELD: ModifierStackField = {
+export const MODIFIER_STACK_ARRAY_COUNT_FIELD: ModifierStackField = {
   key: 'count',
   label: 'Count',
   type: 'number',
@@ -158,7 +158,7 @@ export abstract class ModifierStackKindArray extends ModifierStackKind {
    *
    * @returns Shared fields.
    */
-  private sharedFields(): ModifierStackField[] {
+  protected sharedFields(): ModifierStackField[] {
     return this.fixedCount
       ? [...MODIFIER_STACK_ARRAY_SHARED_FIELDS]
       : [

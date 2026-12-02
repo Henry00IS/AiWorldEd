@@ -15,13 +15,14 @@ import {
 } from './solid_script_command_parameters.js';
 import {
   SOLID_SCRIPT_ARRAY_COUNT_MAX,
+  solidScriptArrayAlong,
   solidScriptArrayMatrices,
+  type SolidScriptArrayAlong,
   type SolidScriptArrayLayout,
   type SolidScriptArrayShape,
 } from '@/solid_script/language/solid_script_array.js';
 import type { SolidScriptShape } from '@/solid_script/language/solid_script_shape.js';
 import type { SolidScriptBlockRun } from '@/solid_script/language/solid_script_machine_types.js';
-import { solidScriptPathSample, solidScriptPathSampleTilts } from '@/solid_script/language/solid_script_path_model.js';
 import { solidScriptShapeClone } from '@/solid_script/language/solid_script_shape_clone.js';
 import { solidScriptShapeTransform } from '@/solid_script/language/solid_script_reshape.js';
 import type { SolidScriptGeometryLeaf } from '@/solid_script/language/solid_script_geometry.js';
@@ -40,14 +41,10 @@ import { SolidScriptPathElement } from '@/solid_script/language/solid_script_val
  * @returns Points, whether the Path is closed, and the tilt of each point, none
  *   when the Path has no tilt.
  */
-function solidScriptArrayPathOf(run: SolidScriptBlockRun): { path: number[][]; closed: boolean; tilts: number[] } {
+function solidScriptArrayPathOf(run: SolidScriptBlockRun): SolidScriptArrayAlong {
   const given = run.values('path');
   const drawn = given.length === 1 && given[0] instanceof SolidScriptPathElement ? given[0] : undefined;
-  if (drawn) {
-    const tilted = drawn.path.tilts?.some((tilt) => tilt !== 0) === true;
-    const tilts = tilted ? solidScriptPathSampleTilts(drawn.path) : [];
-    return { path: solidScriptPathSample(drawn.path), closed: drawn.path.closed, tilts };
-  }
+  if (drawn) return solidScriptArrayAlong(drawn.path);
   return { path: run.value('path') as number[][], closed: false, tilts: [] };
 }
 

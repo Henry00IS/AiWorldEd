@@ -9,6 +9,10 @@ import {
   type SolidScriptInputLayoutItem,
 } from '@/solid_script/document/solid_script_document_inputs.js';
 import { SOLID_SCRIPT_EXAMPLES } from '@/solid_script/examples/solid_script_examples.js';
+import { solidScriptPathAssetFromStored } from '@/solid_script/language/solid_script_input_path.js';
+import type { PathAsset } from '@/path/model/path_asset.js';
+import { MODIFIER_STACK_PATH_INPUT } from '@/modifier/stack/kinds/generator/path/modifier_stack_path_object.js';
+import { MODIFIER_STACK_SOLID_SCRIPT_INPUTS_KEY } from '@/modifier/stack/kinds/generator/solid_script/modifier_stack_solid_script_keys.js';
 
 /** Inspector groups the ports do not rebuild yet. */
 const SOLID_SCRIPT_MODIFIER_SKIP_GROUPS = new Set(['Caps', 'Randomize']);
@@ -25,14 +29,18 @@ const SOLID_SCRIPT_MODIFIER_VISIBILITY_GAPS = new Set([
   'transform:pivotZ',
 ]);
 
-/** Fields the ports compare, in inspector order, without Caps or Randomize. */
+/**
+ * Fields the ports compare, in inspector order, without Caps or Randomize; a
+ * widget row that takes text, such as a path, is matched by an Input of its
+ * own.
+ */
 function solidScriptModifierCompared(fields: readonly ModifierStackField[]): ModifierStackField[] {
   return fields.filter(
     (field) =>
       !SOLID_SCRIPT_MODIFIER_SKIP_GROUPS.has(field.group ?? '') &&
       field.type !== 'object' &&
       field.type !== 'action' &&
-      field.type !== 'widget' &&
+      (field.type !== 'widget' || field.acceptsText === true) &&
       !field.hidden,
   );
 }
@@ -46,6 +54,7 @@ function solidScriptModifierCompared(fields: readonly ModifierStackField[]): Mod
 function solidScriptModifierInputType(field: ModifierStackField): string {
   if (field.type === 'boolean') return 'Switch';
   if (field.type === 'choice') return 'Choice';
+  if (field.type === 'widget') return 'Path';
   if (field.type === 'number' && field.integer) return 'Count';
   return 'Number';
 }
@@ -63,6 +72,17 @@ function solidScriptModifierInputDefault(field: ModifierStackField): string {
     if (match) return match.label;
   }
   return String(field.default);
+}
+
+/**
+ * Path a modifier starts with, as the path row shows it.
+ *
+ * @param parameters Normalized default parameters.
+ * @returns Path, or null when it has none.
+ */
+function solidScriptModifierPathDefault(parameters: Record<string, unknown>): PathAsset | null {
+  const inputs = parameters[MODIFIER_STACK_SOLID_SCRIPT_INPUTS_KEY] as Record<string, unknown> | undefined;
+  return solidScriptPathAssetFromStored(String(inputs?.[MODIFIER_STACK_PATH_INPUT] ?? ''));
 }
 
 /**
@@ -122,7 +142,14 @@ describe('SolidScript modifier example inputs', () => {
   const ports = SOLID_SCRIPT_EXAMPLES.filter((entry) => entry.modifier);
 
   it('lists a port for every built-in array and Shear modifier', () => {
-    expect(ports.map((entry) => entry.modifier)).toEqual(['linear', 'mirror', 'radial', 'shear', 'transform']);
+    expect(ports.map((entry) => entry.modifier)).toEqual([
+      'linear',
+      'mirror',
+      'pathArray',
+      'radial',
+      'shear',
+      'transform',
+    ]);
   });
 
   for (const example of ports) {
@@ -140,7 +167,11 @@ describe('SolidScript modifier example inputs', () => {
         expect(input, field.label).toBeDefined();
         if (!input) continue;
         expect(input.type, field.label).toBe(solidScriptModifierInputType(field));
-        expect(input.fallback.trim(), field.label).toBe(solidScriptModifierInputDefault(field));
+        if (field.type === 'widget')
+          expect(solidScriptPathAssetFromStored(input.fallback), field.label).toEqual(
+            solidScriptModifierPathDefault(kind?.normalizeParameters({}) ?? {}),
+          );
+        else expect(input.fallback.trim(), field.label).toBe(solidScriptModifierInputDefault(field));
         expect(input.min, `${field.label} min`).toBe(field.min ?? null);
         expect(input.max, `${field.label} max`).toBe(field.max ?? null);
         expect(input.choices, field.label).toEqual((field.choices ?? []).map((choice) => choice.label));

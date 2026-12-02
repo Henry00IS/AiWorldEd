@@ -4,6 +4,7 @@ import {
   solidScriptPathResample,
   solidScriptPathResampleValues,
 } from './solid_script_path.js';
+import { solidScriptPathSample, solidScriptPathSampleTilts, type SolidScriptPath } from './solid_script_path_model.js';
 
 /** How Array lays out its copies. */
 export const SOLID_SCRIPT_ARRAY_SHAPES = ['Line', 'Circle', 'Along Path'] as const;
@@ -39,6 +40,32 @@ export interface SolidScriptArrayLayout {
    * when the Path has none.
    */
   tilts: number[];
+}
+
+/** The points, closing and tilts Along Path lays copies out by. */
+export interface SolidScriptArrayAlong {
+  /** Points of the Path, sampled along its curves. */
+  path: number[][];
+  /** Whether the Path joins its end back to its start. */
+  closed: boolean;
+  /** Tilt of each point in degrees; none when the Path has none. */
+  tilts: number[];
+}
+
+/**
+ * Reads a drawn Path as Along Path lays copies out by it: its points sampled
+ * along its curves, and their tilts when any point is tilted.
+ *
+ * @param drawn Path.
+ * @returns Points, closing and tilts.
+ */
+export function solidScriptArrayAlong(drawn: SolidScriptPath<number[]>): SolidScriptArrayAlong {
+  const tilted = drawn.tilts?.some((tilt) => tilt !== 0) === true;
+  return {
+    path: solidScriptPathSample(drawn),
+    closed: drawn.closed,
+    tilts: tilted ? solidScriptPathSampleTilts(drawn) : [],
+  };
 }
 
 /**

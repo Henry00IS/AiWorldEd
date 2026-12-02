@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SolidModel } from '@/solid/model/solid_model.js';
-import { SolidOperation } from '@/solid/types/solid_operation.js';
-import type { SolidBrushInstance } from '@/solid/model/solid_brush_instance.js';
-import { modifierStackCompile } from '@/modifier/stack/evaluate/modifier_stack_compile.js';
-import { modifierStackStatusRead } from '@/modifier/stack/evaluate/modifier_stack_status.js';
-import { modifierStackOwnerDecode } from '@/modifier/stack/owner/modifier_stack_owner.js';
-import { modifierStackEntryCreate } from '@/modifier/stack/modifier_stack_settings.js';
 import {
   solidScriptDocumentCreate,
   solidScriptDocumentUsesWith,
 } from '@/solid_script/document/solid_script_document.js';
 import { SOLID_SCRIPT_EXAMPLES } from '@/solid_script/examples/solid_script_examples.js';
 import { MODIFIER_STACK_SOLID_SCRIPT_MODIFIER_KIND } from '@/modifier/stack/kinds/generator/solid_script/modifier_stack_solid_script_keys.js';
+import {
+  modifierPortBoth,
+  modifierPortBrushKeys,
+  modifierPortCompile,
+  modifierPortRounded,
+  modifierPortScene,
+} from './solid_script_modifier_port_harness.js';
+import { PATH_ARRAY_OWN_CASES } from './solid_script_modifier_port_path_array_cases.js';
 
 /** Parameters of the built-in modifier, and the matching inputs of its port. */
 interface ModifierCase {
@@ -28,69 +29,7 @@ interface ModifierCase {
  * @returns Output brushes and the step error.
  */
 function compiled(kind: string, parameters: Record<string, unknown>) {
-  const world = new THREE.Group();
-  const model = new SolidModel('Modifier port test');
-  world.add(model.root);
-  const source = model.addBoxBrush(1, SolidOperation.Additive);
-  source.scale.set(2, 1, 0.5);
-  source.position.set(1, 0.5, -2);
-  const mesh = source.mesh as THREE.Mesh;
-  mesh.position.copy(source.position);
-  mesh.scale.copy(source.scale);
-  const entry = modifierStackEntryCreate(kind, []);
-  Object.assign(entry.parameters, parameters);
-  modifierStackOwnerDecode(mesh, { modifiers: [entry] });
-  world.updateMatrixWorld(true);
-  const result = modifierStackCompile(model.getBrushes(), model.root);
-  const step = modifierStackStatusRead(mesh)?.steps?.[0];
-  return { brushes: result.instances, error: step?.error ?? '', outputs: step?.outputs, source: mesh };
-}
-
-/**
- * Rounds the numbers of a value for comparison.
- *
- * @param value Value.
- * @returns Rounded JSON.
- */
-function rounded(value: unknown): string {
-  return JSON.stringify(value, (_, item: unknown) =>
-    typeof item === 'number' ? Math.round(item * 1e4) / 1e4 + 0 : item,
-  );
-}
-
-/**
- * Corners and face textures of each brush, sorted, in model space.
- *
- * @param brushes Brushes.
- * @returns Keys.
- */
-function brushKeys(brushes: readonly SolidBrushInstance[]): string[] {
-  return brushes
-    .map((brush) => {
-      const corners = brush
-        .getModelSpaceBrush()
-        .vertices.map((vertex) => rounded(vertex.toArray()))
-        .sort();
-      const faces = brush.brush.faces.map((_, index) => rounded(brush.getFaceSurface(index))).sort();
-      return `${corners.join(' ')} | ${faces.join(' ')}`;
-    })
-    .sort();
-}
-
-/**
- * Runs a built-in modifier and its SolidScript port with the same settings.
- *
- * @param id Modifier kind and example id.
- * @param test Settings.
- * @returns Both outputs.
- */
-function both(id: string, test: ModifierCase) {
-  const example = SOLID_SCRIPT_EXAMPLES.find((entry) => entry.id === id);
-  if (!example?.uses) throw new Error(`no modifier example ${id}`);
-  const script = solidScriptDocumentUsesWith(solidScriptDocumentCreate(example.lines, example.name), example.uses);
-  const port = compiled(MODIFIER_STACK_SOLID_SCRIPT_MODIFIER_KIND, { script, inputs: test.inputs });
-  const builtIn = compiled(id, test.parameters);
-  return { port, builtIn };
+  return modifierPortCompile(modifierPortScene(kind, parameters));
 }
 
 /**
@@ -106,7 +45,8 @@ function components(prefix: string, text: string): Record<string, string> {
 }
 
 /** Settings each port is checked with; scripts share the editor's axes. */
-const MODIFIER_CASES: Record<string, ModifierCase[]> = {
+const MODIFIER_CASES: Record<string, readonly ModifierCase[]> = {
+  pathArray: PATH_ARRAY_OWN_CASES,
   shear: [
     { parameters: {}, inputs: {} },
     {
@@ -261,10 +201,12 @@ describe('SolidScript ports of the modifiers', () => {
       const cases = MODIFIER_CASES[example.modifier ?? ''] ?? [];
       expect(cases.length).toBeGreaterThan(0);
       for (const test of cases) {
-        const { port, builtIn } = both(example.modifier ?? '', test);
-        expect(port.error, rounded(test)).toBe('');
-        expect(port.brushes.length, rounded(test)).toBe(builtIn.brushes.length);
-        expect(brushKeys(port.brushes), rounded(test)).toEqual(brushKeys(builtIn.brushes));
+        const { port, builtIn } = modifierPortBoth(example.modifier ?? '', test);
+        expect(port.error, modifierPortRounded(test)).toBe('');
+        expect(port.brushes.length, modifierPortRounded(test)).toBe(builtIn.brushes.length);
+        expect(modifierPortBrushKeys(port.brushes), modifierPortRounded(test)).toEqual(
+          modifierPortBrushKeys(builtIn.brushes),
+        );
       }
     });
   }
@@ -274,6 +216,7 @@ describe('SolidScript ports of the modifiers', () => {
     expect(ports.map((entry) => entry.name)).toEqual([
       'Linear Array',
       'Mirror',
+      'Path Array',
       'Radial Array',
       'Shear',
       'Transform Array',

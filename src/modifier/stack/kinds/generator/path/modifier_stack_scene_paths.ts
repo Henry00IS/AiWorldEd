@@ -7,6 +7,7 @@ import {
 } from '@/path/model/path_asset.js';
 import { pathReferenceRead } from '@/path/model/path_reference.js';
 import { ModifierVolume, modifierVolumeSceneRoot } from '@/modifier/stack/modifier_volume.js';
+import type { ModifierStackContext } from '@/modifier/stack/evaluate/modifier_stack_context.js';
 import {
   modifierStackIsPathObject,
   modifierStackPathObjectAsset,
@@ -78,6 +79,26 @@ export function modifierStackScenePathsLink(
     if (path) linked.inputs[name] = pathAssetEncode(path);
   }
   return linked;
+}
+
+/**
+ * Fills in the Path inputs that follow a Path object, as it lies around an
+ * origin, and tells the step which names no Path object has.
+ *
+ * @param context Evaluation context of the step.
+ * @param inputs Stored input values by name.
+ * @param origin Matrix from the coordinates wanted to the world.
+ * @returns Input values with every followed path filled in.
+ */
+export function modifierStackScenePathsLinkReported(
+  context: ModifierStackContext,
+  inputs: Readonly<Record<string, string>>,
+  origin: THREE.Matrix4,
+): Record<string, string> {
+  const linked = modifierStackScenePathsLink(context.volume, inputs, origin);
+  if (linked.missing.length > 0)
+    context.report.error = `No Path object is named ${linked.missing.join(', ')}; its own path is used.`;
+  return linked.inputs;
 }
 
 /**
