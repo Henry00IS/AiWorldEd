@@ -107,7 +107,7 @@ export class SolidAlgorithmLoopFaceSplitter {
         continue;
       }
       const firstPiece = next.length;
-      this.appendSplitByConvexLoop(fragment, loopVertices, vertexTable, next, planeCache);
+      this.appendSplitByConvexLoop(fragment, vertexTable, next, planeCache);
       this.keepFragmentWhenUncut(fragment, next, firstPiece);
     }
     return next;
@@ -194,14 +194,13 @@ export class SolidAlgorithmLoopFaceSplitter {
    * Splits one fragment into inside-loop and outside-loop convex pieces.
    *
    * @param fragment Convex fragment.
-   * @param loopVertices Convex loop.
    * @param vertexTable Welder.
    * @param next Output list.
-   * @param planeCache Edge planes of the loop for the last fragment normal.
+   * @param planeCache Edge planes of the loop being applied (cached per
+   *   fragment normal).
    */
   private static appendSplitByConvexLoop(
     fragment: readonly THREE.Vector3[],
-    loopVertices: readonly THREE.Vector3[],
     vertexTable: HashedVertexTable,
     next: THREE.Vector3[][],
     planeCache: SolidLoopEdgePlaneCache,
