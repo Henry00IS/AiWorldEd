@@ -4,8 +4,9 @@ import type { PlayerBallSystem } from '@/player/ball/player_ball_system.js';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import { playerToyMesh, playerToyMeshDispose } from '@/player/toy/player_toy_models.js';
 import type { VrHand } from '@/vr/hands/vr_hand.js';
-import { VR_HAPTIC_PRESS, VR_HAPTIC_TICK, vrHapticPulse } from '@/vr/input/vr_haptics.js';
+import { VR_HAPTIC_PRESS, VR_HAPTIC_TICK, vrHapticPulse, type VrHapticPulse } from '@/vr/input/vr_haptics.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
+import { VrAngularVelocityTracker } from './vr_angular_velocity_tracker.js';
 import { VrVelocityTracker } from './vr_velocity_tracker.js';
 
 /** Owner name of a hand holding a toy. */
@@ -26,9 +27,24 @@ const VR_TOY_THROW_MAX_SPEED = 28;
 /** Held toy offset from the palm toward the fingers (meters). */
 const VR_TOY_HOLD_OFFSET_METERS = 0.045;
 
+/** Throw speed that knocks the controller at full strength (m/s). */
+const VR_TOY_THROW_HAPTIC_FULL_SPEED = 12;
+
+/**
+ * Builds the release knock of a throw: a lob barely taps, a hard throw kicks.
+ *
+ * @param speed Throw speed in meters per second.
+ * @returns Haptic pulse.
+ */
+export function vrToyThrowHaptic(speed: number): VrHapticPulse {
+  const strength = Math.min(1, Math.max(0, speed / VR_TOY_THROW_HAPTIC_FULL_SPEED));
+  return { intensity: 0.2 + 0.65 * strength, milliseconds: Math.round(15 + 30 * strength) };
+}
+
 /** One hand's toy state. */
 class VrToyHand {
   readonly tracker = new VrVelocityTracker();
+  readonly turning = new VrAngularVelocityTracker();
   kind: PhysicsToyKind | null = null;
   mesh: THREE.Mesh | null = null;
 }
@@ -45,6 +61,8 @@ export class VrToyFeature implements VrFeature {
   private readonly fingers = new THREE.Vector3();
   private readonly head = new THREE.Vector3();
   private readonly velocity = new THREE.Vector3();
+  private readonly spin = { velocity: new THREE.Vector3(), orientation: new THREE.Quaternion() };
+  private readonly gripTurn = new THREE.Quaternion();
 
   /**
    * Creates the feature.
@@ -73,6 +91,7 @@ export class VrToyFeature implements VrFeature {
   private handUpdate(context: VrFrameContext, hand: VrHand, state: VrToyHand): void {
     hand.copyPalmTo(this.palm);
     state.tracker.push(this.palm, context.nowSeconds);
+    state.turning.push(hand.slot.grip.getWorldQuaternion(this.gripTurn), context.nowSeconds);
     if (state.kind !== null && hand.owner !== VR_TOY_OWNER) return this.drop(state);
     if (state.kind === null && hand.owner === null && hand.grab.wasPressed()) this.pickUp(hand, state);
     if (state.kind === null) return;
@@ -87,12 +106,13 @@ export class VrToyFeature implements VrFeature {
    * @param state Toy state.
    */
   private pickUp(hand: VrHand, state: VrToyHand): void {
-    const kind = this.balls.grabNearest(this.palm, VR_TOY_GRAB_REACH_METERS) ?? this.balls.getHeld() ?? 'tennis';
+    const caught = this.balls.grabNearest(this.palm, VR_TOY_GRAB_REACH_METERS);
+    const kind = caught ?? this.balls.getHeld() ?? 'tennis';
     state.kind = kind;
     state.mesh = playerToyMesh(kind, this.balls.getOwnColor());
     this.layer.helperAdd(state.mesh);
     hand.owner = VR_TOY_OWNER;
-    vrHapticPulse(hand.slot, VR_HAPTIC_TICK);
+    vrHapticPulse(hand.slot, caught ? VR_HAPTIC_PRESS : VR_HAPTIC_TICK);
     this.holdPlace(hand, state);
   }
 
@@ -118,11 +138,19 @@ export class VrToyFeature implements VrFeature {
    */
   private throw(context: VrFrameContext, hand: VrHand, state: VrToyHand): void {
     const kind = state.kind;
-    const from = state.mesh?.position;
-    if (kind !== null && from) {
+    const mesh = state.mesh;
+    if (kind !== null && mesh) {
       state.tracker.velocity(this.velocity).multiplyScalar(VR_TOY_THROW_BOOST).clampLength(0, VR_TOY_THROW_MAX_SPEED);
-      this.balls.releaseWithVelocity(context.rig.copyHeadWorldTo(this.head), from, this.velocity, kind);
-      vrHapticPulse(hand.slot, VR_HAPTIC_PRESS);
+      state.turning.velocity(this.spin.velocity);
+      this.spin.orientation.copy(mesh.quaternion);
+      this.balls.releaseWithVelocity(
+        context.rig.copyHeadWorldTo(this.head),
+        mesh.position,
+        this.velocity,
+        kind,
+        this.spin,
+      );
+      vrHapticPulse(hand.slot, vrToyThrowHaptic(this.velocity.length()));
     }
     hand.owner = null;
     this.drop(state);

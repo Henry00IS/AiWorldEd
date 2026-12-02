@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PHYSICS_TOY_SHAPES, type PhysicsToyKind } from '@/physics/ball/physics_ball_constants.js';
 import { PLAYER_TOY_LABELS, playerToyGeometry, playerToyMaterials } from '@/player/toy/player_toy_models.js';
 import { PLAYER_BALL_USERDATA_KEY } from './player_ball_constants.js';
+import { PlayerBallViewSpin, type PlayerBallSpin } from './player_ball_view_spin.js';
 
 /** Where the view puts its meshes (the editor helpers, never the world). */
 export interface PlayerBallViewHost {
@@ -28,6 +29,8 @@ export interface PlayerBallViewItem {
   readonly kind?: PhysicsToyKind;
   /** Orientation of a paper plane. */
   readonly quaternion?: THREE.Quaternion | undefined;
+  /** Bounces so far (a bounce slows a thrown toy's spin). */
+  readonly impacts?: number;
 }
 
 const scratchMove = new THREE.Vector3();
@@ -46,6 +49,7 @@ export class PlayerBallView {
   private readonly materials: Map<string, THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[]>;
   private readonly meshes: Map<string, THREE.Mesh>;
   private readonly kinds: Map<string, PhysicsToyKind>;
+  private readonly spin = new PlayerBallViewSpin();
 
   /**
    * Creates an empty view.
@@ -63,19 +67,40 @@ export class PlayerBallView {
    * Shows exactly the given balls.
    *
    * @param items Balls to draw.
+   * @param seconds Time since the previous sync (turns spinning toys).
    */
-  sync(items: readonly PlayerBallViewItem[]): void {
+  sync(items: readonly PlayerBallViewItem[], seconds = 0): void {
     const keys = new Set(items.map((item) => item.key));
     [...this.meshes.keys()].filter((key) => !keys.has(key)).forEach((key) => this.remove(key));
-    items.forEach((item) => {
-      const kind = item.kind ?? 'tennis';
-      if (this.kinds.get(item.key) !== kind) this.remove(item.key);
-      const existing = this.meshes.get(item.key);
-      const mesh = existing ?? this.create(item.key, item.color, kind);
-      if (kind === 'plane') mesh.quaternion.copy(item.quaternion ?? mesh.quaternion);
-      else if (existing) playerBallViewRoll(mesh, item.position, PHYSICS_TOY_SHAPES[kind].radius);
-      mesh.position.copy(item.position);
-    });
+    items.forEach((item) => this.itemShow(item, seconds));
+  }
+
+  /**
+   * Hands a thrown toy the hand's spin and orientation; it shows from the next
+   * sync.
+   *
+   * @param key View key of the toy.
+   * @param spin Hand spin and orientation.
+   */
+  spinStart(key: string, spin: PlayerBallSpin): void {
+    this.spin.start(key, spin);
+  }
+
+  /**
+   * Places, turns and (when new) creates one toy's mesh.
+   *
+   * @param item Toy to draw.
+   * @param seconds Frame time.
+   */
+  private itemShow(item: PlayerBallViewItem, seconds: number): void {
+    const kind = item.kind ?? 'tennis';
+    if (this.kinds.get(item.key) !== kind) this.remove(item.key);
+    const existing = this.meshes.get(item.key);
+    const mesh = existing ?? this.create(item.key, item.color, kind);
+    const spun = kind !== 'plane' && this.spin.apply(item.key, mesh, item.impacts ?? 0, seconds);
+    if (kind === 'plane') mesh.quaternion.copy(item.quaternion ?? mesh.quaternion);
+    else if (existing && !spun) playerBallViewRoll(mesh, item.position, PHYSICS_TOY_SHAPES[kind].radius);
+    mesh.position.copy(item.position);
   }
 
   /**
@@ -124,6 +149,7 @@ export class PlayerBallView {
       return;
     }
     this.host.helperRemove(mesh);
+    this.spin.forget(key);
     this.meshes.delete(key);
     this.kinds.delete(key);
   }

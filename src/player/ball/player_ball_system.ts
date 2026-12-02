@@ -41,6 +41,7 @@ import { playerBallPlaneCarry } from './player_ball_carry.js';
 import { PlayerBallPublisher } from './player_ball_publisher.js';
 import { PlayerBallReceiver, type PlayerBallShown } from './player_ball_receiver.js';
 import { PlayerBallView, type PlayerBallViewHost, type PlayerBallViewItem } from './player_ball_view.js';
+import type { PlayerBallSpin } from './player_ball_view_spin.js';
 
 /** Plays a bounce at a world position. */
 export type PlayerBallSoundSink = (position: THREE.Vector3, speed: number) => void;
@@ -275,11 +276,19 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
    * @param from Hand position.
    * @param velocity Release velocity in meters per second.
    * @param kind Toy kind.
+   * @param spin How the hand turned and held the toy (drawing only, local).
    * @returns True when the toy was let go.
    */
-  releaseWithVelocity(eye: THREE.Vector3, from: THREE.Vector3, velocity: THREE.Vector3, kind: PhysicsToyKind): boolean {
+  releaseWithVelocity(
+    eye: THREE.Vector3,
+    from: THREE.Vector3,
+    velocity: THREE.Vector3,
+    kind: PhysicsToyKind,
+    spin: PlayerBallSpin | null = null,
+  ): boolean {
     if (this.options.isPlaying() === false) return false;
-    this.authority.spawn(this.throwClear(eye, from, kind), velocity.clone(), kind);
+    const body = this.authority.spawn(this.throwClear(eye, from, kind), velocity.clone(), kind);
+    if (spin && kind !== 'plane') this.view.spinStart(PLAYER_BALL_OWN_PREFIX + body.key, spin);
     this.wake();
     return true;
   }
@@ -565,7 +574,7 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
     const remote = this.receiver.frame(now);
     const impacts = [...this.simulate(players, remote.balls, seconds), ...remote.impacts];
     impacts.forEach((impact) => this.options.sound(impact.position, impact.speed));
-    this.view.sync([...this.ownItems(), ...remote.balls.map((ball) => this.remoteItem(ball))]);
+    this.view.sync([...this.ownItems(), ...remote.balls.map((ball) => this.remoteItem(ball))], seconds);
     const owing = this.publish(now);
     const balls = this.authority.getBodies().length > 0 || this.receiver.isSettled(now) === false;
     return owing || keyboards || balls;
@@ -662,6 +671,7 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
       color,
       position: body.ball.position,
       kind: body.kind,
+      impacts: body.ball.impacts,
       quaternion:
         body.ball instanceof PhysicsPlane
           ? new THREE.Quaternion().setFromEuler(scratchEuler.set(body.ball.pitch, body.ball.yaw, body.ball.roll))

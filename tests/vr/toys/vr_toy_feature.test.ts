@@ -1,7 +1,8 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
-import { VrToyFeature, VR_TOY_OWNER } from '@/vr/toys/vr_toy_feature.js';
+import { VrToyFeature, VR_TOY_OWNER, vrToyThrowHaptic } from '@/vr/toys/vr_toy_feature.js';
+import { VR_HAPTIC_PRESS, VR_HAPTIC_TICK } from '@/vr/input/vr_haptics.js';
 import { VrFeatureFixture } from '../vr_feature_fixture.js';
 
 describe('VrToyFeature', () => {
@@ -58,6 +59,43 @@ describe('VrToyFeature', () => {
     fixture.buttons('right', { squeeze: 1 });
     fixture.frame([toys]);
     expect(fixture.hands.right.owner).toBe('workbench');
+    toys.dispose();
+  });
+
+  it('throws with the wrist flick as spin, from the held orientation, and kicks the controller by throw speed', () => {
+    const fixture = new VrFeatureFixture();
+    const toys = new VrToyFeature(fixture.balls, fixture.layer);
+    const release = vi.spyOn(fixture.balls, 'releaseWithVelocity');
+    const flick = (frame: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -frame * 0.1);
+    fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3), flick(0));
+    fixture.buttons('right', { squeeze: 1 });
+    fixture.frame([toys]);
+    expect(fixture.hapticPulseList('right').at(-1)).toEqual(VR_HAPTIC_TICK);
+    for (let frame = 1; frame <= 8; frame++) {
+      fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3 - frame * 0.06), flick(frame));
+      fixture.frame([toys]);
+    }
+    fixture.buttons('right', { squeeze: 0 });
+    fixture.frame([toys]);
+    const spin = release.mock.calls[0]?.[4];
+    expect(spin?.velocity.x).toBeCloseTo(-9, 0);
+    expect(spin?.orientation.angleTo(flick(8))).toBeLessThan(0.11);
+    const speed = release.mock.calls[0]?.[2].length() ?? 0;
+    expect(fixture.hapticPulseList('right').at(-1)).toEqual(vrToyThrowHaptic(speed));
+    expect(vrToyThrowHaptic(2).intensity).toBeLessThan(vrToyThrowHaptic(10).intensity);
+    expect(vrToyThrowHaptic(100)).toEqual(vrToyThrowHaptic(12));
+    toys.dispose();
+  });
+
+  it('thumps the hand that catches a lying toy harder than one taking a fresh toy', () => {
+    const fixture = new VrFeatureFixture();
+    const toys = new VrToyFeature(fixture.balls, fixture.layer);
+    const eye = new THREE.Vector3(0, 1.6, 0);
+    fixture.balls.releaseWithVelocity(eye, new THREE.Vector3(0.5, 1.0, -0.5), new THREE.Vector3(), 'tennis');
+    fixture.handPlace('left', new THREE.Vector3(0.5, 1.05, -0.5));
+    fixture.buttons('left', { squeeze: 1 });
+    fixture.frame([toys]);
+    expect(fixture.hapticPulseList('left').at(-1)).toEqual(VR_HAPTIC_PRESS);
     toys.dispose();
   });
 });
