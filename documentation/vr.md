@@ -89,8 +89,8 @@ Each hand shows a short sleeve, about 16 cm of forearm, that darkens into a soft
 ### How things look and sit in the room
 
 - **Lighting.** The editor lights the view from your eyes, which leaves anything held close looking flat. Hands, sleeves and the toolgun therefore get their own light: brighter from above and darker underneath, a soft key light from the same direction as the editor's sun light, a warm glow at the skin's edges where light passes through it, and a faint rim. It costs a few shader instructions and no extra lights.
-- **Contact shadows.** A soft shadow sits under each hand, the toolgun and every thrown toy, on the bench, an open pad, the level or the floor. It gets darker and tighter as the object comes down, and it falls slightly away from the key light so it shows beside the object, not hidden under it.
-- **Fingertip glow.** Over a bench or pad key, a small warm glow appears on the key under your index fingertip. It shrinks and brightens as the finger comes within 9 cm, so you can judge depth before you touch the key.
+- **Contact shadows.** A soft shadow sits under each hand, the toolgun and every thrown toy, on the bench, an open pad, the level or the floor. It gets darker and tighter as the object comes down. Under hands and the toolgun it falls slightly away from the key light, so it shows beside them rather than hidden underneath. A toy's shadow sits right under it as a soft dark ring, so a resting ball looks grounded.
+- **Fingertip glow.** Over a bench or pad key, a small warm glow appears on the key straight under your index fingertip, where the finger can't hide it. It shrinks and brightens as the finger comes within 9 cm, so you can judge depth before you touch the key.
 
 ### Toys
 
