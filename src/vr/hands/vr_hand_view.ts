@@ -7,6 +7,7 @@ import { vrHandPalmNormal } from './vr_hand_gestures.js';
 import { VR_HAND_MIDDLE_PROXIMAL, VR_HAND_WRIST } from './vr_hand_joints.js';
 import type { VrHandPose } from './vr_hand_pose.js';
 import { VrHandPalm } from './vr_hand_palm.js';
+import { vrHandSleeveGeometry, vrHandWristGeometry } from './vr_hand_forearm_geometry.js';
 
 /**
  * Wrist and forearm stub behind the palm (meters): length, half-width,
@@ -16,9 +17,13 @@ const VR_HAND_WRIST_LENGTH = 0.075;
 const VR_HAND_WRIST_WIDE = 0.026;
 const VR_HAND_WRIST_THICK = 0.018;
 
-/** Sleeve over the forearm, starting this far behind the wrist joint. */
-const VR_HAND_SLEEVE_START = 0.05;
-const VR_HAND_SLEEVE_LENGTH = 0.06;
+/** Sleeve over the forearm, its hem this far behind the wrist joint. */
+const VR_HAND_SLEEVE_START = 0.045;
+const VR_HAND_SLEEVE_LENGTH = 0.15;
+
+/** Sleeve cloth: a dark blue knit, matte. */
+const VR_HAND_SLEEVE_COLOR = 0x2c3646;
+const VR_HAND_SLEEVE_ROUGHNESS = 0.96;
 
 /** Skin: slightly glossy with a warm glow standing in for light under the skin. */
 const VR_HAND_SKIN_ROUGHNESS = 0.52;
@@ -44,6 +49,21 @@ function vrHandSkinMaterial(color: number, hasVertexColors: boolean): THREE.Mesh
     emissive: VR_HAND_SKIN_GLOW,
     emissiveIntensity: VR_HAND_SKIN_GLOW_INTENSITY,
     vertexColors: hasVertexColors,
+  });
+}
+
+/**
+ * Builds the sleeve cloth material (seen from inside at the hem too).
+ *
+ * @returns Material.
+ */
+function vrHandSleeveMaterial(): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color: VR_HAND_SLEEVE_COLOR,
+    roughness: VR_HAND_SLEEVE_ROUGHNESS,
+    metalness: 0,
+    vertexColors: true,
+    side: THREE.DoubleSide,
   });
 }
 
@@ -81,9 +101,8 @@ export class VrHandView {
     this.fingers = new VrHandFingers(handedness, vrHandSkinMaterial(0xffffff, true), nail, this.skin);
     const skin = vrHandSkinMaterial(VR_THEME.skin, false);
     this.palm = new VrHandPalm(skin);
-    this.wrist = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.06, 1, 16, 1, true), skin);
-    const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0x232a36, roughness: 0.92 });
-    this.sleeve = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.2, 1, 18, 1, false), sleeveMaterial);
+    this.wrist = new THREE.Mesh(vrHandWristGeometry(), vrHandSkinMaterial(VR_THEME.skin, true));
+    this.sleeve = new THREE.Mesh(vrHandSleeveGeometry(), vrHandSleeveMaterial());
     this.group.name = 'VR Hand';
     this.group.add(this.fingers.skin, this.fingers.nails, this.palm.mesh, this.wrist, this.sleeve);
     this.group.visible = false;
@@ -126,7 +145,7 @@ export class VrHandView {
     this.back.crossVectors(this.across, this.along);
     this.basis.makeBasis(this.across, this.along, this.back);
     this.segmentPlace(this.wrist, VR_HAND_WRIST_LENGTH / 2 - 0.012, VR_HAND_WRIST_LENGTH, 1);
-    this.segmentPlace(this.sleeve, VR_HAND_SLEEVE_START + VR_HAND_SLEEVE_LENGTH / 2, VR_HAND_SLEEVE_LENGTH, 1.12);
+    this.segmentPlace(this.sleeve, VR_HAND_SLEEVE_START + VR_HAND_SLEEVE_LENGTH / 2, VR_HAND_SLEEVE_LENGTH, 1);
   }
 
   /**
@@ -146,7 +165,7 @@ export class VrHandView {
   /** Removes the meshes. */
   dispose(): void {
     this.layer.helperRemove(this.group);
-    for (const mesh of [this.fingers.skin, this.fingers.nails, this.palm.mesh, this.sleeve]) {
+    for (const mesh of [this.fingers.skin, this.fingers.nails, this.palm.mesh, this.wrist, this.sleeve]) {
       (mesh.material as THREE.Material).dispose();
     }
     this.fingers.dispose();
