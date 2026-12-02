@@ -62,6 +62,8 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     textures: () => host.textures?.() ?? [],
     textureApply: (id) => host.textureApply?.(id),
     textureCurrent: () => host.textureCurrent?.() ?? '',
+    colorApply: (colorHex) => host.colorApply?.(colorHex),
+    colorCurrent: () => host.colorCurrent?.() ?? null,
     toolbarIsOn: (title) => host.toolbarIsOn?.(title) ?? false,
     editModeEnter: () => host.editModeEnter?.(),
     componentModeSet: (mode) => host.componentModeSet?.(mode),

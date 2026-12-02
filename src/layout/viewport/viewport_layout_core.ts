@@ -1,5 +1,6 @@
 import { solidScriptSystemHostInstall } from '@/solid_script/ui/solid_script_system_host.js';
 import type { VrWorkbenchEditHost } from '@/vr/workbench/vr_workbench_catalog_edit.js';
+import { vrColorCommandBuild, vrColorOf } from '@/vr/workbench/vr_workbench_colors.js';
 import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
 import { resolveViewportCreationTarget } from '@/navigation/placement/viewport_creation_target.js';
 import { faceSelectionClaimAdmission } from '@/selection/face/face_selection_claim.js';
@@ -1371,7 +1372,21 @@ export abstract class ViewportLayoutCore {
         this.textureBrowserController?.getLibrary().getEntries().map((entry) => ({ id: entry.id, name: entry.displayName })) ?? [],
       textureApply: (id) => this.textureBrowserController?.selectTexture(id),
       textureCurrent: () => this.textureBrowserController?.getLibrary().getSelectedId() ?? '',
+      colorApply: (colorHex) => this.vrColorApply(colorHex),
+      colorCurrent: () => vrColorOf(this.selectionManager.getAllSelectedObjectsAsArray()),
     };
+  }
+
+  /**
+   * Colors the selection's materials from the VR bench (one undo step).
+   *
+   * @param colorHex New color.
+   */
+  protected vrColorApply(colorHex: number): void {
+    const command = vrColorCommandBuild(this.selectionManager.getAllSelectedObjectsAsArray(), colorHex);
+    if (!command) return this.showStatusMessage('Select an object to color');
+    this.commandStack.push(command);
+    this.showStatusMessage('Colored the selection');
   }
 
   /**

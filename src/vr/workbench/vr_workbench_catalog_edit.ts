@@ -2,6 +2,7 @@ import { MODIFIER_GENERATOR_NODE_KINDS } from '@/modifier/stack/modifier_generat
 import { modifierStackKindFind } from '@/modifier/stack/modifier_stack_catalog.js';
 import type { KeyboardShortcutAction } from '@/settings/store/settings_types.js';
 import { SOLID_BRUSH_SHAPE_LABELS, SOLID_BRUSH_SHAPES, type SolidBrushShape } from '@/solid/brush/solid_brush_shape.js';
+import { vrWorkbenchCatalogColors, type VrWorkbenchColorHost } from './vr_workbench_colors.js';
 import { vrWorkbenchToolId, type VrWorkbenchTool } from './vr_workbench_tool.js';
 
 /** Bench tab of the most used edits: undo, redo, duplicate, delete, cancel. */
@@ -25,7 +26,7 @@ export interface VrWorkbenchTexture {
 }
 
 /** What the editing tabs need from the editor (each optional: tabs shrink). */
-export interface VrWorkbenchEditHost {
+export interface VrWorkbenchEditHost extends VrWorkbenchColorHost {
   /** Runs a configured keyboard shortcut as if pressed. */
   shortcutRun?: (action: KeyboardShortcutAction) => boolean;
   /** Adds a solid model brush in front of the camera. */
@@ -174,7 +175,7 @@ export function vrWorkbenchCatalogQuick(host: VrWorkbenchEditHost): VrWorkbenchT
 }
 
 /**
- * Builds the Shapes, Textures and Shortcuts tabs.
+ * Builds the Shapes, Textures, Colors and Shortcuts tabs.
  *
  * @param host Editor.
  * @returns Tools.
@@ -183,6 +184,7 @@ export function vrWorkbenchCatalogEdit(host: VrWorkbenchEditHost): VrWorkbenchTo
   return [
     ...vrWorkbenchShapeTools(host),
     ...vrWorkbenchTextureTools(host),
+    ...vrWorkbenchCatalogColors(host),
     ...vrWorkbenchShortcutTools(host, VR_WORKBENCH_SHORTCUTS, VR_WORKBENCH_SHORTCUT_ACTIONS),
   ];
 }

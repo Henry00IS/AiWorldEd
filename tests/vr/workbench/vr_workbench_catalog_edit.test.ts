@@ -25,6 +25,8 @@ function editHost(): Required<VrWorkbenchEditHost> {
     ],
     textureApply: vi.fn(),
     textureCurrent: () => 'brick',
+    colorApply: vi.fn(),
+    colorCurrent: () => null,
   };
 }
 
