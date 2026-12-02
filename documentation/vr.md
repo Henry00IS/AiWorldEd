@@ -88,27 +88,31 @@ The first line has the start time in UTC. Each later line has the milliseconds s
 
 The **last line** tells you where it stopped. When the watchdog ended the session, the trail ends with `stalled: …`, `at the stall: …`, `session end event …` and `session ended`, so read the lines before them too:
 
-| Line                                                                  | Meaning                                                                                                                            |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `requesting immersive-vr session` (last)                              | The browser or runtime never answered the session request (permission prompt, runtime not running).                                |
-| `making WebGL context XR compatible` (last)                           | Moving the context to the headset's GPU hangs. Turn VR-Ready View on, reload and try again.                                        |
-| `renderer joining session …` (last)                                   | Creating the WebGL layer or the `local-floor` reference space hangs.                                                               |
-| `renderer joined session: XRWebGLLayer WxH …`                         | The layer three.js made, its size, the scale asked for and the headset's native scale (1.00 = one buffer pixel per display pixel). |
-| `page asked the session for its first frame` missing                  | three.js never started its headset loop.                                                                                           |
-| `browser delivered XR frame 1` missing                                | The browser never handed out a frame: the browser or runtime is waiting (layer, visibility, runtime state). Try Raw WebXR Test.    |
-| `session visibility: hidden` or `visible-blurred`                     | The runtime hid or blurred the page (SteamVR dashboard, another app in front). Hidden sessions get no frames.                      |
-| `headset inactive (session hidden, world held \| room keeps running)` | SteamVR paused VR (headset put down or idle, see the SteamVR section). VR waits; the watchdog does not count this time.            |
-| `input connected: …`                                                  | A controller or hand appeared: handedness, profiles, finger joints, gamepad buttons and axes.                                      |
-| `still hidden after 3 s: the runtime holds the session`               | The headset stayed inactive. Put it on, close the SteamVR dashboard, or turn off "Pause VR when headset is idle".                  |
-| `headset active again after N s`                                      | The session is shown again and VR carries on where it was.                                                                         |
-| `session ended while the headset was inactive`                        | SteamVR ended the session while paused. The editor is back on the desktop; press Start VR again.                                   |
-| `browser: …` / `browser versions: …`                                  | The browser and its full version (Chrome or Edge). WebXR does not say which OpenXR runtime runs the session.                       |
-| `three.js headset frame failed: …`                                    | three.js's own frame code throws before the editor's frame runs. The message names the error, and the console (F12) has the stack. |
-| `first headset frame (… no head pose yet)`                            | Frames arrive, but the headset has no tracking yet. Check that SteamVR tracks the headset.                                         |
-| `headset frame failed: …`                                             | The editor's frame throws. The console has the stack.                                                                              |
-| `stalled: no headset frame within 8 s`                                | No frame reached the editor. The next line, `at the stall`, says how many frames were asked for and delivered.                     |
-| `session end event by the browser or the VR runtime`                  | The browser or SteamVR ended the session, not the editor.                                                                          |
-| `render settings not applied: …`                                      | The runtime refused foveation or the refresh rate. VR still runs with its defaults.                                                |
+| Line                                                                  | Meaning                                                                                                                                                                 |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `requesting immersive-vr session` (last)                              | The browser or runtime never answered the session request (permission prompt, runtime not running).                                                                     |
+| `making WebGL context XR compatible` (last)                           | Moving the context to the headset's GPU hangs. Turn VR-Ready View on, reload and try again.                                                                             |
+| `renderer joining session …` (last)                                   | Creating the WebGL layer or the `local-floor` reference space hangs.                                                                                                    |
+| `renderer joined session: XRWebGLLayer WxH …`                         | The layer three.js made, its size, the scale asked for and the headset's native scale (1.00 = one buffer pixel per display pixel).                                      |
+| `page asked the session for its first frame` missing                  | three.js never started its headset loop.                                                                                                                                |
+| `browser delivered XR frame 1` missing                                | The browser never handed out a frame: the browser or runtime is waiting (layer, visibility, runtime state). Try Raw WebXR Test.                                         |
+| `session visibility: hidden` or `visible-blurred`                     | The runtime hid or blurred the page (SteamVR dashboard, another app in front). Hidden sessions get no frames.                                                           |
+| `headset inactive (session hidden, world held \| room keeps running)` | SteamVR paused VR (headset put down or idle, see the SteamVR section). VR waits; the watchdog does not count this time.                                                 |
+| `input connected: …`                                                  | A controller or hand appeared: handedness, profiles, finger joints, gamepad buttons and axes.                                                                           |
+| `laser click at 3.1 m: "Brush"`                                       | A left click of the hand's laser: how far away it hit (or `at nothing`) and the selection afterwards.                                                                   |
+| `toolgun taken (toggle grip), loaded: …` / `toolgun put back`         | The toolgun went into the hand or back on the bench.                                                                                                                    |
+| `toolgun fired Brush: Subtract at 3.1 m (picked it) on "Brush": ran`  | A shot: the action, where it was aimed, whether the shot picked what it hit, the selection it acted on and the result (`ran`, `not available right now`, `failed (…)`). |
+| `toolgun click with Move at 3.1 m: "Brush"`                           | A laser click from the muzzle with a tool mode (or nothing) loaded, and the selection afterwards.                                                                       |
+| `still hidden after 3 s: the runtime holds the session`               | The headset stayed inactive. Put it on, close the SteamVR dashboard, or turn off "Pause VR when headset is idle".                                                       |
+| `headset active again after N s`                                      | The session is shown again and VR carries on where it was.                                                                                                              |
+| `session ended while the headset was inactive`                        | SteamVR ended the session while paused. The editor is back on the desktop; press Start VR again.                                                                        |
+| `browser: …` / `browser versions: …`                                  | The browser and its full version (Chrome or Edge). WebXR does not say which OpenXR runtime runs the session.                                                            |
+| `three.js headset frame failed: …`                                    | three.js's own frame code throws before the editor's frame runs. The message names the error, and the console (F12) has the stack.                                      |
+| `first headset frame (… no head pose yet)`                            | Frames arrive, but the headset has no tracking yet. Check that SteamVR tracks the headset.                                                                              |
+| `headset frame failed: …`                                             | The editor's frame throws. The console has the stack.                                                                                                                   |
+| `stalled: no headset frame within 8 s`                                | No frame reached the editor. The next line, `at the stall`, says how many frames were asked for and delivered.                                                          |
+| `session end event by the browser or the VR runtime`                  | The browser or SteamVR ended the session, not the editor.                                                                                                               |
+| `render settings not applied: …`                                      | The runtime refused foveation or the refresh rate. VR still runs with its defaults.                                                                                     |
 
 ## Leaving VR
 
@@ -120,40 +124,51 @@ The **dominant hand** (right by default) holds the laser, the toolgun, teleport 
 
 On controllers, every action comes from buttons, sticks and the grip. Controllers that track fingers (Valve Index Knuckles) only move the drawn hand's fingers; a curled or sweaty hand doesn't grab, pinch or take toys. **Debug Menu > VR > Finger Gestures On Controllers** turns pinch and fist back on for them (off by default).
 
-| Input                           | What it does                                                                                                                                              |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Off-hand stick                  | Walk where you look (click in to run)                                                                                                                     |
-| Off-hand A / X                  | Jump                                                                                                                                                      |
-| Off-hand trigger                | Grapple beam. Rest a finger on the trigger to see an aim line and a ring where it lands; pull to fire, hold to be pulled in, let go to release            |
-| Off-hand B / Y                  | Set up the keyboard in front of you, or put it away                                                                                                       |
-| Dominant stick left / right     | Snap turn 45°                                                                                                                                             |
-| Dominant stick forward          | Aim a teleport arc, let go to jump there                                                                                                                  |
-| Dominant stick back             | Undo (a firm pull back; a short buzz when there was something to undo)                                                                                    |
-| Dominant stick click            | Redo                                                                                                                                                      |
-| Dominant trigger (laser)        | Left mouse button: select, drag gizmos and bounds handles, use the active tool. The laser turns warm white and buzzes over a widget, ticks on every snap  |
-| Dominant A (laser)              | Right mouse button: tool menus and cancel                                                                                                                 |
-| Dominant B                      | Bring the workbench to waist height in front of you, or send it away                                                                                      |
-| Grip (squeeze)                  | Pick up a toy in reach (off the floor too), the toolgun or a workbench handle; let go mid-swing to throw                                                  |
-| Grip + A / X (the toy button)   | Empty hand: take a fresh toy of the picked kind. Holding a toy: swap it for the next kind (tennis ball, soccer ball, paper plane), which grips then take  |
-| Fingertip on a workbench button | Pick a tab or page, or run a tool and load it into the toolgun. **Toys** tab: which toy the toy button takes, Spawn: Here                                 |
-| Dominant grip on the toolgun    | Pick it up; the laser leaves the muzzle, and the trigger fires a loaded action (Add Cube, Delete, Undo…) or clicks for a loaded tool mode (Move, Bounds…) |
-| Fingertips on the keys          | Play: each finger is its own key, and how hard you strike sets the loudness (others in the room hear it too)                                              |
-| Walk in your room               | The body follows you; walls push you back                                                                                                                 |
+| Input                           | What it does                                                                                                                                                                                                                            |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Off-hand stick                  | Walk where you look (click in to run)                                                                                                                                                                                                   |
+| Off-hand A / X                  | Jump                                                                                                                                                                                                                                    |
+| Off-hand trigger                | Grapple beam. Rest a finger on the trigger to see an aim line and a ring where it lands; pull to fire, hold to be pulled in, let go to release                                                                                          |
+| Off-hand B / Y                  | Set up the keyboard in front of you, or put it away                                                                                                                                                                                     |
+| Dominant stick left / right     | Snap turn 45°                                                                                                                                                                                                                           |
+| Dominant stick forward          | Aim a teleport arc, let go to jump there                                                                                                                                                                                                |
+| Dominant stick back             | Undo (a firm pull back; a short buzz when there was something to undo)                                                                                                                                                                  |
+| Dominant stick click            | Redo                                                                                                                                                                                                                                    |
+| Dominant trigger (laser)        | Left mouse button: select, drag gizmos and bounds handles, use the active tool. The laser turns warm white and buzzes over a widget, ticks on every snap                                                                                |
+| Dominant A (laser)              | Right mouse button: tool menus and cancel                                                                                                                                                                                               |
+| Dominant B                      | Bring the workbench to waist height in front of you, or send it away                                                                                                                                                                    |
+| Grip (squeeze)                  | Pick up a toy in reach (off the floor too), the toolgun or a workbench handle; let go mid-swing to throw                                                                                                                                |
+| Grip + A / X (the toy button)   | Empty hand: take a fresh toy of the picked kind. Holding a toy: swap it for the next kind (tennis ball, soccer ball, paper plane), which grips then take                                                                                |
+| Fingertip on a workbench button | Pick a tab or page, or run a tool and load it into the toolgun. **Toys** tab: which toy the toy button takes, Spawn: Here                                                                                                               |
+| Dominant grip on the toolgun    | Squeeze once to take it and let go: it stays in your hand. Squeeze again to put it back on the bench (Debug Menu > VR > **Toolgun Grip: Hold** keeps it only while you squeeze). The laser leaves the muzzle; see **The toolgun** below |
+| Fingertips on the keys          | Play: each finger is its own key, and how hard you strike sets the loudness (others in the room hear it too)                                                                                                                            |
+| Walk in your room               | The body follows you; walls push you back                                                                                                                                                                                               |
+
+### The toolgun
+
+The toolgun rests in a cradle on the workbench. Squeeze the dominant grip near it to take it; it stays in your hand after you let go, and the next squeeze puts it back (or pick **Toolgun Grip: Hold** in Debug Menu > VR to hold it only while squeezing). Load it by poking a tile on the bench with the other hand.
+
+- **Tool mode loaded** (Move, Bounds, Box Select, Edit Faces…): the trigger is the laser's click from the muzzle, so it selects and drags exactly like the hand's laser.
+- **Action that changes the selection** (Brush: Subtract, Delete, Duplicate, a color, a texture, a modifier, a transform step…): fire it **at an object** and the gun first selects that object (as a laser click, with Hold Shift / Ctrl from the Laser tab applied), then runs the action on it. Fire it at empty space and it runs on the selection as it is.
+- **Other actions** (Undo, Redo, menu items, Add shapes, toggles): the trigger runs them as they are; the laser does not click.
+- Holding the gun with an action loaded, the trigger fires instead of clicking. To select without firing, load a tool mode such as Bounds, or put the gun back and use the hand's laser.
+
+A click (hand or toolgun) lands where the laser pointed when the trigger started down: while the trigger travels, the laser holds still for up to 0.35 s, and the press may wobble about 2° before it counts as a drag. The release reaches the editor with the same camera as the press, so a hand that shakes while pulling still selects what it pointed at.
 
 ### Valve Index (Knuckles), right-handed
 
 Chrome's Valve Index mapping (profiles `valve-index`, `generic-trigger-squeeze-touchpad-thumbstick`) has trigger, grip, trackpad, thumbstick and A, but **no B button** ([Chromium source](https://chromium.googlesource.com/chromium/src/+/HEAD/device/vr/openxr/openxr_interaction_profiles.cc)). A firm **trackpad press** therefore stands in for B. The grip reads squeeze **force**: it grabs from about 30% force and lets go below about 12%, so fingers resting curled around the handle don't count.
 
-| Index input                   | Left hand (off hand)                                         | Right hand (dominant)                                  |
-| ----------------------------- | ------------------------------------------------------------ | ------------------------------------------------------ |
-| Thumbstick                    | Walk; click in to run                                        | Left / right: snap turn. Forward: teleport. Back: undo |
-| Thumbstick click              | Run                                                          | Redo                                                   |
-| A                             | Jump                                                         | Laser right mouse button (menus, cancel)               |
-| Trackpad press (instead of B) | Keyboard in front of you, or away                            | Workbench in front of you, or away                     |
-| Trigger                       | Grapple: touch to aim (line and ring), pull to fire and hold | Laser left mouse button; fires the toolgun             |
-| Grip (squeeze)                | Grab a toy (also off the floor) or a bench handle; throw     | Grab a toy, the toolgun or a bench handle; throw       |
-| Grip + A                      | Toy button: fresh toy, or the next kind                      | Toy button: fresh toy, or the next kind                |
-| Finger tracking               | Moves the drawn fingers only                                 | Moves the drawn fingers only                           |
+| Index input                   | Left hand (off hand)                                         | Right hand (dominant)                                                                                      |
+| ----------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Thumbstick                    | Walk; click in to run                                        | Left / right: snap turn. Forward: teleport. Back: undo                                                     |
+| Thumbstick click              | Run                                                          | Redo                                                                                                       |
+| A                             | Jump                                                         | Laser right mouse button (menus, cancel)                                                                   |
+| Trackpad press (instead of B) | Keyboard in front of you, or away                            | Workbench in front of you, or away                                                                         |
+| Trigger                       | Grapple: touch to aim (line and ring), pull to fire and hold | Laser left mouse button (select); fires the toolgun at what it points at                                   |
+| Grip (squeeze)                | Grab a toy (also off the floor) or a bench handle; throw     | Grab a toy or a bench handle (throw on release); squeeze to take the toolgun, squeeze again to put it back |
+| Grip + A                      | Toy button: fresh toy, or the next kind                      | Toy button: fresh toy, or the next kind                                                                    |
+| Finger tracking               | Moves the drawn fingers only                                 | Moves the drawn fingers only                                                                               |
 
 To check a binding, open **Debug Menu > VR > Input Test (Live, Per Hand)** while VR runs. It shows each hand's profile, whether it counts as a controller, trigger and grip values (with the grip's press and release levels), stick and trackpad, and the buttons held. Each connected input source is also logged to the start-up steps as `input connected: right, profiles valve-index …, finger joints yes, gamepad xr-standard 5 buttons 4 axes`.
 
