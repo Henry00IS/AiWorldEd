@@ -12,8 +12,8 @@ import { VrLocomotionTeleport } from './vr_locomotion_teleport.js';
 export const VR_HAND_TELEPORT_OWNER = 'hand-teleport';
 
 /**
- * Upward tilt added to the finger direction so a relaxed hand throws
- * the arc ahead (radians).
+ * Upward tilt added to the finger direction so a relaxed hand throws the arc
+ * ahead (radians).
  */
 const VR_HAND_TELEPORT_LIFT_RADIANS = 0.35;
 
@@ -26,9 +26,9 @@ const VR_HAND_TELEPORT_FACING_HEAD = 0.75;
 /**
  * Teleport for tracked hands with no controller: hold a hand out like a
  * handshake (on its edge, thumb side up) and pinch to aim the arc along the
- * fingers, let go of the pinch to land. Controllers
- * keep their stick teleport; the gesture only reads hand-tracked hands, and a
- * hand already busy with something else is left alone.
+ * fingers, let go of the pinch to land. Controllers keep their stick teleport;
+ * the gesture only reads hand-tracked hands, and a hand already busy with
+ * something else is left alone.
  */
 export class VrLocomotionHandTeleport implements VrFeature {
   private readonly teleport: VrLocomotionTeleport;

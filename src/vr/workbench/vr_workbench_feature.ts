@@ -27,7 +27,7 @@ import { VrWorkbenchPoke } from './vr_workbench_poke.js';
 import type { VrWorkbenchTool } from './vr_workbench_tool.js';
 
 /** How far in front of the head the bench appears (meters). */
-const VR_WORKBENCH_SUMMON_DISTANCE = 0.55;
+const VR_WORKBENCH_SUMMON_DISTANCE = 0.45;
 
 /** How often the labels follow the editor (enabled states, live menus). */
 const VR_WORKBENCH_REFRESH_SECONDS = 0.5;

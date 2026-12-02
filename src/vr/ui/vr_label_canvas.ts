@@ -9,6 +9,58 @@ export interface VrLabelStyle {
   size: number;
   /** Accent bar color along the bottom, or null. */
   accent: string | null;
+  /**
+   * Edge line color of a rounded key face; without it the face fills the
+   * canvas.
+   */
+  edge?: string;
+}
+
+/**
+ * Sets the label font.
+ *
+ * @param context Canvas context.
+ * @param size Pixel size.
+ */
+function vrLabelFont(context: CanvasRenderingContext2D, size: number): void {
+  context.font = `600 ${size}px system-ui, sans-serif`;
+}
+
+/**
+ * Finds the largest size (down from a start) at which every line fits.
+ *
+ * @param context Canvas context.
+ * @param lines Lines.
+ * @param size Starting pixel size.
+ * @param maxWidth Width the lines must fit.
+ * @returns Pixel size.
+ */
+function vrLabelFit(
+  context: CanvasRenderingContext2D,
+  lines: readonly string[],
+  size: number,
+  maxWidth: number,
+): number {
+  let fitted = size;
+  vrLabelFont(context, fitted);
+  while (fitted > 10 && lines.some((line) => context.measureText(line).width > maxWidth)) {
+    fitted -= 2;
+    vrLabelFont(context, fitted);
+  }
+  return fitted;
+}
+
+/**
+ * Splits text into two lines at the space nearest its middle.
+ *
+ * @param text Text.
+ * @returns The two lines, or null without a space.
+ */
+export function vrLabelSplit(text: string): [string, string] | null {
+  let best = -1;
+  for (let index = text.indexOf(' '); index >= 0; index = text.indexOf(' ', index + 1))
+    if (best < 0 || Math.abs(index - text.length / 2) < Math.abs(best - text.length / 2)) best = index;
+  return best < 0 ? null : [text.slice(0, best), text.slice(best + 1)];
 }
 
 /** Separator after each repeat of a scrolling strip. */
@@ -54,7 +106,7 @@ export class VrLabelCanvas {
    * @param style Look.
    */
   draw(text: string, style: Readonly<VrLabelStyle> = VR_LABEL_TILE): void {
-    const styleKey = `${style.background}|${style.color}|${style.size}|${style.accent ?? ''}`;
+    const styleKey = `${style.background}|${style.color}|${style.size}|${style.accent ?? ''}|${style.edge ?? ''}`;
     if (text === this.text && styleKey === this.styleKey) return;
     this.text = text;
     this.styleKey = styleKey;
@@ -65,7 +117,9 @@ export class VrLabelCanvas {
   }
 
   /**
-   * Paints the label.
+   * Paints the label: a rounded face (with an edge line when the style has
+   * one), and the text on one line, or on two when one line would have to
+   * shrink a lot.
    *
    * @param context Canvas context.
    * @param text Text.
@@ -73,22 +127,45 @@ export class VrLabelCanvas {
    */
   private paint(context: CanvasRenderingContext2D, text: string, style: Readonly<VrLabelStyle>): void {
     const { width, height } = this.canvas;
-    context.fillStyle = style.background;
-    context.fillRect(0, 0, width, height);
-    if (style.accent) {
-      context.fillStyle = style.accent;
-      context.fillRect(0, height * 0.9, width, height * 0.1);
-    }
+    context.clearRect(0, 0, width, height);
+    this.paintFace(context, style);
     context.fillStyle = style.color;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    let size = Math.round(height * style.size);
-    context.font = `600 ${size}px system-ui, sans-serif`;
-    while (size > 10 && context.measureText(text).width > width * 0.92) {
-      size -= 2;
-      context.font = `600 ${size}px system-ui, sans-serif`;
+    const target = Math.round(height * style.size);
+    const single = vrLabelFit(context, [text], target, width * 0.9);
+    const lines = vrLabelSplit(text);
+    const double = lines ? vrLabelFit(context, lines, Math.min(target, Math.round(height * 0.34)), width * 0.9) : 0;
+    if (!lines || single >= target * 0.8 || double <= single) {
+      vrLabelFont(context, single);
+      return context.fillText(text, width / 2, height * 0.48);
     }
-    context.fillText(text, width / 2, height * 0.47);
+    vrLabelFont(context, double);
+    lines.forEach((line, index) => context.fillText(line, width / 2, height * (index === 0 ? 0.31 : 0.67)));
+  }
+
+  /**
+   * Paints the label's face: rounded, with an optional edge line and accent
+   * bar.
+   *
+   * @param context Canvas context.
+   * @param style Look.
+   */
+  private paintFace(context: CanvasRenderingContext2D, style: Readonly<VrLabelStyle>): void {
+    const { width, height } = this.canvas;
+    const inset = style.edge ? Math.max(2, Math.round(height * 0.03)) : 0;
+    context.beginPath();
+    context.roundRect(inset, inset, width - inset * 2, height - inset * 2, style.edge ? height * 0.16 : 0);
+    context.fillStyle = style.background;
+    context.fill();
+    if (style.edge) {
+      context.lineWidth = inset;
+      context.strokeStyle = style.edge;
+      context.stroke();
+    }
+    if (!style.accent) return;
+    context.fillStyle = style.accent;
+    context.fillRect(width * 0.12, height * 0.84, width * 0.76, height * 0.07);
   }
 
   /**

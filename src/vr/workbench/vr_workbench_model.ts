@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { VrLabelCanvas } from '@/vr/ui/vr_label_canvas.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { VrLabelCanvas, type VrLabelStyle } from '@/vr/ui/vr_label_canvas.js';
 import { VR_THEME } from '@/vr/vr_theme.js';
 import {
   VR_WORKBENCH_BUTTON_HEIGHT,
@@ -9,6 +10,7 @@ import {
   VR_WORKBENCH_WIDTH,
   type VrWorkbenchButton,
 } from './vr_workbench_layout.js';
+import { vrWorkbenchLegsGeometry } from './vr_workbench_legs.js';
 
 /** How far a pressed button sinks (meters). */
 const VR_WORKBENCH_PRESS_TRAVEL = 0.005;
@@ -49,6 +51,20 @@ export function vrWorkbenchSummonLift(eyeHeight: number): number {
   return THREE.MathUtils.clamp(lift, VR_WORKBENCH_LIFT_MIN, VR_WORKBENCH_LIFT_MAX);
 }
 
+/** Pixels across a key label (about 2000 per meter on a tool key). */
+const VR_WORKBENCH_LABEL_PIXELS = 384;
+
+/**
+ * Key face looks: light text on a slate key with a lighter edge; the active key
+ * glows orange.
+ */
+const VR_WORKBENCH_KEY_STYLES: Record<VrWorkbenchButtonLook, Readonly<VrLabelStyle>> = {
+  idle: { background: '#263247', color: '#f4f7fb', size: 0.44, accent: null, edge: '#4a5b75' },
+  on: { background: '#5a2c0c', color: '#fff3e8', size: 0.44, accent: '#ff8a3d', edge: '#ff8a3d' },
+  disabled: { background: '#161c26', color: VR_THEME.displayMuted, size: 0.44, accent: null, edge: '#252e3c' },
+  empty: { background: '#11161e', color: VR_THEME.displayMuted, size: 0.44, accent: null, edge: '#1a212c' },
+};
+
 /** Button looks. */
 export type VrWorkbenchButtonLook = 'idle' | 'on' | 'disabled' | 'empty';
 
@@ -69,14 +85,14 @@ export class VrWorkbenchModel {
   readonly root = new THREE.Group();
   readonly legs = new THREE.Group();
   private lift = 0;
-  readonly display = new VrLabelCanvas(1024, 96);
+  readonly display = new VrLabelCanvas(1024, 117);
   private readonly buttons: VrWorkbenchButtonMesh[] = [];
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly colors: Record<VrWorkbenchButtonLook, THREE.Color> = {
-    idle: new THREE.Color(0x2a3344),
+    idle: new THREE.Color(0x1d2533),
     on: new THREE.Color(VR_THEME.accent),
-    disabled: new THREE.Color(0x161b24),
+    disabled: new THREE.Color(0x141922),
     empty: new THREE.Color(0x10141b),
   };
 
@@ -122,19 +138,12 @@ export class VrWorkbenchModel {
 
   /** Builds the top, trim, legs, handles and the toolgun cradle. */
   private tableBuild(): void {
-    const top = this.material(VR_THEME.benchTop, 0.6);
-    const frame = this.material(VR_THEME.benchFrame, 0.5);
-    const trim = this.material(VR_THEME.benchTrim, 0.35);
-    const topY = VR_WORKBENCH_TOP_HEIGHT - VR_WORKBENCH_TOP_THICKNESS / 2;
-    this.box(VR_WORKBENCH_WIDTH, VR_WORKBENCH_TOP_THICKNESS, VR_WORKBENCH_DEPTH, new THREE.Vector3(0, topY, 0), top);
-    this.box(VR_WORKBENCH_WIDTH + 0.01, 0.012, 0.012, new THREE.Vector3(0, topY + 0.016, VR_WORKBENCH_DEPTH / 2), trim);
-    const legY = (VR_WORKBENCH_TOP_HEIGHT - VR_WORKBENCH_TOP_THICKNESS) / 2;
-    [-1, 1].forEach((sx) =>
-      [-1, 1].forEach((sz) => {
-        const at = new THREE.Vector3((sx * VR_WORKBENCH_WIDTH) / 2.2, legY, (sz * VR_WORKBENCH_DEPTH) / 2.4);
-        this.box(0.04, legY * 2, 0.04, at, frame, this.legs);
-      }),
-    );
+    const top = this.material(VR_THEME.benchTop, 0.78);
+    const frame = this.material(VR_THEME.benchFrame, 0.55);
+    const trim = this.material(VR_THEME.benchTrim, 0.4);
+    this.topBuild(top, frame, trim);
+    const legs = new THREE.Mesh(this.keep(vrWorkbenchLegsGeometry()), frame);
+    this.legs.add(legs);
     this.root.add(this.legs);
     [-1, 1].forEach((side) => this.handleBuild(side, frame, trim));
     this.box(
@@ -146,6 +155,32 @@ export class VrWorkbenchModel {
         .setX(VR_WORKBENCH_HOLSTER.x + 0.08),
       frame,
     );
+  }
+
+  /**
+   * Builds the top: a thick slab with rounded edges on a darker apron, an
+   * inlaid key well and an accent lip along the front edge.
+   *
+   * @param top Slab material.
+   * @param frame Apron and well material.
+   * @param trim Lip material.
+   */
+  private topBuild(top: THREE.Material, frame: THREE.Material, trim: THREE.Material): void {
+    const thickness = VR_WORKBENCH_TOP_THICKNESS;
+    const slab = new THREE.Mesh(
+      this.keep(new RoundedBoxGeometry(VR_WORKBENCH_WIDTH, thickness, VR_WORKBENCH_DEPTH, 3, 0.014)),
+      top,
+    );
+    slab.position.y = VR_WORKBENCH_TOP_HEIGHT - thickness / 2;
+    this.root.add(slab);
+    const apronY = VR_WORKBENCH_TOP_HEIGHT - thickness - 0.03;
+    this.box(VR_WORKBENCH_WIDTH - 0.08, 0.06, VR_WORKBENCH_DEPTH - 0.08, new THREE.Vector3(0, apronY, 0), frame);
+    const well = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(VR_WORKBENCH_WIDTH - 0.06, 0.37)), frame);
+    well.rotation.x = -Math.PI / 2;
+    well.position.set(0, VR_WORKBENCH_TOP_HEIGHT + 0.0008, VR_WORKBENCH_DEPTH / 2 - 0.215);
+    this.root.add(well);
+    const lip = new THREE.Vector3(0, VR_WORKBENCH_TOP_HEIGHT - thickness / 2, VR_WORKBENCH_DEPTH / 2 + 0.002);
+    this.box(VR_WORKBENCH_WIDTH - 0.03, thickness * 0.55, 0.006, lip, trim);
   }
 
   /**
@@ -176,9 +211,9 @@ export class VrWorkbenchModel {
   private displayBuild(): void {
     const material = new THREE.MeshBasicMaterial({ map: this.display.texture });
     this.materials.push(material);
-    const panel = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(0.62, 0.058)), material);
-    panel.position.set(0.17, VR_WORKBENCH_TOP_HEIGHT + 0.045, -VR_WORKBENCH_DEPTH / 2 + 0.05);
-    panel.rotation.x = -0.35;
+    const panel = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(0.7, 0.08)), material);
+    panel.position.set(0.12, VR_WORKBENCH_TOP_HEIGHT + 0.05, -VR_WORKBENCH_DEPTH / 2 + 0.06);
+    panel.rotation.x = -0.6;
     this.root.add(panel);
   }
 
@@ -188,7 +223,7 @@ export class VrWorkbenchModel {
    * @param button Layout.
    */
   private buttonBuild(button: VrWorkbenchButton): void {
-    const material = this.material(0x2a3344, 0.5);
+    const material = this.material(0x1d2533, 0.55);
     const restY = VR_WORKBENCH_TOP_HEIGHT + VR_WORKBENCH_BUTTON_HEIGHT / 2;
     const mesh = this.box(
       button.width - 0.004,
@@ -197,11 +232,14 @@ export class VrWorkbenchModel {
       new THREE.Vector3(button.x, restY, button.z),
       material,
     );
-    const label = new VrLabelCanvas(256, Math.round((256 * button.depth) / button.width));
+    const label = new VrLabelCanvas(
+      VR_WORKBENCH_LABEL_PIXELS,
+      Math.round((VR_WORKBENCH_LABEL_PIXELS * button.depth) / button.width),
+    );
     const labelMaterial = new THREE.MeshBasicMaterial({ map: label.texture, transparent: true });
     this.materials.push(labelMaterial);
     const plane = new THREE.Mesh(
-      this.keep(new THREE.PlaneGeometry(button.width - 0.014, button.depth - 0.014)),
+      this.keep(new THREE.PlaneGeometry(button.width - 0.006, button.depth - 0.006)),
       labelMaterial,
     );
     plane.rotation.x = -Math.PI / 2;
@@ -221,12 +259,7 @@ export class VrWorkbenchModel {
     const button = this.buttons[index];
     if (!button) return;
     button.material.color.copy(this.colors[look]);
-    button.label.draw(text, {
-      background: look === 'on' ? '#3a1d08' : VR_THEME.displayBackground,
-      color: look === 'disabled' || look === 'empty' ? VR_THEME.displayMuted : '#e8edf5',
-      size: 0.34,
-      accent: look === 'on' ? '#e86a17' : null,
-    });
+    button.label.draw(text, VR_WORKBENCH_KEY_STYLES[look]);
   }
 
   /**

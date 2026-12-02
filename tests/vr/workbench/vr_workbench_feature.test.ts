@@ -69,7 +69,7 @@ describe('VrWorkbenchFeature', () => {
     const { bench } = benchBuild(fixture);
     pressB(fixture, [bench]);
     expect(bench.isVisible()).toBe(true);
-    expect(bench.model.root.position.z).toBeCloseTo(-0.55);
+    expect(bench.model.root.position.z).toBeCloseTo(-0.45);
     expect(bench.model.root.position.y).toBeCloseTo(vrWorkbenchSummonLift(1.6));
     expect(VR_WORKBENCH_TOP_HEIGHT + bench.model.root.position.y).toBeCloseTo(0.9);
     expect(bench.model.root.rotation.y).toBeCloseTo(0);
@@ -109,7 +109,7 @@ describe('VrWorkbenchFeature', () => {
     expect(bench.model.root.position.x).toBeCloseTo(0.2);
     expect(bench.model.root.position.y).toBeCloseTo(VR_WORKBENCH_LIFT_MAX);
     expect(bench.model.legs.position.y).toBeCloseTo(-VR_WORKBENCH_LIFT_MAX);
-    expect(bench.model.root.position.z).toBeCloseTo(-0.65);
+    expect(bench.model.root.position.z).toBeCloseTo(-0.55);
     fixture.buttons('left', { squeeze: 0 });
     fixture.frame([bench], 1 / 90, () => vrHandAt(fixture.hands.left, moved));
     expect(fixture.hands.left.owner).toBeNull();
