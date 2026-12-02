@@ -96,25 +96,56 @@ The left stick walks where you look. Turn on **Stick Follows Hand** (Comfort tab
 
 Press **B** for the bench. Its tabs hold the editor's tools and menus:
 
-| Tab                                                                               | What's on it                                                                                                                                                             |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Quick                                                                             | Undo, Redo, Duplicate, Delete, Cancel / Deselect (Esc), Group, Ungroup, and the clip tool's Commit / Flip / Split                                                        |
-| Tools, Mode                                                                       | Tool modes (Bounds, Move, Rotate, Scale, Clip, Knife, Loop Cut, edit vertices / edges / faces) and Object / Edit mode                                                    |
-| Brush                                                                             | Add, Subtract or Intersect for the selected brushes, Pass-Through for a selected group, and Inverted World (the solid starts filled and subtractive brushes carve rooms) |
-| File, Edit, Add, CSG, Object, Align, Select, Mesh, Vertex, Edge, Face, Edit Align | The desktop menus of the same names                                                                                                                                      |
-| Transform                                                                         | Turn 90°, Tip Forward, Roll Right, Reset Rotation, Scale ×2 / ×½, Reset Scale                                                                                            |
-| Shapes                                                                            | Box and Wedge brushes and every solid shape, CSG order To First / To Last, Convert Shape To Brushes                                                                      |
-| Modifiers                                                                         | Add an array, mirror, shear, bevel, smooth shading or shatter modifier to the selected brush, group or modifier volume; Remove Last Modifier                             |
-| Textures                                                                          | The project's textures with thumbnails; a tile applies its texture like the Texture Browser                                                                              |
-| Colors                                                                            | 14 material colors; the selection's color is lit                                                                                                                         |
-| View                                                                              | Shading modes and the viewport overlays (wireframes, projected surface grid)                                                                                             |
-| Shortcuts                                                                         | Keyboard-only commands (extrude, Tab, snap ±3 steps, toggle additive / subtractive …)                                                                                    |
-| Toolbar                                                                           | Snapping, gizmo axes, position and stretch lock                                                                                                                          |
-| Laser                                                                             | Hold Shift, Ctrl or Alt for every laser click (Shift adds to the selection)                                                                                              |
-| Toys                                                                              | The keyboard, which toy a grip takes, and the play spawn: **Spawn: Here** puts the play-mode figurine at your feet, facing where you look                  |
-| Comfort                                                                           | Comfort Vignette, Stick Follows Hand                                                                                                                                     |
+| Tab                                                                               | What's on it                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quick                                                                             | Undo, Redo, Duplicate, Delete, Cancel / Deselect (Esc), Group, Ungroup, and the clip tool's Commit / Flip / Split                                                                                                                                              |
+| Tools, Mode                                                                       | Tool modes (Bounds, Move, Rotate, Scale, Clip, Knife, Loop Cut, edit vertices / edges / faces) and Object / Edit mode                                                                                                                                          |
+| Brush                                                                             | Add, Subtract or Intersect for the selected brushes, Pass-Through for a selected group, and Inverted World (the solid starts filled and subtractive brushes carve rooms)                                                                                       |
+| File, Edit, Add, CSG, Object, Align, Select, Mesh, Vertex, Edge, Face, Edit Align | The desktop menus of the same names                                                                                                                                                                                                                            |
+| Inspector                                                                         | Position, rotation and scale of the selection, one tile per axis (**Pos X: 1.25**); a tile opens the number pad                                                                                                                                                |
+| Transform                                                                         | Turn 90°, Tip Forward, Roll Right, Reset Rotation, Scale ×2 / ×½, Reset Scale                                                                                                                                                                                  |
+| Shapes                                                                            | Box and Wedge brushes and every solid shape, CSG order To First / To Last, Convert Shape To Brushes                                                                                                                                                            |
+| Modifiers                                                                         | Add an array, mirror, shear, bevel, smooth shading or shatter modifier to the selected brush, group or modifier volume; Remove Last Modifier. The stack is listed first (**1. Linear Array ▸**): a card opens its settings, Move Up / Move Down, On and Remove |
+| Textures                                                                          | The project's textures with thumbnails; a tile applies its texture like the Texture Browser                                                                                                                                                                    |
+| Colors                                                                            | 14 material colors; the selection's color is lit                                                                                                                                                                                                               |
+| View                                                                              | Shading modes and the viewport overlays (wireframes, projected surface grid)                                                                                                                                                                                   |
+| Shortcuts                                                                         | Keyboard-only commands (extrude, Tab, snap ±3 steps, toggle additive / subtractive …)                                                                                                                                                                          |
+| Toolbar                                                                           | Snapping, gizmo axes, position and stretch lock                                                                                                                                                                                                                |
+| Laser                                                                             | Hold Shift, Ctrl or Alt for every laser click (Shift adds to the selection)                                                                                                                                                                                    |
+| Toys                                                                              | The keyboard, which toy a grip takes, and the play spawn: **Spawn: Here** puts the play-mode figurine at your feet, facing where you look                                                                                                                      |
+| Comfort                                                                           | Comfort Vignette, Stick Follows Hand                                                                                                                                                                                                                           |
 
-Typing numbers (the Inspector's fields and a modifier's settings), loading, importing and exporting stay on the desktop.
+Poke the bench with a fingertip, or point the laser at it and pull the trigger.
+
+Loading, importing and exporting stay on the desktop.
+
+### The number pad
+
+An Inspector tile or a modifier's number setting opens a small number pad beside the bench (or in front of you when the bench is away). Poke its keys or press them with the laser.
+
+| Key           | What it does                                                                                        |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| 0–9, `.`      | Type a value; the display shows it next to the field's name                                         |
+| ±             | Flip the sign                                                                                       |
+| ⌫             | Delete the last character                                                                           |
+| Enter         | Set the field and close the pad                                                                     |
+| Cancel        | Close the pad and keep the field as it was                                                          |
+| −step / +step | Nudge by one grid step (move snap, rotation snap or scale snap; 1 for counts) and keep the pad open |
+
+Each Enter and each nudge is one undo step, as on the desktop Inspector. Pressing the open field's tile again closes the pad.
+
+### Modifier cards
+
+On the Modifiers tab, press a modifier in the stack to open its card:
+
+- **◂ name** goes back to the stack.
+- **Move Up** and **Move Down** reorder it.
+- **On** switches it off and on.
+- **Remove** deletes it.
+- A number setting (Count, Step X…) opens the number pad.
+- A choice (Axis, Spacing…) steps to the next option on every press, and a switch flips.
+
+Settings that do not apply to the current choice are hidden, as on the desktop: Linear Array shows **Step X/Y/Z** only when Spacing is Fixed Step or Size × Plus Step. Every change is one undo step. Texture, object, curve and script settings are still set on the desktop.
 
 ## Trying it without a headset
 

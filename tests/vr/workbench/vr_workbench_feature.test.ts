@@ -144,6 +144,25 @@ describe('VrWorkbenchFeature', () => {
     expect(load.get()?.label).toBe('Bounds');
   });
 
+  it('reads the catalog again on the frame after a deferred tool ran, so its tiles follow at once', () => {
+    const fixture = new VrFeatureFixture();
+    const queue: (() => void)[] = [];
+    const read = vi.fn(() => null);
+    const bench = new VrWorkbenchFeature({
+      ...benchBuild(fixture).host,
+      defer: (run: () => void) => queue.push(run),
+      modifierEdit: vi.fn(),
+      modifierStack: read,
+    });
+    pressB(fixture, [bench]);
+    poke(fixture, bench, (role) => role.kind === 'tool' && role.slot === 0);
+    fixture.frame([bench]);
+    read.mockClear();
+    queue.splice(0).forEach((run) => run());
+    fixture.frame([bench]);
+    expect(read).toHaveBeenCalledOnce();
+  });
+
   it('is carried by a side handle', () => {
     const fixture = new VrFeatureFixture();
     const { bench } = benchBuild(fixture);
