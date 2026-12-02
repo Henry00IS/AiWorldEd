@@ -22,6 +22,8 @@ AiWorldEd can run the editor and play mode in a VR headset through WebXR in the 
 2. Run the dev server and open `http://localhost:5173` in Chrome or Edge.
 3. Open **Debug Menu > VR** and press **Start VR**.
 
+**Headset put down or idle.** SteamVR pauses VR when the headset is inactive (its proximity sensor sees no face, or it sits idle). It then hides the WebXR session and Chrome stops handing out frames, so the headset seems to try for a moment and goes back to SteamVR Home. To keep VR running while you test at the desk, turn off **SteamVR > Settings > Video > Pause VR when headset is idle** (the setting may sit under another tab in your SteamVR version), or cover the proximity sensor. With the setting on, the editor pauses VR while the session is hidden and carries on when you put the headset back on: physics, toys and the grapple hold still, the hands start fresh, and nothing is flung. If SteamVR ends the session meanwhile, the editor returns to the desktop and **Start VR** works again.
+
 ## Quest Browser (standalone)
 
 The Quest Browser has WebXR built in. Connect the headset over USB, run `adb reverse tcp:5173 tcp:5173`, and open `http://localhost:5173` in the Quest Browser. That way the page counts as secure without a certificate.
@@ -70,7 +72,7 @@ The first line has the start time in UTC. Each later line has the milliseconds s
 ```
 2026-12-02T14:53:18.639Z requesting immersive-vr session
 +3 ms session granted (features: local-floor, bounded-floor, viewer, local)
-+5 ms session visibility: visible
++5 ms session visibility: visible (page visible, window focused)
 +7 ms view XR-ready since page load: yes
 +7 ms renderer joining session (layers feature not granted)
 +10 ms page asked the session for its first frame
@@ -86,21 +88,26 @@ The first line has the start time in UTC. Each later line has the milliseconds s
 
 The **last line** tells you where it stopped. When the watchdog ended the session, the trail ends with `stalled: …`, `at the stall: …`, `session end event …` and `session ended`, so read the lines before them too:
 
-| Line                                                 | Meaning                                                                                                                            |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `requesting immersive-vr session` (last)             | The browser or runtime never answered the session request (permission prompt, runtime not running).                                |
-| `making WebGL context XR compatible` (last)          | Moving the context to the headset's GPU hangs. Turn VR-Ready View on, reload and try again.                                        |
-| `renderer joining session …` (last)                  | Creating the WebGL layer or the `local-floor` reference space hangs.                                                               |
-| `renderer joined session: XRWebGLLayer WxH …`        | The layer three.js made, its size, the scale asked for and the headset's native scale (1.00 = one buffer pixel per display pixel). |
-| `page asked the session for its first frame` missing | three.js never started its headset loop.                                                                                           |
-| `browser delivered XR frame 1` missing               | The browser never handed out a frame: the browser or runtime is waiting (layer, visibility, runtime state). Try Raw WebXR Test.    |
-| `session visibility: hidden` or `visible-blurred`    | The runtime hid or blurred the page (SteamVR dashboard, another app in front). Hidden sessions get no frames.                      |
-| `three.js headset frame failed: …`                   | three.js's own frame code throws before the editor's frame runs. The message names the error, and the console (F12) has the stack. |
-| `first headset frame (… no head pose yet)`           | Frames arrive, but the headset has no tracking yet. Check that SteamVR tracks the headset.                                         |
-| `headset frame failed: …`                            | The editor's frame throws. The console has the stack.                                                                              |
-| `stalled: no headset frame within 8 s`               | No frame reached the editor. The next line, `at the stall`, says how many frames were asked for and delivered.                     |
-| `session end event by the browser or the VR runtime` | The browser or SteamVR ended the session, not the editor.                                                                          |
-| `render settings not applied: …`                     | The runtime refused foveation or the refresh rate. VR still runs with its defaults.                                                |
+| Line                                                    | Meaning                                                                                                                            |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `requesting immersive-vr session` (last)                | The browser or runtime never answered the session request (permission prompt, runtime not running).                                |
+| `making WebGL context XR compatible` (last)             | Moving the context to the headset's GPU hangs. Turn VR-Ready View on, reload and try again.                                        |
+| `renderer joining session …` (last)                     | Creating the WebGL layer or the `local-floor` reference space hangs.                                                               |
+| `renderer joined session: XRWebGLLayer WxH …`           | The layer three.js made, its size, the scale asked for and the headset's native scale (1.00 = one buffer pixel per display pixel). |
+| `page asked the session for its first frame` missing    | three.js never started its headset loop.                                                                                           |
+| `browser delivered XR frame 1` missing                  | The browser never handed out a frame: the browser or runtime is waiting (layer, visibility, runtime state). Try Raw WebXR Test.    |
+| `session visibility: hidden` or `visible-blurred`       | The runtime hid or blurred the page (SteamVR dashboard, another app in front). Hidden sessions get no frames.                      |
+| `headset inactive (session hidden)`                     | SteamVR paused VR (headset put down or idle, see the SteamVR section). VR waits; the watchdog does not count this time.            |
+| `still hidden after 3 s: the runtime holds the session` | The headset stayed inactive. Put it on, close the SteamVR dashboard, or turn off "Pause VR when headset is idle".                  |
+| `headset active again after N s`                        | The session is shown again and VR carries on where it was.                                                                         |
+| `session ended while the headset was inactive`          | SteamVR ended the session while paused. The editor is back on the desktop; press Start VR again.                                   |
+| `browser: …` / `browser versions: …`                    | The browser and its full version (Chrome or Edge). WebXR does not say which OpenXR runtime runs the session.                       |
+| `three.js headset frame failed: …`                      | three.js's own frame code throws before the editor's frame runs. The message names the error, and the console (F12) has the stack. |
+| `first headset frame (… no head pose yet)`              | Frames arrive, but the headset has no tracking yet. Check that SteamVR tracks the headset.                                         |
+| `headset frame failed: …`                               | The editor's frame throws. The console has the stack.                                                                              |
+| `stalled: no headset frame within 8 s`                  | No frame reached the editor. The next line, `at the stall`, says how many frames were asked for and delivered.                     |
+| `session end event by the browser or the VR runtime`    | The browser or SteamVR ended the session, not the editor.                                                                          |
+| `render settings not applied: …`                        | The runtime refused foveation or the refresh rate. VR still runs with its defaults.                                                |
 
 ## Leaving VR
 
