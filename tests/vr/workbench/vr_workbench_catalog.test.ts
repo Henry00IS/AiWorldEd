@@ -4,7 +4,9 @@ import type { MenuRegistration } from '@/ui/menu/menu_registry.js';
 import { EditorComponentMode } from '@/types/editor_component_mode.js';
 import { SolidOperation } from '@/solid/types/solid_operation.js';
 import { VR_POINTER_NO_MODIFIERS } from '@/vr/pointer/vr_pointer_events.js';
+import { VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
 import {
+  VR_WORKBENCH_COMFORT,
   VR_WORKBENCH_LASER,
   VR_WORKBENCH_TOOLBAR,
   VR_WORKBENCH_TOOLS,
@@ -95,6 +97,20 @@ describe('vrWorkbenchCatalog', () => {
     const categories = vrWorkbenchCategories(tools);
     expect(categories[0]).toBe(VR_WORKBENCH_TOOLS);
     expect(categories.slice(-3)).toEqual([VR_WORKBENCH_TOOLBAR, VR_WORKBENCH_LASER, VR_WORKBENCH_TOYS]);
+  });
+
+  it('switches the comfort vignette from a Comfort tile at the end of the bench, only with comfort settings', () => {
+    const { host } = catalogHost();
+    expect(vrWorkbenchCategories(vrWorkbenchCatalog(host))).not.toContain(VR_WORKBENCH_COMFORT);
+    const comfort = new VrComfortSettings(null);
+    const tools = vrWorkbenchCatalog({ ...host, comfort });
+    const vignette = tools.find((tool) => tool.category === VR_WORKBENCH_COMFORT);
+    expect(vignette?.label).toBe('Comfort Vignette');
+    expect(vignette?.isOn?.()).toBe(false);
+    vignette?.run();
+    expect(comfort.isVignetteOn()).toBe(true);
+    expect(vignette?.isOn?.()).toBe(true);
+    expect(vrWorkbenchCategories(tools).at(-1)).toBe(VR_WORKBENCH_COMFORT);
   });
 
   it('Enters Edit Mode, picks faces and takes the selection tool for Edit Faces', () => {

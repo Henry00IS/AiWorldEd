@@ -6,12 +6,14 @@ import { SolidOperation } from '@/solid/types/solid_operation.js';
 import type { VrPointerModifiers } from '@/vr/pointer/vr_pointer_events.js';
 import { vrWorkbenchCatalogMenus } from './vr_workbench_catalog_menus.js';
 import { vrWorkbenchToolId, type VrWorkbenchTool, type VrWorkbenchToolKind } from './vr_workbench_tool.js';
+import type { VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
 
 /** Category names of the built-in tool groups. */
 export const VR_WORKBENCH_TOOLS = 'Tools';
 export const VR_WORKBENCH_TOOLBAR = 'Toolbar';
 export const VR_WORKBENCH_LASER = 'Laser';
 export const VR_WORKBENCH_TOYS = 'Toys';
+export const VR_WORKBENCH_COMFORT = 'Comfort';
 export const VR_WORKBENCH_BRUSH = 'Brush';
 
 /**
@@ -83,6 +85,8 @@ export interface VrWorkbenchCatalogHost {
    * @param kind Toy kind.
    */
   toySelect: (kind: PhysicsToyKind) => void;
+  /** Comfort choices switched from the bench (no Comfort tiles without it). */
+  comfort?: VrComfortSettings;
 }
 
 /**
@@ -236,9 +240,31 @@ function vrWorkbenchCatalogToys(host: VrWorkbenchCatalogHost): VrWorkbenchTool[]
 }
 
 /**
+ * Comfort switches: the vignette that narrows the view during stick and grapple
+ * motion (the same choice as the Debug Menu's).
+ *
+ * @param host Host.
+ * @returns Tools.
+ */
+function vrWorkbenchCatalogComfort(host: VrWorkbenchCatalogHost): VrWorkbenchTool[] {
+  const comfort = host.comfort;
+  if (!comfort) return [];
+  return [
+    vrWorkbenchTool(
+      VR_WORKBENCH_COMFORT,
+      'Comfort Vignette',
+      'toggle',
+      () => comfort.vignetteSet(!comfort.isVignetteOn()),
+      () => comfort.isVignetteOn(),
+    ),
+  ];
+}
+
+/**
  * Lists the whole arsenal: tool modes, every editor menu item, the toolbar's
- * editing buttons, laser modifiers and toys. Built when the bench opens or
- * changes page (menus can change with the editor mode), never per frame.
+ * editing buttons, laser modifiers, toys and comfort switches. Built when the
+ * bench opens or changes page (menus can change with the editor mode), never
+ * per frame.
  *
  * @param host Host.
  * @returns Tools in bench order.
@@ -251,6 +277,7 @@ export function vrWorkbenchCatalog(host: VrWorkbenchCatalogHost): VrWorkbenchToo
     ...vrWorkbenchCatalogToolbar(host),
     ...vrWorkbenchCatalogLaser(host),
     ...vrWorkbenchCatalogToys(host),
+    ...vrWorkbenchCatalogComfort(host),
   ];
 }
 

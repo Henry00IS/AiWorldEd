@@ -61,6 +61,7 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     modifiers: pointer.modifiers,
     keyboardToggle: () => keyboard.toggleRequest(),
     toySelect: (kind) => balls.setHeld(kind),
+    comfort: vrComfortSettings,
     layer: runtime.layer,
     load,
     showStatusMessage: (message) => host.showStatusMessage(message),
