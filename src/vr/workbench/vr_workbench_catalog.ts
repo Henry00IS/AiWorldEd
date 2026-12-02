@@ -1,6 +1,7 @@
 import type { PhysicsToyKind } from '@/physics/ball/physics_ball_constants.js';
 import type { EditorWindow } from '@/editor/window/editor_window.js';
 import { PLAYER_TOY_KINDS, PLAYER_TOY_LABELS } from '@/player/toy/player_toy_models.js';
+import { EditorComponentMode } from '@/types/editor_component_mode.js';
 import type { VrPointerModifiers } from '@/vr/pointer/vr_pointer_events.js';
 import { vrWorkbenchCatalogMenus } from './vr_workbench_catalog_menus.js';
 import { vrWorkbenchToolId, type VrWorkbenchTool, type VrWorkbenchToolKind } from './vr_workbench_tool.js';
@@ -56,6 +57,14 @@ export interface VrWorkbenchCatalogHost {
    * @returns True when clicked.
    */
   toolbarClick: (title: string) => boolean;
+  /** Enters Edit Mode (no change when already in it). */
+  editModeEnter?: () => void;
+  /**
+   * Picks what Edit Mode selects.
+   *
+   * @param mode Vertices, edges or faces.
+   */
+  componentModeSet?: (mode: EditorComponentMode) => void;
   /** Laser modifier keys (toggled here). */
   modifiers: VrPointerModifiers;
   /** Sets the keyboard up or puts it away. */
@@ -121,6 +130,31 @@ function vrWorkbenchCatalogModes(host: VrWorkbenchCatalogHost): VrWorkbenchTool[
     mode('Clip', (editor) => editor.userSwitchToClipTool()),
     mode('Knife', (editor) => editor.useSingleUseEditKnifeTool()),
     mode('Loop Cut', (editor) => editor.useSingleUseEditLoopCutTool()),
+    ...vrWorkbenchCatalogComponents(host),
+  ];
+}
+
+/**
+ * Edit Mode's vertex, edge and face selection (the desktop's options bar
+ * buttons, which a headset cannot see): each enters Edit Mode, picks what the
+ * laser selects and takes the selection tool.
+ *
+ * @param host Host.
+ * @returns Tools.
+ */
+function vrWorkbenchCatalogComponents(host: VrWorkbenchCatalogHost): VrWorkbenchTool[] {
+  const component = (label: string, componentMode: EditorComponentMode): VrWorkbenchTool =>
+    vrWorkbenchTool(VR_WORKBENCH_TOOLS, label, 'mode', () => {
+      const editor = host.editor();
+      if (!editor) return;
+      host.editModeEnter?.();
+      host.componentModeSet?.(componentMode);
+      editor.userSwitchToEditSelectTool();
+    });
+  return [
+    component('Edit Vertices', EditorComponentMode.VERTEX),
+    component('Edit Edges', EditorComponentMode.EDGE),
+    component('Edit Faces', EditorComponentMode.FACE),
   ];
 }
 

@@ -3,6 +3,12 @@ import { VrLabelCanvas } from '@/vr/ui/vr_label_canvas.js';
 import { VR_THEME } from '@/vr/vr_theme.js';
 import { vrToolgunGeometryBuild } from './vr_toolgun_geometry.js';
 
+/**
+ * Characters drawn once when the gun is built, so the first tool name shown in
+ * the headset does not pay for rasterizing the glyphs (several ms).
+ */
+const VR_TOOLGUN_GLYPH_WARM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789 :&/()+-.,';
+
 /** Display scroll speed (texture widths per second). */
 const VR_TOOLGUN_SCROLL_SPEED = 0.07;
 
@@ -78,6 +84,7 @@ export class VrToolgunModel {
       0.0005,
     );
     screen.add(panel);
+    this.nameSet(VR_TOOLGUN_GLYPH_WARM);
     this.nameSet('');
   }
 

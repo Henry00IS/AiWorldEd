@@ -34,6 +34,7 @@ export class VrToolgunFeature implements VrFeature {
   private readonly model = new VrToolgunModel();
   private holder: VrHand | null = null;
   private version = -1;
+  private isTriggerFiring = false;
   private readonly palm = new THREE.Vector3();
   private readonly holdOffset = new THREE.Vector3();
   private readonly rest = new THREE.Vector3();
@@ -48,6 +49,8 @@ export class VrToolgunFeature implements VrFeature {
    * @param layer Helper layer.
    * @param showStatusMessage Status bar.
    * @param defer Runs editor work right after the headset frame.
+   * @param isEditorBusy Whether an editor tool owns input (an extrude or inset
+   *   waiting for its confirming click), so the trigger reaches the laser.
    */
   constructor(
     private readonly bench: VrWorkbenchFeature,
@@ -56,6 +59,7 @@ export class VrToolgunFeature implements VrFeature {
     private readonly layer: PlayerHelperLayer,
     private readonly showStatusMessage: (message: string) => void,
     private readonly defer: (run: () => void) => void = (run) => run(),
+    private readonly isEditorBusy: () => boolean = () => false,
   ) {
     this.model.root.visible = false;
     layer.helperAdd(this.model.root);
@@ -113,8 +117,11 @@ export class VrToolgunFeature implements VrFeature {
     space.getWorldQuaternion(root.quaternion);
     root.position.add(this.holdOffset.copy(VR_TOOLGUN_HOLD_OFFSET).applyQuaternion(root.quaternion));
     const tool = this.load.get();
-    this.pointer.suppressClicks = tool?.kind === 'action';
-    if (!tool || tool.kind !== 'action' || !hand.select.wasPressed()) return;
+    if (!hand.select.isHeld()) this.isTriggerFiring = false;
+    const isFiring = tool?.kind === 'action' && !this.isEditorBusy();
+    this.pointer.suppressClicks = isFiring || this.isTriggerFiring;
+    if (!tool || !isFiring || !hand.select.wasPressed()) return;
+    this.isTriggerFiring = true;
     this.model.fire(now);
     vrHapticPulse(hand.slot, VR_HAPTIC_PRESS);
     if (!tool.isEnabled()) return this.showStatusMessage(`${tool.label} is not available right now`);

@@ -3,6 +3,7 @@ import type { EditorWindow } from '@/editor/window/editor_window.js';
 import type { LayoutRenderLoopExternalRender } from '@/layout/setup/layout_render_loop.js';
 import type { PlayerSystem } from '@/player/player_system.js';
 import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
+import type { EditorComponentMode } from '@/types/editor_component_mode.js';
 
 /** The editor's frame loop as the VR system drives it. */
 export interface VrSystemFrameLoop {
@@ -35,6 +36,10 @@ export interface VrSystemHost {
   showStatusMessage: (message: string) => void;
   /** Clicks a main toolbar button by its title; false when there is none. */
   toolbarClick: (title: string) => boolean;
+  /** Enters Edit Mode (no change when already in it). */
+  editModeEnter?: () => void;
+  /** Picks what Edit Mode selects: vertices, edges or faces. */
+  componentModeSet?: (mode: EditorComponentMode) => void;
   /**
    * Shows or hides the screen-only overlays (CAD ruler lines and labels) a
    * headset cannot use.

@@ -1336,6 +1336,8 @@ export abstract class ViewportLayoutCore {
         editorWindow: () => this.toolEditorSystem?.editorWindow ?? null,
         showStatusMessage: (message) => this.showStatusMessage(message),
         toolbarClick: (title) => this.toolbar.clickButtonByTitle(title),
+        editModeEnter: () => !this.isEditModeActive() && this.toolsPaletteController?.toggleInteractionMode(),
+        componentModeSet: (mode) => this.toolsPaletteController?.setComponentMode(mode),
         desktopOverlaysShow: (isShown) => this.cadRulerSystem.setSuspended(!isShown),
         liveCsgBudgetSet: (budgetMs) => this.solidModelController?.setLiveBudget(budgetMs),
       },

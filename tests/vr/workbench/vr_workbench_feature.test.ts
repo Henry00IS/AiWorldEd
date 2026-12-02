@@ -178,4 +178,43 @@ describe('VrToolgunFeature', () => {
     gun.dispose();
     bench.dispose();
   });
+
+  it('Holds the firing press back, then lets the next press confirm the editor tool it started', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench, load } = benchBuild(fixture);
+    const laser: VrToolgunLaser = { emitter: null, carrier: null, suppressClicks: false };
+    let isBusy = false;
+    const gun = new VrToolgunFeature(
+      bench,
+      laser,
+      load,
+      fixture.layer,
+      vi.fn(),
+      (run) => run(),
+      () => isBusy,
+    );
+    const features = [bench, gun];
+    pressB(fixture, features);
+    const rest = new THREE.Vector3();
+    bench.holsterWorld(rest, new THREE.Quaternion());
+    fixture.buttons('right', { squeeze: 1 });
+    fixture.frame(features, 1 / 90, () => vrHandAt(fixture.hands.right, rest));
+    const action = vrTestTool('Face', 'Extrude Faces');
+    load.set(action);
+    fixture.buttons('right', { squeeze: 1, trigger: 1 });
+    fixture.frame(features);
+    expect(action.run).toHaveBeenCalledOnce();
+    isBusy = true;
+    fixture.frame(features);
+    expect(laser.suppressClicks).toBe(true);
+    fixture.buttons('right', { squeeze: 1, trigger: 0 });
+    fixture.frame(features);
+    expect(laser.suppressClicks).toBe(false);
+    fixture.buttons('right', { squeeze: 1, trigger: 1 });
+    fixture.frame(features);
+    expect(action.run).toHaveBeenCalledOnce();
+    expect(laser.suppressClicks).toBe(false);
+    gun.dispose();
+    bench.dispose();
+  });
 });

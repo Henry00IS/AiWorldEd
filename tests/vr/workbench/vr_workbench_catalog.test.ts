@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EditorWindow } from '@/editor/window/editor_window.js';
 import type { MenuRegistration } from '@/ui/menu/menu_registry.js';
+import { EditorComponentMode } from '@/types/editor_component_mode.js';
 import { VR_POINTER_NO_MODIFIERS } from '@/vr/pointer/vr_pointer_events.js';
 import {
   VR_WORKBENCH_LASER,
@@ -55,6 +56,22 @@ describe('vrWorkbenchCatalogMenus', () => {
   });
 });
 
+describe('vrWorkbenchCatalogMenus check marks', () => {
+  it('Drops the check mark of the current choice so names stay the same', () => {
+    const menus: MenuRegistration[] = [
+      {
+        path: 'Mode',
+        agentRunnable: true,
+        entries: () => [
+          { label: '\u2713 Object Mode', onClick: vi.fn() },
+          { label: 'Edit Mode', onClick: vi.fn() },
+        ],
+      },
+    ];
+    expect(vrWorkbenchCatalogMenus(menus).map((tool) => tool.label)).toEqual(['Object Mode', 'Edit Mode']);
+  });
+});
+
 describe('vrWorkbenchCatalog', () => {
   it('drives the editor modes, toolbar buttons, laser modifiers and toys', () => {
     const { host, editor } = catalogHost();
@@ -77,6 +94,19 @@ describe('vrWorkbenchCatalog', () => {
     const categories = vrWorkbenchCategories(tools);
     expect(categories[0]).toBe(VR_WORKBENCH_TOOLS);
     expect(categories.slice(-3)).toEqual([VR_WORKBENCH_TOOLBAR, VR_WORKBENCH_LASER, VR_WORKBENCH_TOYS]);
+  });
+
+  it('Enters Edit Mode, picks faces and takes the selection tool for Edit Faces', () => {
+    const { host, editor } = catalogHost();
+    const calls: string[] = [];
+    editor['userSwitchToEditSelectTool'] = vi.fn(() => calls.push('select'));
+    host.editModeEnter = () => calls.push('edit');
+    host.componentModeSet = (mode) => calls.push(mode);
+    const tools = vrWorkbenchCatalog(host);
+    tools.find((tool) => tool.category === VR_WORKBENCH_TOOLS && tool.label === 'Edit Faces')?.run();
+    expect(calls).toEqual(['edit', EditorComponentMode.FACE, 'select']);
+    expect(tools.some((tool) => tool.label === 'Edit Vertices')).toBe(true);
+    expect(tools.some((tool) => tool.label === 'Edit Edges')).toBe(true);
   });
 
   it('does nothing for a mode when no editor is up', () => {
