@@ -9,6 +9,41 @@ import { panelFloatingScopeCoversPoint } from '@/ui/floating_panel/panel_floatin
  * pane.
  */
 
+/** Depth of {@link pointerClientHitUncovered} calls running now. */
+let pointerClientHitUncoveredDepth = 0;
+
+/**
+ * Runs work (dispatching a synthetic pointer event) during which floating
+ * windows do not hide the viewports under them. A VR laser drives the viewport
+ * through events at its center while the desktop may show the Debug Menu or
+ * another window over that spot; without this the viewport ignored every laser
+ * press there.
+ *
+ * @param run Work.
+ * @returns What the work returned.
+ */
+export function pointerClientHitUncovered<T>(run: () => T): T {
+  pointerClientHitUncoveredDepth++;
+  try {
+    return run();
+  } finally {
+    pointerClientHitUncoveredDepth--;
+  }
+}
+
+/**
+ * Tells whether a floating window hides a client point from the viewports
+ * (never while {@link pointerClientHitUncovered} runs).
+ *
+ * @param ownerDocument Document the point belongs to.
+ * @param clientX Client X.
+ * @param clientY Client Y.
+ * @returns True when covered.
+ */
+export function pointerClientHitIsCovered(ownerDocument: Document, clientX: number, clientY: number): boolean {
+  return pointerClientHitUncoveredDepth === 0 && panelFloatingScopeCoversPoint(ownerDocument, clientX, clientY);
+}
+
 /**
  * Returns whether a client point lies inside an element's CSS bounding box.
  *
@@ -97,7 +132,7 @@ export function findPickSurfaceAtClientPoint<T>(
   clientY: number,
   ownerDocument: Document | null = null,
 ): T | null {
-  if (panelFloatingScopeCoversPoint(ownerDocument ?? document, clientX, clientY)) return null;
+  if (pointerClientHitIsCovered(ownerDocument ?? document, clientX, clientY)) return null;
   for (const surface of surfaces) {
     const pickElement = getContentElement(surface);
     if (!pickElement) {

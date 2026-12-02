@@ -1,3 +1,5 @@
+import { pointerClientHitUncovered } from '@/utils/pointer_client_hit.js';
+
 /** Pointer id of the VR laser (distinct from the mouse's 1). */
 export const VR_POINTER_ID = 41;
 
@@ -63,7 +65,7 @@ export function vrPointerDispatch(
     ...modifiers,
   };
   const event = vrPointerEventCreate(type, init);
-  target.dispatchEvent(event);
+  pointerClientHitUncovered(() => target.dispatchEvent(event));
   return event;
 }
 

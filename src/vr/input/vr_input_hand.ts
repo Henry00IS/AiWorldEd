@@ -29,6 +29,11 @@ export interface VrInputValues {
   trigger: number;
   /** Finger resting on the trigger. */
   triggerTouched: boolean;
+  /**
+   * The browser reports the trigger pressed (its click), which counts even when
+   * the value has not reached the press level.
+   */
+  triggerPressed: boolean;
   /** Grip squeeze, 0 to 1 (grip force on Index Knuckles). */
   squeeze: number;
   /** Thumbstick right, -1 to 1. */
@@ -82,6 +87,7 @@ export function vrInputValuesIdle(): VrInputValues {
   return {
     trigger: 0,
     triggerTouched: false,
+    triggerPressed: false,
     squeeze: 0,
     stickX: 0,
     stickY: 0,
@@ -130,6 +136,7 @@ function vrInputButtonDown(gamepad: Gamepad, slot: number, touchedCounts = false
  */
 export function vrInputValuesFromGamepad(gamepad: Gamepad, target: VrInputValues): VrInputValues {
   target.trigger = vrInputButtonValue(gamepad, VR_INPUT_GAMEPAD_TRIGGER);
+  target.triggerPressed = gamepad.buttons[VR_INPUT_GAMEPAD_TRIGGER]?.pressed ?? false;
   target.triggerTouched = gamepad.buttons[VR_INPUT_GAMEPAD_TRIGGER]?.touched ?? false;
   target.squeeze = vrInputButtonValue(gamepad, VR_INPUT_GAMEPAD_SQUEEZE);
   target.stickX = gamepad.axes[VR_INPUT_GAMEPAD_STICK_X] ?? 0;
@@ -198,7 +205,7 @@ export class VrInputHand {
     Object.assign(this.values, values);
     this.wasDown.clear();
     this.down.forEach((button) => this.wasDown.add(button));
-    this.analogSample('trigger', values.trigger, VR_INPUT_ANALOG);
+    this.analogSample('trigger', values.triggerPressed ? 1 : values.trigger, VR_INPUT_ANALOG);
     this.analogSample('squeeze', values.squeeze, this.grip);
     this.analogSample('touchpad', values.touchpad, VR_INPUT_TOUCHPAD);
     this.digitalSample('stick', values.stickPressed);
