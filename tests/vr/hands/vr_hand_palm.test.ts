@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { VrHandPalm } from '@/vr/hands/vr_hand_palm.js';
+import { VrHandPalm, vrHandPalmRimHalf } from '@/vr/hands/vr_hand_palm.js';
 import { VrHandPose } from '@/vr/hands/vr_hand_pose.js';
 import { VrHandPoseProcedural } from '@/vr/hands/vr_hand_pose_procedural.js';
 import { vrInputValuesIdle } from '@/vr/input/vr_input_hand.js';
@@ -42,5 +42,13 @@ describe('VrHandPalm', () => {
     }
     expect(volume).toBeGreaterThan(0);
     palm.dispose();
+  });
+});
+
+describe('vrHandPalmRimHalf', () => {
+  it('makes the heel thicker than the knuckle rim', () => {
+    const rim = vrHandPalmRimHalf(3);
+    expect(vrHandPalmRimHalf(0)).toBeGreaterThan(rim);
+    expect(vrHandPalmRimHalf(9)).toBeGreaterThan(vrHandPalmRimHalf(0));
   });
 });

@@ -45,11 +45,13 @@ export class VrHand {
    * Updates the pose, the actions and the drawn hand (rig matrices current).
    *
    * @param deltaSeconds Frame time.
+   * @param shoulder Estimated shoulder joint (world) for the drawn forearm, or
+   *   null.
    */
-  update(deltaSeconds: number): void {
+  update(deltaSeconds: number, shoulder: THREE.Vector3 | null = null): void {
     this.poseUpdate(deltaSeconds);
     this.actionsUpdate();
-    this.view.update(this.pose);
+    this.view.update(this.pose, shoulder);
   }
 
   /**

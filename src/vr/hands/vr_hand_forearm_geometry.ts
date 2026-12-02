@@ -4,18 +4,19 @@ import * as THREE from 'three';
  * Wrist outline along its unit length, palm end first: half-width and
  * half-thickness as shares of the wrist half-axes, and height from -0.5 to 0.5.
  * The palm end closes in a flat dome buried in the palm's heel (no open rim, so
- * the hand flows into the wrist without a step), the wrist rounds out behind
- * the joint, then the forearm widens toward the elbow.
+ * the hand flows into the wrist without a step), slimmer than the palm's heel
+ * at the joint (it slips under the heel without poking through), then rounding
+ * out behind it and widening toward the elbow.
  */
 const VR_HAND_WRIST_PROFILE: readonly [number, number, number][] = [
   [0.3, 0.26, -0.5],
-  [0.72, 0.6, -0.44],
-  [0.88, 0.8, -0.36],
-  [0.92, 0.88, -0.28],
-  [0.91, 0.9, -0.18],
-  [0.93, 0.95, -0.02],
-  [0.97, 0.99, 0.15],
-  [1.03, 1.03, 0.32],
+  [0.56, 0.44, -0.44],
+  [0.66, 0.5, -0.34],
+  [0.72, 0.55, -0.2],
+  [0.78, 0.62, -0.08],
+  [0.88, 0.76, 0.06],
+  [0.97, 0.9, 0.2],
+  [1.03, 1.03, 0.35],
   [1.1, 1.08, 0.5],
 ];
 
@@ -33,6 +34,21 @@ const VR_HAND_SLEEVE_PROFILE: readonly [number, number][] = [
   [1.24, -0.15],
   [1.31, 0.15],
   [1.4, 0.5],
+];
+
+/**
+ * Upper sleeve outline, elbow first: a rounded cap over the elbow (it also
+ * closes the forearm sleeve's open end), then the arm widening toward the
+ * shoulder.
+ */
+const VR_HAND_UPPER_SLEEVE_PROFILE: readonly [number, number][] = [
+  [0.02, -0.5],
+  [0.8, -0.485],
+  [1.25, -0.45],
+  [1.45, -0.39],
+  [1.5, -0.3],
+  [1.52, 0],
+  [1.62, 0.5],
 ];
 
 /** Fold depth of the sleeve fabric (share of its radius). */
@@ -163,4 +179,27 @@ function vrHandSleeveShade(radius: number, fold: number): number {
   const lining = 1 - THREE.MathUtils.smoothstep(radius, 1.05, 1.15);
   const valley = Math.max(0, -fold) * 0.5;
   return Math.max(VR_HAND_SLEEVE_SHADE, 1 - lining * (1 - VR_HAND_SLEEVE_SHADE) - valley);
+}
+
+/**
+ * Builds the upper sleeve from the elbow to the shoulder: closed and rounded at
+ * the elbow, with softer folds than the forearm sleeve.
+ *
+ * @returns Geometry with vertex colors and normals.
+ */
+export function vrHandUpperSleeveGeometry(): THREE.BufferGeometry {
+  const geometry = vrHandLathe(vrHandProfileResample(VR_HAND_UPPER_SLEEVE_PROFILE, 22), 40);
+  const position = geometry.getAttribute('position');
+  const colors = new Float32Array(position.count * 3);
+  for (let index = 0; index < position.count; index++) {
+    const x = position.getX(index);
+    const z = position.getZ(index);
+    const fold = 0.5 * vrHandSleeveFold(Math.atan2(z, x), position.getY(index));
+    const scale = 1 + VR_HAND_SLEEVE_FOLD * fold;
+    position.setXYZ(index, x * scale, position.getY(index), z * scale);
+    colors.fill(1 - Math.max(0, -fold) * 0.5, index * 3, index * 3 + 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 }

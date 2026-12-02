@@ -7,23 +7,35 @@ import { vrHandPalmNormal } from './vr_hand_gestures.js';
 import { VR_HAND_MIDDLE_PROXIMAL, VR_HAND_WRIST } from './vr_hand_joints.js';
 import type { VrHandPose } from './vr_hand_pose.js';
 import { VrHandPalm } from './vr_hand_palm.js';
-import { vrHandSleeveGeometry, vrHandWristGeometry } from './vr_hand_forearm_geometry.js';
+import { VR_HAND_FOREARM_LENGTH, VR_HAND_UPPER_ARM_LENGTH, vrHandElbow, vrHandForearmAxis } from './vr_hand_forearm.js';
+import { vrHandSleeveGeometry, vrHandUpperSleeveGeometry, vrHandWristGeometry } from './vr_hand_forearm_geometry.js';
 import { vrHandSleeveNormalMap } from './vr_hand_sleeve_texture.js';
+import { VrHandWristSkin, type VrHandWristFrame } from './vr_hand_wrist_skin.js';
 
 /**
  * Wrist and forearm stub behind the palm (meters): length, half-width,
  * half-thickness.
  */
-const VR_HAND_WRIST_LENGTH = 0.075;
+const VR_HAND_WRIST_LENGTH = 0.048;
 const VR_HAND_WRIST_WIDE = 0.026;
 const VR_HAND_WRIST_THICK = 0.018;
 
 /** How far the wrist reaches into the palm's heel (hides its open end). */
-const VR_HAND_WRIST_TUCK = 0.016;
+const VR_HAND_WRIST_TUCK = 0.02;
 
 /** Sleeve over the forearm, its hem this far behind the wrist joint. */
-const VR_HAND_SLEEVE_START = 0.035;
-const VR_HAND_SLEEVE_LENGTH = 0.15;
+const VR_HAND_SLEEVE_START = 0.02;
+const VR_HAND_SLEEVE_LENGTH = 0.2;
+
+/** How far the upper sleeve's elbow cap reaches over the forearm sleeve's end. */
+const VR_HAND_ELBOW_OVERLAP = 0.045;
+
+/** How far short of the elbow the forearm sleeve ends (inside the elbow cap). */
+const VR_HAND_SLEEVE_ELBOW_GAP = 0.01;
+
+/** Upper sleeve: round, its radius scale on the wrist half-width. */
+const VR_HAND_UPPER_GIRTH = 1;
+const VR_HAND_UP_AXIS = new THREE.Vector3(0, 1, 0);
 
 /**
  * Sleeve cloth: a dark blue knit, matte, with a soft fabric sheen at grazing
@@ -82,6 +94,22 @@ function vrHandSleeveMaterial(): THREE.MeshPhysicalMaterial {
 }
 
 /**
+ * Builds the wrist piece's frame record, sized like the wrist.
+ *
+ * @param origin Wrist joint vector the view keeps current.
+ * @returns Frame.
+ */
+function vrHandWristFrameNew(origin: THREE.Vector3): VrHandWristFrame {
+  return {
+    origin,
+    hand: new THREE.Matrix4(),
+    forearm: new THREE.Matrix4(),
+    offset: VR_HAND_WRIST_LENGTH / 2 - VR_HAND_WRIST_TUCK,
+    size: new THREE.Vector3(VR_HAND_WRIST_WIDE, VR_HAND_WRIST_LENGTH, VR_HAND_WRIST_THICK),
+  };
+}
+
+/**
  * Draws a hand from its tracked pose as one continuous body: a palm shell,
  * smooth finger tubes with rounded tips and nails, the wrist and a sleeve. Five
  * draws per hand, rebuilt each frame without allocating. Fingertips can glow
@@ -93,13 +121,21 @@ export class VrHandView {
   private readonly palm: VrHandPalm;
   private readonly wrist: THREE.Mesh;
   private readonly sleeve: THREE.Mesh;
+  private readonly upperSleeve: THREE.Mesh;
   private readonly skin = new THREE.Color(VR_THEME.skin);
   private readonly glow = new THREE.Color(VR_THEME.accent);
   private readonly origin = new THREE.Vector3();
   private readonly along = new THREE.Vector3();
   private readonly back = new THREE.Vector3();
   private readonly across = new THREE.Vector3();
+  private readonly elbow = new THREE.Vector3();
+  private readonly handAlong = new THREE.Vector3();
+  private readonly forearm = new THREE.Vector3();
+  private readonly palmBack = new THREE.Vector3();
+  private readonly upper = new THREE.Vector3();
   private readonly basis = new THREE.Matrix4();
+  private readonly wristSkin: VrHandWristSkin;
+  private readonly wristFrame: VrHandWristFrame;
 
   /**
    * Creates the meshes and adds them to the scene.
@@ -116,9 +152,13 @@ export class VrHandView {
     const skin = vrHandSkinMaterial(VR_THEME.skin, false);
     this.palm = new VrHandPalm(skin);
     this.wrist = new THREE.Mesh(vrHandWristGeometry(), vrHandSkinMaterial(VR_THEME.skin, true));
+    this.wrist.frustumCulled = false;
+    this.wristSkin = new VrHandWristSkin(this.wrist.geometry);
+    this.wristFrame = vrHandWristFrameNew(this.origin);
     this.sleeve = new THREE.Mesh(vrHandSleeveGeometry(), vrHandSleeveMaterial());
+    this.upperSleeve = new THREE.Mesh(vrHandUpperSleeveGeometry(), vrHandSleeveMaterial());
     this.group.name = 'VR Hand';
-    this.group.add(this.fingers.skin, this.fingers.nails, this.palm.mesh, this.wrist, this.sleeve);
+    this.group.add(this.fingers.skin, this.fingers.nails, this.palm.mesh, this.wrist, this.sleeve, this.upperSleeve);
     this.group.visible = false;
     layer.helperAdd(this.group);
   }
@@ -127,13 +167,15 @@ export class VrHandView {
    * Places the meshes on this frame's pose.
    *
    * @param pose Hand pose (hidden when not valid).
+   * @param shoulder Estimated shoulder joint (world), or null to run the
+   *   forearm straight back from the hand.
    */
-  update(pose: VrHandPose): void {
+  update(pose: VrHandPose, shoulder: THREE.Vector3 | null = null): void {
     this.group.visible = pose.isValid();
     if (!this.group.visible) return;
     this.fingers.update(pose);
     this.palm.update(pose);
-    this.forearmPlace(pose);
+    this.forearmPlace(pose, shoulder);
   }
 
   /**
@@ -147,19 +189,62 @@ export class VrHandView {
   }
 
   /**
-   * Places the wrist and the sleeve behind the palm, along the forearm.
+   * Places the wrist and the sleeve behind the palm, along the forearm: toward
+   * the elbow of an arm reaching from the shoulder, bent no further from the
+   * hand than a wrist bends.
    *
    * @param pose Hand pose.
+   * @param shoulder Shoulder joint, or null.
    */
-  private forearmPlace(pose: VrHandPose): void {
+  private forearmPlace(pose: VrHandPose, shoulder: THREE.Vector3 | null): void {
     pose.copyJointTo(VR_HAND_WRIST, this.origin);
-    pose.copyJointTo(VR_HAND_MIDDLE_PROXIMAL, this.along).sub(this.origin).normalize().negate();
-    vrHandPalmNormal(pose, this.handedness, this.back).negate();
-    this.across.crossVectors(this.along, this.back).normalize();
+    pose.copyJointTo(VR_HAND_MIDDLE_PROXIMAL, this.handAlong).sub(this.origin).normalize().negate();
+    vrHandPalmNormal(pose, this.handedness, this.palmBack).negate();
+    this.forearm.copy(this.handAlong);
+    if (shoulder)
+      vrHandForearmAxis(this.handAlong, this.origin, vrHandElbow(shoulder, this.origin, this.elbow), this.forearm);
+    this.basisAlong(this.handAlong);
+    this.wristFrame.hand.copy(this.basis);
+    this.basisAlong(this.forearm);
+    this.wristFrame.forearm.copy(this.basis);
+    this.wristSkin.update(this.wristFrame);
+    const sleeve = shoulder
+      ? VR_HAND_FOREARM_LENGTH - VR_HAND_SLEEVE_START - VR_HAND_SLEEVE_ELBOW_GAP
+      : VR_HAND_SLEEVE_LENGTH;
+    this.segmentPlace(this.sleeve, VR_HAND_SLEEVE_START + sleeve / 2, sleeve, 1);
+    this.upperArmPlace(shoulder);
+  }
+
+  /**
+   * Sets the forearm frame: along a direction, its back facing the back of the
+   * hand.
+   *
+   * @param direction Unit direction from the wrist toward the elbow.
+   */
+  private basisAlong(direction: THREE.Vector3): void {
+    this.along.copy(direction);
+    this.across.crossVectors(this.along, this.palmBack).normalize();
     this.back.crossVectors(this.across, this.along);
     this.basis.makeBasis(this.across, this.along, this.back);
-    this.segmentPlace(this.wrist, VR_HAND_WRIST_LENGTH / 2 - VR_HAND_WRIST_TUCK, VR_HAND_WRIST_LENGTH, 1);
-    this.segmentPlace(this.sleeve, VR_HAND_SLEEVE_START + VR_HAND_SLEEVE_LENGTH / 2, VR_HAND_SLEEVE_LENGTH, 1);
+  }
+
+  /**
+   * Runs the upper sleeve from the end of the drawn forearm toward the
+   * shoulder, no longer than an upper arm (hidden without a shoulder).
+   *
+   * @param shoulder Shoulder joint, or null.
+   */
+  private upperArmPlace(shoulder: THREE.Vector3 | null): void {
+    this.upperSleeve.visible = shoulder !== null;
+    if (!shoulder) return;
+    this.elbow.copy(this.origin).addScaledVector(this.along, VR_HAND_FOREARM_LENGTH - VR_HAND_ELBOW_OVERLAP);
+    this.upper.subVectors(shoulder, this.elbow);
+    const length = THREE.MathUtils.clamp(this.upper.length(), 0.1, VR_HAND_UPPER_ARM_LENGTH);
+    this.upper.normalize();
+    this.upperSleeve.quaternion.setFromUnitVectors(VR_HAND_UP_AXIS, this.upper);
+    this.upperSleeve.position.copy(this.elbow).addScaledVector(this.upper, length / 2);
+    const radius = VR_HAND_WRIST_WIDE * VR_HAND_UPPER_GIRTH;
+    this.upperSleeve.scale.set(radius, length, radius);
   }
 
   /**
@@ -179,13 +264,22 @@ export class VrHandView {
   /** Removes the meshes. */
   dispose(): void {
     this.layer.helperRemove(this.group);
-    for (const mesh of [this.fingers.skin, this.fingers.nails, this.palm.mesh, this.wrist, this.sleeve]) {
+    for (const mesh of [
+      this.fingers.skin,
+      this.fingers.nails,
+      this.palm.mesh,
+      this.wrist,
+      this.sleeve,
+      this.upperSleeve,
+    ]) {
       (mesh.material as THREE.Material).dispose();
     }
     this.fingers.dispose();
     this.palm.dispose();
     this.wrist.geometry.dispose();
-    this.sleeve.geometry.dispose();
-    if (this.sleeve.material instanceof THREE.MeshPhysicalMaterial) this.sleeve.material.normalMap?.dispose();
+    for (const cloth of [this.sleeve, this.upperSleeve]) {
+      cloth.geometry.dispose();
+      if (cloth.material instanceof THREE.MeshPhysicalMaterial) cloth.material.normalMap?.dispose();
+    }
   }
 }

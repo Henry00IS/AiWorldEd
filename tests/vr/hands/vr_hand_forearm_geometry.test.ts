@@ -4,6 +4,7 @@ import {
   vrHandProfileResample,
   vrHandSleeveFold,
   vrHandSleeveGeometry,
+  vrHandUpperSleeveGeometry,
   vrHandWristFlatten,
   vrHandWristGeometry,
 } from '@/vr/hands/vr_hand_forearm_geometry.js';
@@ -42,10 +43,11 @@ function shadeRange(geometry: THREE.BufferGeometry): [number, number] {
 }
 
 describe('VR forearm geometry', () => {
-  it('closes its palm end in a flat dome, rounds out behind the joint and widens toward the elbow', () => {
+  it('closes its palm end in a flat dome, stays slim at the joint, rounds out behind it and widens toward the elbow', () => {
     const wrist = vrHandWristGeometry();
-    expect(vrHandWristFlatten(-0.5)).toBeLessThan(vrHandWristFlatten(0));
-    expect(vrHandWristFlatten(0)).toBeGreaterThan(0.95);
+    expect(vrHandWristFlatten(-0.5)).toBeLessThan(vrHandWristFlatten(0.5));
+    expect(vrHandWristFlatten(-0.1)).toBeLessThan(0.85);
+    expect(vrHandWristFlatten(0.5)).toBeGreaterThan(0.95);
     expect(radiusAt(wrist, -0.5) * 0.026).toBeLessThan(0.0125);
     expect(radiusAt(wrist, -0.5)).toBeGreaterThan(0);
     expect(radiusAt(wrist, -0.5)).toBeLessThan(radiusAt(wrist, 0.5));
@@ -84,5 +86,13 @@ describe('VR forearm geometry', () => {
     expect(Math.abs(vrHandSleeveFold(1, -0.48))).toBe(0);
     const folds = Array.from({ length: 24 }, (_, step) => vrHandSleeveFold((step / 24) * Math.PI * 2, 0));
     expect(Math.max(...folds) - Math.min(...folds)).toBeGreaterThan(0.8);
+  });
+
+  it('caps the upper sleeve at the elbow and widens it toward the shoulder', () => {
+    const upper = vrHandUpperSleeveGeometry();
+    expect(radiusAt(upper, -0.5)).toBeLessThan(0.9);
+    expect(radiusAt(upper, 0.5)).toBeGreaterThan(1.5);
+    expect(radiusAt(upper, 0.5)).toBeGreaterThan(radiusAt(upper, -0.5));
+    expect(upper.getAttribute('color').count).toBe(upper.getAttribute('position').count);
   });
 });

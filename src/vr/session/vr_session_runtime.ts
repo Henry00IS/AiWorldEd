@@ -123,7 +123,7 @@ export class VrSessionRuntime {
     this.slots.sample();
     this.locomotion.update(this.rig, this.slots, context.world, context.deltaSeconds);
     this.rig.root.updateMatrixWorld(true);
-    this.hands.update(context.deltaSeconds);
+    this.hands.update(context.deltaSeconds, this.rig);
     this.featuresUpdate(context);
     this.host.frameLoop.externalFrameStep(this.external);
     this.backend.renderAfterFrame(this.rig);

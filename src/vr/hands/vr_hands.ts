@@ -1,13 +1,27 @@
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import type { VrHandSlots } from '@/vr/input/vr_hand_slots.js';
 import type { VrHandedness } from '@/vr/input/vr_hand_slot.js';
+import * as THREE from 'three';
 import { VrHand } from './vr_hand.js';
+import { vrHandShoulder } from './vr_hand_forearm.js';
+
+/** Where the head is and faces (world), for the arms' shoulders. */
+export interface VrHandsHead {
+  /** Writes the head position. */
+  copyHeadWorldTo(target: THREE.Vector3): THREE.Vector3;
+  /** Headset camera, giving the facing. */
+  readonly camera: THREE.Object3D;
+}
 
 /** The player's two hands. */
 export class VrHands {
   readonly left: VrHand;
   readonly right: VrHand;
   readonly both: readonly VrHand[];
+  private readonly head = new THREE.Vector3();
+  private readonly forward = new THREE.Vector3();
+  private readonly leftShoulder = new THREE.Vector3();
+  private readonly rightShoulder = new THREE.Vector3();
 
   /**
    * Creates both hands.
@@ -42,13 +56,22 @@ export class VrHands {
   }
 
   /**
-   * Updates both hands.
+   * Updates both hands, their forearms reaching back to shoulders under the
+   * head when it is known.
    *
    * @param deltaSeconds Frame time.
+   * @param head Head (the rig), or null.
    */
-  update(deltaSeconds: number): void {
-    this.left.update(deltaSeconds);
-    this.right.update(deltaSeconds);
+  update(deltaSeconds: number, head: VrHandsHead | null = null): void {
+    if (!head) {
+      this.left.update(deltaSeconds);
+      this.right.update(deltaSeconds);
+      return;
+    }
+    head.copyHeadWorldTo(this.head);
+    head.camera.getWorldDirection(this.forward);
+    this.left.update(deltaSeconds, vrHandShoulder(this.head, this.forward, 'left', this.leftShoulder));
+    this.right.update(deltaSeconds, vrHandShoulder(this.head, this.forward, 'right', this.rightShoulder));
   }
 
   /** Removes both drawn hands. */

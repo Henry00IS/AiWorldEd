@@ -12,8 +12,11 @@ const VR_HAND_PALM_RIM: readonly number[] = [1, 2, 6, 11, 16, 21, 20];
 const VR_HAND_PALM_INDEX = 6;
 const VR_HAND_PALM_PINKY = 21;
 
-/** Rim points: thumb-side wrist corner, the rim joints, pinky-side wrist corner. */
-const VR_HAND_PALM_RIM_COUNT = VR_HAND_PALM_RIM.length + 2;
+/**
+ * Rim points: thumb-side wrist corner, the rim joints, pinky-side wrist corner
+ * and the middle of the heel (rounding the heel instead of a straight edge).
+ */
+const VR_HAND_PALM_RIM_COUNT = VR_HAND_PALM_RIM.length + 3;
 
 /**
  * Half the palm's thickness at its rim, on the inner ring and at its middle
@@ -23,11 +26,34 @@ const VR_HAND_PALM_RIM_HALF = 0.0105;
 const VR_HAND_PALM_INNER_HALF = 0.0145;
 const VR_HAND_PALM_CENTER_HALF = 0.016;
 
+/**
+ * Half the palm's thickness at its heel's corners and middle, about as thick as
+ * the wrist it flows into (meters).
+ */
+const VR_HAND_PALM_HEEL_CORNER_HALF = 0.011;
+const VR_HAND_PALM_HEEL_HALF = 0.0125;
+
+/** How far the heel's middle bulges past the wrist corners (meters). */
+const VR_HAND_PALM_HEEL_ROUND = 0.002;
+
 /** Where the inner ring sits between the rim and the middle. */
 const VR_HAND_PALM_INNER_AT = 0.45;
 
 /** How far the wrist corners sit to each side of the wrist joint (meters). */
-const VR_HAND_PALM_WRIST_HALF = 0.017;
+const VR_HAND_PALM_WRIST_HALF = 0.021;
+
+/**
+ * Half thickness of the palm at a rim point: fullest at the heel's middle, a
+ * little less at its corners, thinner along the knuckles and the sides.
+ *
+ * @param index Rim point.
+ * @returns Half thickness (meters).
+ */
+export function vrHandPalmRimHalf(index: number): number {
+  if (index === VR_HAND_PALM_RIM_COUNT - 1) return VR_HAND_PALM_HEEL_HALF;
+  const isCorner = index === 0 || index === VR_HAND_PALM_RIM_COUNT - 2;
+  return isCorner ? VR_HAND_PALM_HEEL_CORNER_HALF : VR_HAND_PALM_RIM_HALF;
+}
 
 /**
  * Builds the shell's triangles: on each face a ring of quads from the rim to an
@@ -120,7 +146,7 @@ export class VrHandPalm {
     const n = VR_HAND_PALM_RIM_COUNT;
     for (let i = 0; i < n; i++) {
       const rimPoint = this.rim[i] ?? this.center;
-      this.pairWrite(rimPoint, VR_HAND_PALM_RIM_HALF, i, n + i);
+      this.pairWrite(rimPoint, vrHandPalmRimHalf(i), i, n + i);
       this.inner.lerpVectors(rimPoint, this.center, VR_HAND_PALM_INNER_AT);
       this.pairWrite(this.inner, VR_HAND_PALM_INNER_HALF, 2 * n + i, 3 * n + i);
     }
@@ -156,7 +182,7 @@ export class VrHandPalm {
    */
   private frameRead(pose: VrHandPose): void {
     pose.copyJointTo(VR_HAND_WRIST, this.wrist);
-    pose.copyJointTo(VR_HAND_MIDDLE_PROXIMAL, this.along).sub(this.wrist);
+    pose.copyJointTo(VR_HAND_MIDDLE_PROXIMAL, this.along).sub(this.wrist).normalize();
     pose.copyJointTo(VR_HAND_PALM_INDEX, this.across).sub(pose.copyJointTo(VR_HAND_PALM_PINKY, this.point));
     this.normal.crossVectors(this.along, this.across).normalize();
     this.across.normalize();
@@ -169,15 +195,17 @@ export class VrHandPalm {
    */
   private rimRead(pose: VrHandPose): void {
     const first = this.rim[0];
-    const last = this.rim[VR_HAND_PALM_RIM_COUNT - 1];
-    if (!first || !last) return;
+    const last = this.rim[VR_HAND_PALM_RIM_COUNT - 2];
+    const heel = this.rim[VR_HAND_PALM_RIM_COUNT - 1];
+    if (!first || !last || !heel) return;
     first.copy(this.wrist).addScaledVector(this.across, VR_HAND_PALM_WRIST_HALF);
     last.copy(this.wrist).addScaledVector(this.across, -VR_HAND_PALM_WRIST_HALF);
+    heel.copy(this.wrist).addScaledVector(this.along, -VR_HAND_PALM_HEEL_ROUND);
     this.center.set(0, 0, 0);
     VR_HAND_PALM_RIM.forEach((joint, index) =>
       this.center.add(pose.copyJointTo(joint, this.rim[index + 1] ?? this.point)),
     );
-    this.center.add(first).add(last).divideScalar(VR_HAND_PALM_RIM_COUNT);
+    this.center.add(first).add(last).add(heel).divideScalar(VR_HAND_PALM_RIM_COUNT);
   }
 
   /** Picks the winding that faces the shell's triangles outward. */
