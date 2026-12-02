@@ -10,6 +10,7 @@ import {
   VR_WORKBENCH_ARROWS,
   VrWorkbenchFeature,
   vrWorkbenchDrawWithin,
+  vrWorkbenchPrewarmList,
   vrWorkbenchToolLook,
 } from '@/vr/workbench/vr_workbench_feature.js';
 import { VR_WORKBENCH_OWNER } from '@/vr/workbench/vr_workbench_grab.js';
@@ -195,12 +196,44 @@ describe('VrWorkbenchFeature', () => {
       if (!drawn.includes(index)) time += 2;
       drawn.push(index);
     };
-    expect(vrWorkbenchDrawWithin(5, draw, 3, () => time)).toBe(false);
+    expect(vrWorkbenchDrawWithin(5, draw, 5, () => time)).toBe(false);
     expect(drawn).toEqual([0, 1]);
-    expect(vrWorkbenchDrawWithin(5, draw, 3, () => time)).toBe(false);
-    expect(vrWorkbenchDrawWithin(5, draw, 3, () => time)).toBe(true);
+    expect(vrWorkbenchDrawWithin(5, draw, 5, () => time)).toBe(false);
+    expect(vrWorkbenchDrawWithin(5, draw, 5, () => time)).toBe(true);
     expect(new Set(drawn).size).toBe(5);
-    expect(vrWorkbenchDrawWithin(0, draw, 3, () => time)).toBe(true);
+    expect(vrWorkbenchDrawWithin(0, draw, 5, () => time)).toBe(true);
+  });
+
+  it('stops before one more slow label would overrun the budget', () => {
+    let time = 0;
+    const drawn: number[] = [];
+    const draw = (index: number): void => {
+      time += 2;
+      drawn.push(index);
+    };
+    expect(vrWorkbenchDrawWithin(5, draw, 3, () => time)).toBe(false);
+    expect(drawn).toEqual([0]);
+  });
+
+  it('caps the labels painted per call, counting only real paints', () => {
+    const painted: number[] = [];
+    const draw = (index: number): boolean => {
+      if (painted.includes(index) || index % 2 === 1) return false;
+      painted.push(index);
+      return true;
+    };
+    expect(vrWorkbenchDrawWithin(8, draw, Infinity, () => 0, 2)).toBe(false);
+    expect(painted).toEqual([0, 2]);
+    expect(vrWorkbenchDrawWithin(8, draw, Infinity, () => 0, 2)).toBe(false);
+    expect(vrWorkbenchDrawWithin(8, draw, Infinity, () => 0, 2)).toBe(true);
+    expect(painted).toEqual([0, 2, 4, 6]);
+  });
+
+  it('lists every tab and tile label for warming, tabs first', () => {
+    const tools = [vrTestTool('Tools', 'Move', 'mode'), vrTestTool('Edit', 'Undo', 'action')];
+    const list = vrWorkbenchPrewarmList(vrWorkbenchButtons(), tools);
+    expect(list.map((item) => item.text).reverse()).toEqual(['Tools', 'Edit', 'Move', 'Undo']);
+    expect(list.every((item) => item.index >= 0)).toBe(true);
   });
 
   it('points the next-page arrow away from the player, where the rows continue', () => {

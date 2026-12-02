@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { VrLabelCanvas, type VrLabelStyle } from '@/vr/ui/vr_label_canvas.js';
+import { VrLabelCanvas, vrLabelPrewarm, type VrLabelStyle } from '@/vr/ui/vr_label_canvas.js';
 import { VR_THEME } from '@/vr/vr_theme.js';
 import {
   VR_WORKBENCH_BUTTON_HEIGHT,
@@ -254,12 +254,25 @@ export class VrWorkbenchModel {
    * @param index Button index.
    * @param text Label text.
    * @param look Look.
+   * @returns True when the label was painted (its texture uploads next render).
    */
-  buttonSet(index: number, text: string, look: VrWorkbenchButtonLook): void {
+  buttonSet(index: number, text: string, look: VrWorkbenchButtonLook): boolean {
     const button = this.buttons[index];
-    if (!button) return;
+    if (!button) return false;
     button.material.color.copy(this.colors[look]);
-    button.label.draw(text, VR_WORKBENCH_KEY_STYLES[look]);
+    return button.label.draw(text, VR_WORKBENCH_KEY_STYLES[look]);
+  }
+
+  /**
+   * Warms a label off screen for a button of this size, so showing it later
+   * costs only the paint.
+   *
+   * @param index Button index (picks the canvas size).
+   * @param text Label text.
+   */
+  labelPrewarm(index: number, text: string): void {
+    const canvas = this.buttons[index]?.label.canvas;
+    if (canvas) vrLabelPrewarm(canvas.width, canvas.height, text, VR_WORKBENCH_KEY_STYLES.idle.size);
   }
 
   /**

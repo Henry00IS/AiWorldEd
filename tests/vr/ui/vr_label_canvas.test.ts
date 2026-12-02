@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { vrLabelArrowCorners, vrLabelFit, vrLabelSplit } from '@/vr/ui/vr_label_canvas.js';
+import { vrLabelArrowCorners, vrLabelFit, vrLabelLayout, vrLabelSplit } from '@/vr/ui/vr_label_canvas.js';
 
 describe('vrLabelSplit', () => {
   it('breaks a long key name at the space nearest its middle', () => {
@@ -60,5 +60,18 @@ describe('vrLabelArrowCorners', () => {
       expect(x).toBeGreaterThan(0);
       expect(y).toBeLessThan(100);
     }
+  });
+});
+
+describe('vrLabelLayout', () => {
+  it('splits a long name onto two lines and remembers the fit', () => {
+    const { context, measures } = measuringContext();
+    const layout = vrLabelLayout(context, 'Extrude Region Along Normals', 384, 192, 0.44);
+    expect(layout.lines).toHaveLength(2);
+    expect(layout.heights).toEqual([0.31, 0.67]);
+    const count = measures();
+    expect(vrLabelLayout(context, 'Extrude Region Along Normals', 384, 192, 0.44)).toBe(layout);
+    expect(measures()).toBe(count);
+    expect(vrLabelLayout(context, 'Move', 384, 192, 0.44).lines).toEqual(['Move']);
   });
 });

@@ -36,7 +36,22 @@ const VR_WORKBENCH_REFRESH_SECONDS = 0.5;
  * Label drawing time per frame in milliseconds: a page of long names draws over
  * a few frames instead of one long one.
  */
-const VR_WORKBENCH_DRAW_BUDGET_MS = 3;
+const VR_WORKBENCH_DRAW_BUDGET_MS = 2;
+
+/**
+ * Most labels painted per frame: each painted label uploads its texture on the
+ * next render, which is the expensive part on a standalone headset.
+ */
+const VR_WORKBENCH_PAINTS_PER_FRAME = 4;
+
+/**
+ * Idle time left over that warming one more label needs (milliseconds); a label
+ * takes well under this.
+ */
+const VR_WORKBENCH_PREWARM_SLACK_MS = 2;
+
+/** Wait between warming slices where the browser has no idle callback (ms). */
+const VR_WORKBENCH_PREWARM_RETRY_MS = 50;
 
 /**
  * Arrow labels by role and step. Rows run away from the player, so the next
@@ -94,6 +109,8 @@ export class VrWorkbenchFeature implements VrFeature {
   private isShown = false;
   private refreshAt = 0;
   private isDrawPending = false;
+  private readonly prewarmQueue: { index: number; text: string }[] = [];
+  private isDisposed = false;
 
   /**
    * Creates the bench (hidden until summoned) and draws its labels now, before
@@ -108,6 +125,8 @@ export class VrWorkbenchFeature implements VrFeature {
     this.grab = new VrWorkbenchGrab(this.model);
     host.layer.helperAdd(this.model.root);
     this.refresh(0, true, Infinity);
+    this.prewarmQueue.push(...vrWorkbenchPrewarmList(this.layout, vrWorkbenchCatalog(host)));
+    this.prewarmSchedule();
   }
 
   /** @inheritdoc */
@@ -120,6 +139,36 @@ export class VrWorkbenchFeature implements VrFeature {
     this.pokeUpdate(context.hands.both);
     if (this.isDrawPending || context.nowSeconds >= this.refreshAt)
       this.refresh(context.nowSeconds, !this.isDrawPending);
+  }
+
+  /**
+   * Warms the labels every tab will show (layouts and glyphs, off screen) in
+   * the browser's idle time between frames, a few at a time, so switching tabs
+   * later only paints.
+   */
+  private prewarmSchedule(): void {
+    if (this.prewarmQueue.length === 0 || this.isDisposed) return;
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback((deadline) => this.prewarmSlice(() => deadline.timeRemaining()));
+      return;
+    }
+    setTimeout(() => {
+      const end = performance.now() + VR_WORKBENCH_PREWARM_SLACK_MS;
+      this.prewarmSlice(() => end - performance.now());
+    }, VR_WORKBENCH_PREWARM_RETRY_MS);
+  }
+
+  /**
+   * Warms labels while there is idle time left, then schedules the rest.
+   *
+   * @param remaining Idle milliseconds left.
+   */
+  private prewarmSlice(remaining: () => number): void {
+    do {
+      const next = this.prewarmQueue.pop();
+      if (next) this.model.labelPrewarm(next.index, next.text);
+    } while (this.prewarmQueue.length > 0 && remaining() > VR_WORKBENCH_PREWARM_SLACK_MS);
+    this.prewarmSchedule();
   }
 
   /**
@@ -246,9 +295,11 @@ export class VrWorkbenchFeature implements VrFeature {
       this.layout.length,
       (index) => {
         const button = this.layout[index];
-        if (button) this.buttonDraw(index, button.role);
+        return button ? this.buttonDraw(index, button.role) : false;
       },
       budgetMs,
+      undefined,
+      budgetMs === Infinity ? Infinity : VR_WORKBENCH_PAINTS_PER_FRAME,
     );
     this.isDrawPending = !drawn;
     const loaded = this.host.load.get();
@@ -265,8 +316,9 @@ export class VrWorkbenchFeature implements VrFeature {
    *
    * @param index Button index.
    * @param role Its role.
+   * @returns True when its label was painted.
    */
-  private buttonDraw(index: number, role: VrWorkbenchButtonRole): void {
+  private buttonDraw(index: number, role: VrWorkbenchButtonRole): boolean {
     if (role.kind === 'tool') {
       const tool = this.pages.toolAt(role.slot);
       return this.model.buttonSet(index, tool?.label ?? '', vrWorkbenchToolLook(tool, this.host.load.get()));
@@ -276,37 +328,69 @@ export class VrWorkbenchFeature implements VrFeature {
       const look: VrWorkbenchButtonLook = !category ? 'empty' : category === this.pages.getCategory() ? 'on' : 'idle';
       return this.model.buttonSet(index, category ?? '', look);
     }
-    this.model.buttonSet(index, VR_WORKBENCH_ARROWS[`${role.kind}:${role.step}`] ?? '', 'idle');
+    return this.model.buttonSet(index, VR_WORKBENCH_ARROWS[`${role.kind}:${role.step}`] ?? '', 'idle');
   }
 
   /** @inheritdoc */
   dispose(): void {
+    this.isDisposed = true;
     this.host.layer.helperRemove(this.model.root);
     this.model.dispose();
   }
 }
 
 /**
- * Draws items in order until a time budget runs out (at least one per call).
+ * Draws items in order within a time budget and a paint cap (at least one per
+ * call). It stops early when one more item as slow as the last would overrun
+ * the budget, so a frame never goes far past it.
  *
  * @param count Item count.
- * @param draw Draws one item (cheap when unchanged).
+ * @param draw Draws one item (cheap when unchanged); returns false when nothing
+ *   was painted.
  * @param budgetMs Time allowed in milliseconds.
  * @param clock Millisecond clock.
+ * @param maxPaints Most items that may actually paint.
  * @returns True when every item was drawn.
  */
 export function vrWorkbenchDrawWithin(
   count: number,
-  draw: (index: number) => void,
+  draw: (index: number) => boolean | void,
   budgetMs: number,
   clock: () => number = () => performance.now(),
+  maxPaints = Infinity,
 ): boolean {
   const start = clock();
+  let previous = start;
+  let paints = 0;
   for (let index = 0; index < count; index++) {
-    draw(index);
-    if (index < count - 1 && clock() - start > budgetMs) return false;
+    if (draw(index) !== false) paints++;
+    const now = clock();
+    const isLast = index === count - 1;
+    if (!isLast && (now - start + (now - previous) > budgetMs || paints >= maxPaints)) return false;
+    previous = now;
   }
   return true;
+}
+
+/**
+ * Lists every label the bench can show (each category's tab and tool tiles)
+ * with a button of the matching size, for warming ahead.
+ *
+ * @param layout Buttons.
+ * @param tools Catalog.
+ * @returns Labels to warm (the last one is warmed first).
+ */
+export function vrWorkbenchPrewarmList(
+  layout: readonly { role: VrWorkbenchButtonRole }[],
+  tools: readonly VrWorkbenchTool[],
+): { index: number; text: string }[] {
+  const tab = layout.findIndex((button) => button.role.kind === 'tab');
+  const tile = layout.findIndex((button) => button.role.kind === 'tool');
+  const categories = [...new Set(tools.map((tool) => tool.category))];
+  return [
+    ...categories.map((category) => ({ index: tab, text: category })),
+    ...tools.map((tool) => ({ index: tile, text: tool.label })),
+  ].reverse();
 }
 
 /**

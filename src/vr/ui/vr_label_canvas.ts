@@ -114,6 +114,102 @@ export function vrLabelArrowCorners(width: number, height: number, turns: number
   });
 }
 
+/** How a label's text sits: font size, lines and their heights. */
+export interface VrLabelLayout {
+  /** Font size in pixels. */
+  size: number;
+  /** One or two lines. */
+  lines: readonly string[];
+  /** Each line's center as a share of the canvas height. */
+  heights: readonly number[];
+}
+
+/** Most layouts kept before the cache starts over. */
+const VR_LABEL_LAYOUT_LIMIT = 1024;
+
+/**
+ * Layouts by text, canvas size and font share: fitting measures text, reuse is
+ * free.
+ */
+const VR_LABEL_LAYOUTS = new Map<string, VrLabelLayout>();
+
+/**
+ * Lays text out on a label: on one line, or on two when one line would have to
+ * shrink a lot. Remembered, so a label seen before (a tab visited again, or one
+ * warmed ahead by {@link vrLabelPrewarm}) skips every text measure.
+ *
+ * @param context Canvas context (its font changes).
+ * @param text Text.
+ * @param width Canvas width.
+ * @param height Canvas height.
+ * @param share Font size as a share of the height.
+ * @returns Layout.
+ */
+export function vrLabelLayout(
+  context: CanvasRenderingContext2D,
+  text: string,
+  width: number,
+  height: number,
+  share: number,
+): VrLabelLayout {
+  const key = `${width}x${height}|${share}|${text}`;
+  const known = VR_LABEL_LAYOUTS.get(key);
+  if (known) return known;
+  if (VR_LABEL_LAYOUTS.size >= VR_LABEL_LAYOUT_LIMIT) VR_LABEL_LAYOUTS.clear();
+  const layout = vrLabelLayoutFit(context, text, width, height, share);
+  VR_LABEL_LAYOUTS.set(key, layout);
+  return layout;
+}
+
+/**
+ * Fits text to a label (the measuring behind {@link vrLabelLayout}).
+ *
+ * @param context Canvas context.
+ * @param text Text.
+ * @param width Canvas width.
+ * @param height Canvas height.
+ * @param share Font size as a share of the height.
+ * @returns Layout.
+ */
+function vrLabelLayoutFit(
+  context: CanvasRenderingContext2D,
+  text: string,
+  width: number,
+  height: number,
+  share: number,
+): VrLabelLayout {
+  const target = Math.round(height * share);
+  const single = vrLabelFit(context, [text], target, width * 0.9);
+  const lines = vrLabelSplit(text);
+  const double = lines ? vrLabelFit(context, lines, Math.min(target, Math.round(height * 0.34)), width * 0.9) : 0;
+  if (!lines || single >= target * 0.8 || double <= single) return { size: single, lines: [text], heights: [0.48] };
+  return { size: double, lines, heights: [0.31, 0.67] };
+}
+
+/** Small off-screen canvas used only to warm layouts and glyphs. */
+let vrLabelScratch: CanvasRenderingContext2D | null = null;
+
+/**
+ * Warms a label off screen so drawing it for real later is quick: its layout is
+ * measured and remembered, and its lines are drawn once at their size on a
+ * small scratch canvas so the browser has the glyphs. Nothing is shown or
+ * uploaded to the GPU.
+ *
+ * @param width Canvas width of the label it warms.
+ * @param height Canvas height.
+ * @param text Text.
+ * @param share Font size as a share of the height.
+ */
+export function vrLabelPrewarm(width: number, height: number, text: string, share: number): void {
+  vrLabelScratch ??= document.createElement('canvas').getContext('2d');
+  const context = vrLabelScratch;
+  if (!context || VR_LABEL_ARROW_TURNS[text] !== undefined) return;
+  const layout = vrLabelLayout(context, text, width, height, share);
+  vrLabelFont(context, layout.size);
+  context.textBaseline = 'top';
+  for (const line of layout.lines) context.fillText(line, 0, 0);
+}
+
 /** Separator after each repeat of a scrolling strip. */
 export const VR_LABEL_MARQUEE_GAP = '   •   ';
 
@@ -155,22 +251,24 @@ export class VrLabelCanvas {
    *
    * @param text Text.
    * @param style Look.
+   * @returns True when the canvas was painted (its texture uploads next
+   *   render).
    */
-  draw(text: string, style: Readonly<VrLabelStyle> = VR_LABEL_TILE): void {
+  draw(text: string, style: Readonly<VrLabelStyle> = VR_LABEL_TILE): boolean {
     const styleKey = `${style.background}|${style.color}|${style.size}|${style.accent ?? ''}|${style.edge ?? ''}`;
-    if (text === this.text && styleKey === this.styleKey) return;
+    if (text === this.text && styleKey === this.styleKey) return false;
     this.text = text;
     this.styleKey = styleKey;
     const context = this.canvas.getContext('2d');
-    if (!context) return;
+    if (!context) return false;
     this.paint(context, text, style);
     this.texture.needsUpdate = true;
+    return true;
   }
 
   /**
    * Paints the label: a rounded face (with an edge line when the style has
-   * one), and the text on one line, or on two when one line would have to
-   * shrink a lot.
+   * one), and the text laid out by {@link vrLabelLayout}.
    *
    * @param context Canvas context.
    * @param text Text.
@@ -185,16 +283,9 @@ export class VrLabelCanvas {
     if (turns !== undefined) return this.paintArrow(context, turns);
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    const target = Math.round(height * style.size);
-    const single = vrLabelFit(context, [text], target, width * 0.9);
-    const lines = vrLabelSplit(text);
-    const double = lines ? vrLabelFit(context, lines, Math.min(target, Math.round(height * 0.34)), width * 0.9) : 0;
-    if (!lines || single >= target * 0.8 || double <= single) {
-      vrLabelFont(context, single);
-      return context.fillText(text, width / 2, height * 0.48);
-    }
-    vrLabelFont(context, double);
-    lines.forEach((line, index) => context.fillText(line, width / 2, height * (index === 0 ? 0.31 : 0.67)));
+    const layout = vrLabelLayout(context, text, width, height, style.size);
+    vrLabelFont(context, layout.size);
+    layout.lines.forEach((line, index) => context.fillText(line, width / 2, height * (layout.heights[index] ?? 0.48)));
   }
 
   /**
