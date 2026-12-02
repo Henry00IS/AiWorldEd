@@ -43,3 +43,23 @@ export function playerKeyboardMovedOff(pose: PlayerKeyboardPose, feet: THREE.Vec
     Math.abs(feet.y - pose.feet.y) > PLAYER_KEYBOARD_MOVED_OFF_HEIGHT_METERS
   );
 }
+
+/**
+ * Sets a keyboard stand's height: on the ground the downward cast found, or at
+ * the player's feet level when nothing is below (an editor scene without a
+ * floor), never floating at the cast's start.
+ *
+ * @param position Stand position from the ground cast (sphere center), changed
+ *   in place.
+ * @param isGrounded Whether the cast hit ground.
+ * @param radius Radius of the cast sphere.
+ * @param feet Player feet.
+ */
+export function playerKeyboardStandLevel(
+  position: THREE.Vector3,
+  isGrounded: boolean,
+  radius: number,
+  feet: THREE.Vector3,
+): void {
+  position.y = isGrounded ? position.y - radius : feet.y;
+}

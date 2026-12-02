@@ -38,8 +38,8 @@ const VR_HAND_SLEEVE_PROFILE: readonly [number, number][] = [
 
 /**
  * Upper sleeve outline, elbow first: a rounded cap over the elbow (it also
- * closes the forearm sleeve's open end), then the arm widening toward the
- * shoulder.
+ * closes the forearm sleeve's open end), the arm widening toward the shoulder,
+ * and a closed shoulder end (never seen as an open tube).
  */
 const VR_HAND_UPPER_SLEEVE_PROFILE: readonly [number, number][] = [
   [0.02, -0.5],
@@ -48,7 +48,10 @@ const VR_HAND_UPPER_SLEEVE_PROFILE: readonly [number, number][] = [
   [1.45, -0.39],
   [1.5, -0.3],
   [1.52, 0],
-  [1.62, 0.5],
+  [1.6, 0.4],
+  [1.5, 0.47],
+  [0.9, 0.497],
+  [0.02, 0.5],
 ];
 
 /** Fold depth of the sleeve fabric (share of its radius). */

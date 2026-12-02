@@ -10,17 +10,32 @@ import {
 } from '@/vr/hands/vr_hand_forearm.js';
 
 const head = new THREE.Vector3(0, 1.6, 0);
-const forward = new THREE.Vector3(0, -0.4, -1);
+const level = new THREE.Quaternion();
+const lookingDown = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.9);
 
 describe('vrHandShoulder', () => {
-  it('sits below the eyes on the hand side, turned with the head yaw', () => {
-    const right = vrHandShoulder(head, forward, 'right', new THREE.Vector3());
-    const left = vrHandShoulder(head, forward, 'left', new THREE.Vector3());
-    expect(right.y).toBeLessThan(1.5);
+  it('sits below and behind the eyes on the hand side, turned with the head yaw', () => {
+    const right = vrHandShoulder(head, level, 'right', new THREE.Vector3());
+    const left = vrHandShoulder(head, level, 'left', new THREE.Vector3());
+    expect(right.y).toBeLessThan(1.42);
+    expect(right.z).toBeGreaterThan(0.05);
     expect(right.x).toBeGreaterThan(0.1);
     expect(left.x).toBeLessThan(-0.1);
-    const turned = vrHandShoulder(head, new THREE.Vector3(1, 0, 0), 'right', new THREE.Vector3());
+    const turned = vrHandShoulder(
+      head,
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2),
+      'right',
+      new THREE.Vector3(),
+    );
     expect(turned.z).toBeGreaterThan(0.1);
+  });
+
+  it('stays behind the eyes when looking down (the eyes move forward over the neck)', () => {
+    const down = vrHandShoulder(head, lookingDown, 'right', new THREE.Vector3());
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(lookingDown);
+    const offset = down.clone().sub(head);
+    expect(down.z).toBeGreaterThan(0.1);
+    expect(offset.dot(forward)).toBeLessThan(0.05);
   });
 });
 

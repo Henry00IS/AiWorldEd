@@ -88,11 +88,21 @@ describe('VR forearm geometry', () => {
     expect(Math.max(...folds) - Math.min(...folds)).toBeGreaterThan(0.8);
   });
 
-  it('caps the upper sleeve at the elbow and widens it toward the shoulder', () => {
+  it('caps the upper sleeve at the elbow and the shoulder, widest toward the shoulder', () => {
     const upper = vrHandUpperSleeveGeometry();
+    const position = upper.getAttribute('position');
+    let widest = 0;
+    let widestHeight = 0;
+    let shoulderEnd = Infinity;
+    for (let index = 0; index < position.count; index++) {
+      const radius = Math.hypot(position.getX(index), position.getZ(index));
+      if (radius > widest) [widest, widestHeight] = [radius, position.getY(index)];
+      if (position.getY(index) > 0.49) shoulderEnd = Math.min(shoulderEnd, radius);
+    }
     expect(radiusAt(upper, -0.5)).toBeLessThan(0.9);
-    expect(radiusAt(upper, 0.5)).toBeGreaterThan(1.5);
-    expect(radiusAt(upper, 0.5)).toBeGreaterThan(radiusAt(upper, -0.5));
-    expect(upper.getAttribute('color').count).toBe(upper.getAttribute('position').count);
+    expect(shoulderEnd).toBeLessThan(0.1);
+    expect(widest).toBeGreaterThan(1.5);
+    expect(widestHeight).toBeGreaterThan(0);
+    expect(upper.getAttribute('color').count).toBe(position.count);
   });
 });

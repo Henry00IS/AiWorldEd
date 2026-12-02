@@ -19,7 +19,7 @@ export class VrHands {
   readonly right: VrHand;
   readonly both: readonly VrHand[];
   private readonly head = new THREE.Vector3();
-  private readonly forward = new THREE.Vector3();
+  private readonly turn = new THREE.Quaternion();
   private readonly leftShoulder = new THREE.Vector3();
   private readonly rightShoulder = new THREE.Vector3();
 
@@ -69,9 +69,9 @@ export class VrHands {
       return;
     }
     head.copyHeadWorldTo(this.head);
-    head.camera.getWorldDirection(this.forward);
-    this.left.update(deltaSeconds, vrHandShoulder(this.head, this.forward, 'left', this.leftShoulder));
-    this.right.update(deltaSeconds, vrHandShoulder(this.head, this.forward, 'right', this.rightShoulder));
+    head.camera.getWorldQuaternion(this.turn);
+    this.left.update(deltaSeconds, vrHandShoulder(this.head, this.turn, 'left', this.leftShoulder));
+    this.right.update(deltaSeconds, vrHandShoulder(this.head, this.turn, 'right', this.rightShoulder));
   }
 
   /** Removes both drawn hands. */

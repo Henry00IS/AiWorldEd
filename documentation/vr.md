@@ -65,6 +65,10 @@ Put the controllers down and the hands take over:
 
 The gestures never use a palm turned toward your face, which is the headset's own system menu gesture.
 
+## Your arms
+
+Each hand carries a sleeved arm. The headset doesn't track elbows or shoulders, so the editor estimates them. The shoulders sit under your head, and the elbow hangs below the line from shoulder to hand. The wrist bends at most 60°, so the forearm always runs back toward your body. The upper sleeve fades out close to your eyes, so it never fills the view.
+
 ## Comfort
 
 Turn on the **Comfort Vignette** to dim the edges of the view while the stick or grapple moves you. Walking in your room never triggers it. Switch it from the workbench (**Comfort** tab) or the Debug Menu's VR tab. The choice is remembered.

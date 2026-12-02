@@ -18,7 +18,7 @@ import {
   PLAYER_KEYBOARD_TOY_ID,
 } from '@/player/keyboard/player_keyboard_constants.js';
 import type { PlayerKeyboardSynthFactory } from '@/player/keyboard/player_keyboard_instance.js';
-import type { PlayerKeyboardPose } from '@/player/keyboard/player_keyboard_pose.js';
+import { playerKeyboardStandLevel, type PlayerKeyboardPose } from '@/player/keyboard/player_keyboard_pose.js';
 import { PlayerKeyboardSystem } from '@/player/keyboard/player_keyboard_system.js';
 import {
   PLAYER_GRAPPLE_MISS_SENT_MS,
@@ -400,7 +400,8 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
 
   /**
    * Puts the own keyboard on its stand on the ground in front of the player,
-   * facing the player (play mode only). The highest toy id stays free for it.
+   * facing the player (play mode only); with no ground below, at the player's
+   * feet level. The highest toy id stays free for it.
    *
    * @param eye Eye position.
    * @param yaw Look yaw (the keyboard is played looking this way).
@@ -410,9 +411,9 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
     if (this.options.isPlaying() === false) return null;
     const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     const radius = PLAYER_KEYBOARD_STAND_RADIUS_METERS;
-    const { position } = this.groundAhead(eye, forward, radius, PLAYER_KEYBOARD_PLACE_FORWARD_METERS);
-    position.y -= radius;
+    const { position, grounded } = this.groundAhead(eye, forward, radius, PLAYER_KEYBOARD_PLACE_FORWARD_METERS);
     const feet = (this.options.localPlayer()?.feet ?? eye).clone();
+    playerKeyboardStandLevel(position, grounded, radius, feet);
     const pose = { position, feet, yaw };
     this.authority.reserveTop(1);
     this.keyboard.place(pose, this.getOwnColor(), this.options.now());

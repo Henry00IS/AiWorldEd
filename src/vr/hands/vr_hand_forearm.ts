@@ -11,10 +11,14 @@ export const VR_HAND_FOREARM_LENGTH = 0.27;
  */
 export const VR_HAND_WRIST_BEND_MAX = THREE.MathUtils.degToRad(60);
 
-/** Shoulder joint below, beside and behind the eyes (meters). */
-const VR_HAND_SHOULDER_DROP = 0.2;
+/**
+ * Neck pivot in the head's frame (below and behind the eyes: looking down moves
+ * the eyes forward over it), and the shoulders below the pivot and to the
+ * sides, turned with the head's yaw only (meters).
+ */
+const VR_HAND_NECK_IN_HEAD = new THREE.Vector3(0, -0.08, 0.09);
+const VR_HAND_SHOULDER_DROP = 0.13;
 const VR_HAND_SHOULDER_SIDE = 0.18;
-const VR_HAND_SHOULDER_BACK = 0.06;
 
 const VR_HAND_UP = new THREE.Vector3(0, 1, 0);
 const vrHandFlat = new THREE.Vector3();
@@ -24,30 +28,31 @@ const vrHandPole = new THREE.Vector3();
 const vrHandAxis = new THREE.Vector3();
 
 /**
- * Estimates a shoulder joint from the head: below the eyes, to the hand's side
- * of the body and a little behind the face, turned with the head's yaw.
+ * Estimates a shoulder joint from the head: under the neck pivot behind the
+ * eyes, to the hand's side of the body, turned with the head's yaw.
  *
  * @param head Head position (world).
- * @param forward Head forward direction (world; only its yaw counts).
+ * @param turn Head orientation (world).
  * @param handedness Which arm.
  * @param target Receives the shoulder.
  * @returns The target.
  */
 export function vrHandShoulder(
   head: THREE.Vector3,
-  forward: THREE.Vector3,
+  turn: THREE.Quaternion,
   handedness: VrHandedness,
   target: THREE.Vector3,
 ): THREE.Vector3 {
-  vrHandFlat.set(forward.x, 0, forward.z);
-  if (vrHandFlat.lengthSq() < 1e-8) vrHandFlat.set(0, 0, -1);
+  vrHandFlat.set(0, 0, -1).applyQuaternion(turn).setY(0);
+  if (vrHandFlat.lengthSq() < 1e-8) vrHandFlat.set(0, 1, 0).applyQuaternion(turn).setY(0);
   vrHandFlat.normalize();
   vrHandSide.crossVectors(vrHandFlat, VR_HAND_UP).multiplyScalar(handedness === 'right' ? 1 : -1);
   return target
-    .copy(head)
+    .copy(VR_HAND_NECK_IN_HEAD)
+    .applyQuaternion(turn)
+    .add(head)
     .addScaledVector(VR_HAND_UP, -VR_HAND_SHOULDER_DROP)
-    .addScaledVector(vrHandSide, VR_HAND_SHOULDER_SIDE)
-    .addScaledVector(vrHandFlat, -VR_HAND_SHOULDER_BACK);
+    .addScaledVector(vrHandSide, VR_HAND_SHOULDER_SIDE);
 }
 
 /**
