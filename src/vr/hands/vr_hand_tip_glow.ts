@@ -100,12 +100,13 @@ export class VrHandTipGlow {
    * @param pose Hand pose.
    */
   update(pose: VrHandPose): void {
-    VR_HAND_TIPS.forEach((joint, tip) => {
+    for (let tip = 0; tip < VR_HAND_TIPS.length; tip++) {
+      const joint = VR_HAND_TIPS[tip] ?? 0;
       const radius = this.lit[tip] === 1 ? (pose.radii[joint] ?? 0) * VR_HAND_TIP_GLOW_SCALE : 0;
       pose.copyJointTo(joint, this.point);
       this.matrix.compose(this.point, this.turn, this.size.setScalar(radius));
       this.mesh.setMatrixAt(tip, this.matrix);
-    });
+    }
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 

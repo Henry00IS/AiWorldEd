@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { VrHandedness } from '@/vr/input/vr_hand_slot.js';
 import type { VrInputValues } from '@/vr/input/vr_input_hand.js';
 import { VR_HAND_JOINT_COUNT } from './vr_hand_joints.js';
-import type { VrHandPose } from './vr_hand_pose.js';
+import { type VrHandPose, vrHandAffineWrite } from './vr_hand_pose.js';
 
 /** One finger of the controller hand, in the grip space of a right hand. */
 interface VrHandFingerTemplate {
@@ -174,7 +174,7 @@ export class VrHandPoseProcedural {
    */
   private jointWrite(pose: VrHandPose, grip: THREE.Matrix4, joint: number, local: THREE.Vector3, radius: number): void {
     if (joint >= VR_HAND_JOINT_COUNT) return;
-    this.local.set(local.x * this.mirror, local.y, local.z).applyMatrix4(grip);
-    pose.jointSet(joint, this.local, radius);
+    vrHandAffineWrite(grip.elements, local.x * this.mirror, local.y, local.z, pose.positions, joint * 3);
+    pose.radii[joint] = radius;
   }
 }

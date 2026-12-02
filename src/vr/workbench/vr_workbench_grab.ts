@@ -95,7 +95,7 @@ export class VrWorkbenchGrab {
    * @returns True when within reach.
    */
   private isNearHandle(point: THREE.Vector3): boolean {
-    for (const side of [-1, 1]) {
+    for (let side = -1; side <= 1; side += 2) {
       this.handle.set(side * (VR_WORKBENCH_WIDTH / 2 + VR_WORKBENCH_HANDLE_OFFSET), VR_WORKBENCH_TOP_HEIGHT - 0.02, 0);
       if (this.handle.applyMatrix4(this.root.matrixWorld).distanceTo(point) < VR_WORKBENCH_HANDLE_REACH) return true;
     }

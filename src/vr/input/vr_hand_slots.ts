@@ -19,6 +19,7 @@ export class VrHandSlots {
   readonly left: VrHandSlot;
   readonly right: VrHandSlot;
   private readonly unbinders: (() => void)[] = [];
+  private readonly pair: readonly VrHandSlot[];
 
   /**
    * Creates both hands on plain spaces; bind() moves them to the renderer's.
@@ -29,6 +30,7 @@ export class VrHandSlots {
   constructor(left: VrHandSlot, right: VrHandSlot) {
     this.left = left;
     this.right = right;
+    this.pair = [left, right];
   }
 
   /**
@@ -47,7 +49,7 @@ export class VrHandSlots {
    * @returns Left and right.
    */
   both(): readonly VrHandSlot[] {
-    return [this.left, this.right];
+    return this.pair;
   }
 
   /**
@@ -122,7 +124,7 @@ export class VrHandSlots {
 
   /** Reads every connected hand's buttons. */
   sample(): void {
-    this.both().forEach((slot) => slot.sampleFromSource());
+    for (let index = 0; index < this.pair.length; index++) this.pair[index]?.sampleFromSource();
   }
 
   /** Stops listening to the renderer's controllers. */

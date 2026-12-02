@@ -237,7 +237,9 @@ export class VrHandFingers {
     vrHandPalmNormal(pose, this.handedness, this.back).negate();
     pose.copyJointTo(1, this.thumbBack).sub(pose.copyJointTo(6, this.point)).normalize();
     this.thumbBack.multiplyScalar(0.85).addScaledVector(this.back, 0.5).normalize();
-    VR_HAND_FINGER_CHAINS.forEach((chain, index) => this.chainWrite(pose, chain, index));
+    for (let index = 0; index < VR_HAND_FINGER_CHAINS.length; index++) {
+      this.chainWrite(pose, VR_HAND_FINGER_CHAINS[index] ?? [], index);
+    }
     this.skin.geometry.getAttribute('position').needsUpdate = true;
     this.nails.geometry.getAttribute('position').needsUpdate = true;
     this.skin.geometry.getAttribute('normal').needsUpdate = true;
@@ -267,7 +269,7 @@ export class VrHandFingers {
    * @param index Finger index.
    */
   private chainWrite(pose: VrHandPose, chain: readonly number[], index: number): void {
-    chain.forEach((joint, at) => pose.copyJointTo(joint, this.joints[at] ?? this.point));
+    for (let at = 0; at < chain.length; at++) pose.copyJointTo(chain[at] ?? 0, this.joints[at] ?? this.point);
     for (let at = 0; at < VR_HAND_FINGER_BONES; at++) {
       this.segment[at]?.subVectors(this.joints[at + 1] ?? this.point, this.joints[at] ?? this.point).normalize();
     }

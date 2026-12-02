@@ -243,9 +243,10 @@ export class VrHandPalm {
     for (let i = 0; i < n; i++) {
       const rimPoint = this.rim[i] ?? this.center;
       rimPoint.toArray(this.positions, i * 3);
-      VR_HAND_PALM_RINGS.forEach((ring, k) =>
-        this.ringPointWrite(rimPoint, this.halves[i] ?? 0, ring, n * (1 + k) + i),
-      );
+      for (let k = 0; k < VR_HAND_PALM_RINGS.length; k++) {
+        const ring = VR_HAND_PALM_RINGS[k];
+        if (ring) this.ringPointWrite(rimPoint, this.halves[i] ?? 0, ring, n * (1 + k) + i);
+      }
     }
     this.pairWrite(this.center, VR_HAND_PALM_CENTER_HALF, vrHandPalmMiddle(false), vrHandPalmMiddle(true));
     this.windingSet();
@@ -320,7 +321,9 @@ export class VrHandPalm {
     last.copy(this.wrist).addScaledVector(this.across, -VR_HAND_PALM_WRIST_HALF);
     heel.copy(this.wrist).addScaledVector(this.along, -VR_HAND_PALM_HEEL_ROUND);
     this.center.set(0, 0, 0);
-    VR_HAND_PALM_RIM.forEach((joint, index) => this.center.add(this.rimJointRead(pose, joint, index + 1)));
+    for (let index = 0; index < VR_HAND_PALM_RIM.length; index++) {
+      this.center.add(this.rimJointRead(pose, VR_HAND_PALM_RIM[index] ?? 0, index + 1));
+    }
     this.center.add(first).add(last).add(heel).divideScalar(VR_HAND_PALM_CONTROL_COUNT);
     this.webPull(pose);
   }
@@ -332,7 +335,10 @@ export class VrHandPalm {
   private rimSmooth(): void {
     const n = VR_HAND_PALM_CONTROL_COUNT;
     for (let i = 0; i < n; i++) {
-      const [a, b, c, d] = [-1, 0, 1, 2].map((k) => this.controls[(i + k + n) % n] ?? this.center);
+      const a = this.controls[(i - 1 + n) % n];
+      const b = this.controls[i];
+      const c = this.controls[(i + 1) % n];
+      const d = this.controls[(i + 2) % n];
       const halfB = vrHandPalmRimHalf(i);
       const halfC = vrHandPalmRimHalf((i + 1) % n);
       for (let step = 0; step < VR_HAND_PALM_RIM_SPLIT; step++) {

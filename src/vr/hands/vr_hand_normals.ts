@@ -23,6 +23,12 @@ export function vrHandNormalsCompute(geometry: THREE.BufferGeometry): void {
 }
 
 /**
+ * The face normal being spread to a triangle's corners (shared scratch, so
+ * passing it around boxes no numbers).
+ */
+const VR_HAND_FACE = new Float64Array(3);
+
+/**
  * Adds one triangle's area-weighted normal to its three corners.
  *
  * @param p Positions.
@@ -41,27 +47,24 @@ function vrHandFaceNormalAdd(p: THREE.TypedArray, n: THREE.TypedArray, a: number
   const vx = (p[c * 3] ?? 0) - ax;
   const vy = (p[c * 3 + 1] ?? 0) - ay;
   const vz = (p[c * 3 + 2] ?? 0) - az;
-  const x = uy * vz - uz * vy;
-  const y = uz * vx - ux * vz;
-  const z = ux * vy - uy * vx;
-  vrHandNormalAdd(n, a, x, y, z);
-  vrHandNormalAdd(n, b, x, y, z);
-  vrHandNormalAdd(n, c, x, y, z);
+  VR_HAND_FACE[0] = uy * vz - uz * vy;
+  VR_HAND_FACE[1] = uz * vx - ux * vz;
+  VR_HAND_FACE[2] = ux * vy - uy * vx;
+  vrHandNormalAdd(n, a);
+  vrHandNormalAdd(n, b);
+  vrHandNormalAdd(n, c);
 }
 
 /**
- * Adds a vector to one vertex's normal.
+ * Adds the current face normal to one vertex's normal.
  *
  * @param n Normals.
  * @param vertex Vertex.
- * @param x X.
- * @param y Y.
- * @param z Z.
  */
-function vrHandNormalAdd(n: THREE.TypedArray, vertex: number, x: number, y: number, z: number): void {
-  n[vertex * 3] = (n[vertex * 3] ?? 0) + x;
-  n[vertex * 3 + 1] = (n[vertex * 3 + 1] ?? 0) + y;
-  n[vertex * 3 + 2] = (n[vertex * 3 + 2] ?? 0) + z;
+function vrHandNormalAdd(n: THREE.TypedArray, vertex: number): void {
+  n[vertex * 3] = (n[vertex * 3] ?? 0) + (VR_HAND_FACE[0] ?? 0);
+  n[vertex * 3 + 1] = (n[vertex * 3 + 1] ?? 0) + (VR_HAND_FACE[1] ?? 0);
+  n[vertex * 3 + 2] = (n[vertex * 3 + 2] ?? 0) + (VR_HAND_FACE[2] ?? 0);
 }
 
 /**
@@ -71,10 +74,14 @@ function vrHandNormalAdd(n: THREE.TypedArray, vertex: number, x: number, y: numb
  */
 function vrHandNormalsUnit(n: THREE.TypedArray): void {
   for (let index = 0; index < n.length; index += 3) {
-    const length = Math.hypot(n[index] ?? 0, n[index + 1] ?? 0, n[index + 2] ?? 0);
-    if (length === 0) continue;
-    n[index] = (n[index] ?? 0) / length;
-    n[index + 1] = (n[index + 1] ?? 0) / length;
-    n[index + 2] = (n[index + 2] ?? 0) / length;
+    const x = n[index] ?? 0;
+    const y = n[index + 1] ?? 0;
+    const z = n[index + 2] ?? 0;
+    const squared = x * x + y * y + z * z;
+    if (squared === 0) continue;
+    const scale = 1 / Math.sqrt(squared);
+    n[index] = x * scale;
+    n[index + 1] = y * scale;
+    n[index + 2] = z * scale;
   }
 }

@@ -61,6 +61,10 @@ export function vrFramePumpHoldFrames(milliseconds: number): number {
  */
 export class VrFramePump {
   private readonly queued = new Map<number, FrameRequestCallback>();
+  private readonly batch: FrameRequestCallback[] = [];
+  private readonly batchPush = (callback: FrameRequestCallback): void => {
+    this.batch.push(callback);
+  };
   private nextId = VR_FRAME_PUMP_FIRST_ID;
   private targetWindow: Window | null = null;
   private realRequest: ((callback: FrameRequestCallback) => number) | null = null;
@@ -192,9 +196,14 @@ export class VrFramePump {
       return;
     }
     const started = this.now();
-    const batch = [...this.queued.values()];
+    const batch = this.batch;
+    this.queued.forEach(this.batchPush);
     this.queued.clear();
-    batch.forEach((callback) => this.callbackRun(callback, started));
+    for (let index = 0; index < batch.length; index++) {
+      const callback = batch[index];
+      if (callback) this.callbackRun(callback, started);
+    }
+    batch.length = 0;
     this.lastFlushMilliseconds = this.now() - started;
     this.holdFrames = vrFramePumpHoldFrames(this.lastFlushMilliseconds);
   }

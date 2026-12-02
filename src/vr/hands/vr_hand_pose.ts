@@ -73,3 +73,27 @@ export class VrHandPose {
     this.source = 'none';
   }
 }
+
+/**
+ * Moves a point by an affine matrix straight into a float array (no vectors,
+ * nothing allocated): the hot path for joints read every frame.
+ *
+ * @param m Matrix elements (column-major, affine).
+ * @param x Point x.
+ * @param y Point y.
+ * @param z Point z.
+ * @param out Destination array.
+ * @param offset Index of x in the destination.
+ */
+export function vrHandAffineWrite(
+  m: ArrayLike<number>,
+  x: number,
+  y: number,
+  z: number,
+  out: Float32Array,
+  offset: number,
+): void {
+  out[offset] = (m[0] ?? 0) * x + (m[4] ?? 0) * y + (m[8] ?? 0) * z + (m[12] ?? 0);
+  out[offset + 1] = (m[1] ?? 0) * x + (m[5] ?? 0) * y + (m[9] ?? 0) * z + (m[13] ?? 0);
+  out[offset + 2] = (m[2] ?? 0) * x + (m[6] ?? 0) * y + (m[10] ?? 0) * z + (m[14] ?? 0);
+}

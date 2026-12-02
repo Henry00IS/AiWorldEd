@@ -201,6 +201,7 @@ let vrLabelScratch: CanvasRenderingContext2D | null = null;
  * @param share Font size as a share of the height.
  */
 export function vrLabelPrewarm(width: number, height: number, text: string, share: number): void {
+  if (typeof document === 'undefined') return;
   vrLabelScratch ??= document.createElement('canvas').getContext('2d');
   const context = vrLabelScratch;
   if (!context || VR_LABEL_ARROW_TURNS[text] !== undefined) return;

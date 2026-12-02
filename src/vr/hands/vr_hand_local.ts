@@ -1,6 +1,6 @@
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { VR_HAND_JOINT_COUNT } from './vr_hand_joints.js';
-import { VrHandPose } from './vr_hand_pose.js';
+import { VrHandPose, vrHandAffineWrite } from './vr_hand_pose.js';
 
 /**
  * How far any joint must move in the hand's own frame before the hand's skin is
@@ -18,7 +18,6 @@ export const VR_HAND_LOCAL_EPSILON = 0.0005;
 export class VrHandLocal {
   readonly pose = new VrHandPose();
   private readonly built = new Float32Array(VR_HAND_JOINT_COUNT * 3);
-  private readonly point = new THREE.Vector3();
   private hasBuilt = false;
 
   /**
@@ -30,11 +29,16 @@ export class VrHandLocal {
    *   marks this pose as the one built).
    */
   read(world: VrHandPose, inverse: THREE.Matrix4): boolean {
-    for (let joint = 0; joint < VR_HAND_JOINT_COUNT; joint++) {
-      world
-        .copyJointTo(joint, this.point)
-        .applyMatrix4(inverse)
-        .toArray(this.pose.positions, joint * 3);
+    const from = world.positions;
+    for (let index = 0; index < VR_HAND_JOINT_COUNT * 3; index += 3) {
+      vrHandAffineWrite(
+        inverse.elements,
+        from[index] ?? 0,
+        from[index + 1] ?? 0,
+        from[index + 2] ?? 0,
+        this.pose.positions,
+        index,
+      );
     }
     this.pose.radii.set(world.radii);
     this.pose.source = world.source;

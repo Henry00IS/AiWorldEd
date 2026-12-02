@@ -65,14 +65,36 @@ export function vrPointerGizmoWidgetFinder(
   tools: () => { gizmo: GizmoTransform; raycaster: GizmoRaycaster },
   viewport: () => VrPointerGizmoViewport | null,
 ): VrPointerWidgetFinder {
+  const handles = new Map<GizmoHandle, VrPointerWidgetPick>();
+  const cursors = new Map<string, VrPointerWidgetPick>();
   return (origin, direction) => {
     const view = viewport();
     const group = view?.getGizmoGroup() ?? null;
     const { gizmo, raycaster } = tools();
     const handle =
       view && group ? raycaster.pickHandleOnRay(gizmo.getHandles(), view.getCamera(), origin, direction, group) : null;
-    if (handle) return vrPointerGizmoHandlePick(gizmo, handle);
+    if (handle)
+      return handles.get(handle) ?? vrPointerPickKeep(handles, handle, vrPointerGizmoHandlePick(gizmo, handle));
     const cursor = managerMouseCursor.getAppliedCursorCss();
-    return VR_POINTER_PLAIN_CURSORS.has(cursor) ? null : vrPointerCursorPick(cursor);
+    if (VR_POINTER_PLAIN_CURSORS.has(cursor)) return null;
+    return cursors.get(cursor) ?? vrPointerPickKeep(cursors, cursor, vrPointerCursorPick(cursor));
   };
+}
+
+/**
+ * Keeps a new pick for its key, so a laser resting on a widget reuses it
+ * instead of wrapping the widget anew every frame.
+ *
+ * @param cache Picks by key.
+ * @param key Handle or cursor.
+ * @param pick New pick.
+ * @returns The pick.
+ */
+export function vrPointerPickKeep<K>(
+  cache: Map<K, VrPointerWidgetPick>,
+  key: K,
+  pick: VrPointerWidgetPick,
+): VrPointerWidgetPick {
+  cache.set(key, pick);
+  return pick;
 }

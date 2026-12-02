@@ -91,9 +91,10 @@ export function vrInputValuesFromGamepad(gamepad: Gamepad, target: VrInputValues
   target.stickPressed = vrInputButtonDown(gamepad, VR_INPUT_GAMEPAD_STICK_PRESS);
   target.primaryPressed = vrInputButtonDown(gamepad, VR_INPUT_GAMEPAD_PRIMARY);
   target.secondaryPressed = vrInputButtonDown(gamepad, VR_INPUT_GAMEPAD_SECONDARY);
-  target.thumbTouching = [VR_INPUT_GAMEPAD_STICK_PRESS, VR_INPUT_GAMEPAD_PRIMARY, VR_INPUT_GAMEPAD_SECONDARY].some(
-    (slot) => vrInputButtonDown(gamepad, slot, true),
-  );
+  target.thumbTouching =
+    vrInputButtonDown(gamepad, VR_INPUT_GAMEPAD_STICK_PRESS, true) ||
+    vrInputButtonDown(gamepad, VR_INPUT_GAMEPAD_PRIMARY, true) ||
+    vrInputButtonDown(gamepad, VR_INPUT_GAMEPAD_SECONDARY, true);
   return target;
 }
 

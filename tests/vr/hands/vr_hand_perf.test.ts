@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { VrHandFingers } from '@/vr/hands/vr_hand_fingers.js';
 import { VR_HAND_LOCAL_EPSILON, VrHandLocal } from '@/vr/hands/vr_hand_local.js';
 import { vrHandNormalsCompute } from '@/vr/hands/vr_hand_normals.js';
-import { VrHandPose } from '@/vr/hands/vr_hand_pose.js';
+import { VrHandPose, vrHandAffineWrite } from '@/vr/hands/vr_hand_pose.js';
 import { VrHandPoseProcedural } from '@/vr/hands/vr_hand_pose_procedural.js';
 import { vrHandMatrixNear } from '@/vr/hands/vr_hand_wrist_skin.js';
 import { vrInputValuesIdle } from '@/vr/input/vr_input_hand.js';
@@ -86,5 +86,22 @@ describe('vr hand normals', () => {
       if (n.dot(new THREE.Vector3().fromBufferAttribute(reference, index)) > 0.7) agree++;
     }
     expect(agree / analytic.count).toBeGreaterThan(0.9);
+  });
+});
+
+describe('vr hand affine write', () => {
+  it('matches Vector3.applyMatrix4 for an affine matrix', () => {
+    const matrix = new THREE.Matrix4().compose(
+      new THREE.Vector3(0.3, -1.2, 2),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, -0.9, 0.2)),
+      new THREE.Vector3(1, 1, 1),
+    );
+    const out = new Float32Array(6);
+    vrHandAffineWrite(matrix.elements, 0.1, 0.2, -0.3, out, 3);
+    const expected = new THREE.Vector3(0.1, 0.2, -0.3).applyMatrix4(matrix);
+    expect(out[3]).toBeCloseTo(expected.x, 5);
+    expect(out[4]).toBeCloseTo(expected.y, 5);
+    expect(out[5]).toBeCloseTo(expected.z, 5);
+    expect(out[0]).toBe(0);
   });
 });
