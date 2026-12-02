@@ -31,8 +31,18 @@ describe('Toolbar', () => {
     document.querySelectorAll('.editor-toolbar-dropdown-menu').forEach((node) => node.remove());
   });
 
+  it('clicks and reads a text button by its label when its title is a tooltip', () => {
+    const onClick = vi.fn();
+    toolbar.addButton('Global', onClick).title = 'Gizmo axes: world (global)';
+    toolbar.setButtonActiveByLabel('Global', true);
+    expect(toolbar.clickButtonByTitle('Global')).toBe(true);
+    expect(toolbar.isButtonActiveByTitle('Global')).toBe(true);
+    expect(toolbar.clickButtonByTitle('Glob')).toBe(false);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
   it('tells whether a button is lit by its exact title', () => {
-    toolbar.addButton('Pos Lock', () => {});
+    toolbar.addButton('Pos Lock', () => {}).title = 'Position lock: UVs stick';
     toolbar.addButton('Stretch Lock', () => {});
     toolbar.setButtonActiveByLabel('Pos Lock', true);
     expect(toolbar.isButtonActiveByTitle('Pos Lock')).toBe(true);

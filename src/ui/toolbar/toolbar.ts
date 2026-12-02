@@ -237,11 +237,11 @@ export class Toolbar {
   /**
    * Tells whether a button shows as active (a lit toggle such as Pos Lock).
    *
-   * @param title Button title.
+   * @param title Button label or title.
    * @returns True when active.
    */
   isButtonActiveByTitle(title: string): boolean {
-    return this.buttons.some((entry) => entry.title === title && entry.dataset['active'] === 'true');
+    return this.buttons.some((entry) => this.buttonIsNamed(entry, title) && entry.dataset['active'] === 'true');
   }
 
   /**
@@ -264,13 +264,15 @@ export class Toolbar {
   }
 
   /**
-   * Clicks the button with a title, as the user would (VR workbench).
+   * Clicks the button with a name, as the user would (VR workbench). The name
+   * is its exact label, or its title when it has no tooltip of its own (text
+   * buttons such as Pos Lock carry a longer tooltip as their title).
    *
-   * @param title Exact button title.
-   * @returns True when a button was clicked.
+   * @param title Button label or title.
+   * @returns True when an enabled button was clicked.
    */
   clickButtonByTitle(title: string): boolean {
-    const button = this.buttons.find((entry) => entry.title === title && !entry.disabled);
+    const button = this.buttons.find((entry) => this.buttonIsNamed(entry, title) && !entry.disabled);
     button?.click();
     return button !== undefined;
   }
@@ -612,6 +614,19 @@ export class Toolbar {
    */
   private findButtonByLabelPrefix(labelPrefix: string): HTMLButtonElement | undefined {
     return this.buttons.find((entry) => this.buttonMatchesPrefix(entry, labelPrefix));
+  }
+
+  /**
+   * Tells whether a button goes by a name: its title, aria-label or visible
+   * label, exactly.
+   *
+   * @param button Button to inspect.
+   * @param name Name to match.
+   * @returns True when the button matches.
+   */
+  private buttonIsNamed(button: HTMLButtonElement, name: string): boolean {
+    if (button.title === name || button.getAttribute('aria-label') === name) return true;
+    return (button.textContent || '').trim() === name;
   }
 
   /**
