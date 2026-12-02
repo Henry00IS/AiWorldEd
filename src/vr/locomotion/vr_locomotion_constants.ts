@@ -13,6 +13,12 @@ export const VR_LOCOMOTION_SNAP_TURN_REARM = 0.35;
 export const VR_LOCOMOTION_STICK_DEADZONE = 0.15;
 
 /**
+ * Response curve past the deadzone: above 1 gives fine, slow steps on a light
+ * push and full speed at the rim.
+ */
+export const VR_LOCOMOTION_STICK_CURVE = 1.6;
+
+/**
  * Comfortable walking speed with the stick fully pushed (slower than desktop
  * play, which is uncomfortable in a headset).
  */

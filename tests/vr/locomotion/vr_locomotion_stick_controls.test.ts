@@ -11,7 +11,8 @@ describe('vrLocomotionStickScale', () => {
     expect(vrLocomotionStickScale(0.1)).toBe(0);
     expect(vrLocomotionStickScale(1)).toBe(1);
     expect(vrLocomotionStickScale(1.2)).toBe(1);
-    expect(vrLocomotionStickScale(0.575)).toBeCloseTo(0.5);
+    expect(vrLocomotionStickScale(0.575)).toBeCloseTo(0.5 ** 1.6);
+    expect(vrLocomotionStickScale(0.4)).toBeLessThan(vrLocomotionStickScale(0.6));
   });
 });
 

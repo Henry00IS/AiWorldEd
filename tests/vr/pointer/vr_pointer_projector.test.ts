@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { vrPointerProject, vrPointerRectCenter } from '@/vr/pointer/vr_pointer_projector.js';
-import { vrPointerSmoothBlend, VrPointerSmoothing } from '@/vr/pointer/vr_pointer_smoothing.js';
+import {
+  vrPointerSmoothBlend,
+  vrPointerSmoothBlendTimed,
+  VrPointerSmoothing,
+} from '@/vr/pointer/vr_pointer_smoothing.js';
 
 describe('vrPointerProject', () => {
   it('maps the camera axis to the rectangle center and rejects points behind', () => {
@@ -29,5 +33,13 @@ describe('VrPointerSmoothing', () => {
     expect(smoothing.direction.x).toBeLessThan(0.0005);
     smoothing.update(new THREE.Vector3(), new THREE.Vector3(1, 0, 0));
     expect(smoothing.direction.x).toBeCloseTo(1);
+  });
+
+  it('feels the same at any frame rate', () => {
+    expect(vrPointerSmoothBlendTimed(0.01, 0.035, 1 / 90)).toBeCloseTo(vrPointerSmoothBlend(0.01, 0.035));
+    const twoSmall = 1 - (1 - vrPointerSmoothBlendTimed(0.005, 0.035, 1 / 180)) ** 2;
+    expect(vrPointerSmoothBlendTimed(0.01, 0.035, 1 / 90)).toBeCloseTo(twoSmall, 1);
+    expect(vrPointerSmoothBlendTimed(0.2, 0.035, 1 / 72)).toBe(1);
+    expect(vrPointerSmoothBlendTimed(0, 0.035, 1 / 45)).toBeCloseTo(1 - 0.8 ** 2);
   });
 });

@@ -14,8 +14,11 @@ export const VR_TOY_OWNER = 'toy';
 /** Reach from the palm to a toy's surface that still grabs it. */
 const VR_TOY_GRAB_REACH_METERS = 0.12;
 
-/** Throws feel weak without the toy's weight; this makes them land. */
-const VR_TOY_THROW_BOOST = 1.3;
+/**
+ * Throws feel weak without the toy's weight; this makes them land (the release
+ * velocity already keeps the swing's peak).
+ */
+const VR_TOY_THROW_BOOST = 1.2;
 
 /** Fastest throw (meters per second). */
 const VR_TOY_THROW_MAX_SPEED = 28;

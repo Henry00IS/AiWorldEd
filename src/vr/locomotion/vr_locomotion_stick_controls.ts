@@ -1,19 +1,21 @@
 import type { PlayerMoveAxes, PlayerMovementControls } from '@/player/movement/player_movement_input.js';
 import {
   VR_LOCOMOTION_RUN_SPEED_METERS_PER_SECOND,
+  VR_LOCOMOTION_STICK_CURVE,
   VR_LOCOMOTION_STICK_DEADZONE,
   VR_LOCOMOTION_WALK_SPEED_METERS_PER_SECOND,
 } from './vr_locomotion_constants.js';
 
 /**
- * Removes the stick's dead zone and rescales the rest to 0..1.
+ * Removes the stick's dead zone, rescales the rest to 0..1 and applies the response curve.
  *
  * @param travel Stick travel from the center.
  * @returns Scaled travel, 0 inside the dead zone.
  */
 export function vrLocomotionStickScale(travel: number): number {
   if (travel <= VR_LOCOMOTION_STICK_DEADZONE) return 0;
-  return Math.min(1, (travel - VR_LOCOMOTION_STICK_DEADZONE) / (1 - VR_LOCOMOTION_STICK_DEADZONE));
+  const linear = Math.min(1, (travel - VR_LOCOMOTION_STICK_DEADZONE) / (1 - VR_LOCOMOTION_STICK_DEADZONE));
+  return linear ** VR_LOCOMOTION_STICK_CURVE;
 }
 
 /**

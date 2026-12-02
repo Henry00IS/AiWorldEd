@@ -75,7 +75,7 @@ export class VrPointerFeature implements VrFeature {
     const hand = context.hands.right;
     if (!this.isAvailable(hand)) return this.off(hand);
     this.aimRead(hand);
-    this.smoothing.update(this.rawOrigin, this.rawDirection);
+    this.smoothing.update(this.rawOrigin, this.rawDirection, context.deltaSeconds);
     const { origin, direction } = this.smoothing;
     const hit = this.driver.getIsPressed()
       ? this.driver.getPressDistance()
