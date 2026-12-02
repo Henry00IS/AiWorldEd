@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
-import { vrBakeableGenerators, vrWorkbenchCatalogSolid } from '@/vr/workbench/vr_workbench_solid.js';
+import { vrBakeableGenerators, vrWorkbenchCatalogInvertedWorld, vrWorkbenchCatalogSolid } from '@/vr/workbench/vr_workbench_solid.js';
 
 describe('vrWorkbenchSolid', () => {
   it('finds only shape generators among the selection', () => {
@@ -18,5 +18,17 @@ describe('vrWorkbenchSolid', () => {
     expect(host.brushOrderSet.mock.calls).toEqual([['first'], ['last']]);
     expect(host.generatorBake).toHaveBeenCalledOnce();
     expect(vrWorkbenchCatalogSolid({}, 'Shapes')).toEqual([]);
+  });
+
+  it('toggles inverted world and lights while it is on', () => {
+    let inverted = false;
+    const host = { invertedWorldIsOn: () => inverted, invertedWorldSet: vi.fn((on: boolean) => (inverted = on)) };
+    const [tool] = vrWorkbenchCatalogInvertedWorld(host, 'Brush');
+    expect(tool?.isOn?.()).toBe(false);
+    tool?.run();
+    expect(tool?.isOn?.()).toBe(true);
+    tool?.run();
+    expect(host.invertedWorldSet.mock.calls).toEqual([[true], [false]]);
+    expect(vrWorkbenchCatalogInvertedWorld({}, 'Brush')).toEqual([]);
   });
 });

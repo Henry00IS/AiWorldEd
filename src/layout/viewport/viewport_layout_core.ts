@@ -1388,6 +1388,8 @@ export abstract class ViewportLayoutCore {
       brushOrderSet: (end) =>
         this.solidModelController?.moveBrushesInOrder(this.selectionManager.getAllSelectedObjectsAsArray(), end),
       generatorBake: () => this.vrGeneratorBake(),
+      invertedWorldIsOn: () => this.solidModelController?.isInvertedWorldForSelection() ?? false,
+      invertedWorldSet: (inverted) => this.solidModelController?.setInvertedWorldForSelection(inverted),
       transformApply: (action) => this.vrTransformApply(action),
       overlayToggle: (overlay) => this.getPrimaryPerspectiveViewport()?.getViewportToolbar().overlayToggle(overlay),
       overlayIsOn: (overlay) =>

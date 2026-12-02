@@ -408,6 +408,16 @@ export class SolidModelController {
   }
 
   /**
+   * Reports whether the solid model owning the selection (or the last active
+   * solid) has inverted-world CSG.
+   *
+   * @returns True when inverted world is on.
+   */
+  isInvertedWorldForSelection(): boolean {
+    return this.resolveActiveModel()?.isInvertedWorld() ?? false;
+  }
+
+  /**
    * Enables or disables inverted-world CSG on the solid model owning the
    * current selection (or the last active solid). Rebuilds immediately.
    *

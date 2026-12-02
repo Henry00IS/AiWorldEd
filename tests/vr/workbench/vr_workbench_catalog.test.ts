@@ -188,6 +188,15 @@ describe('vrWorkbenchCatalog', () => {
     expect(host.brushOperationSet).toHaveBeenCalledWith(SolidOperation.Subtractive);
   });
 
+  it('sets selected groups to pass-through', () => {
+    const { host } = catalogHost();
+    host.brushOperationSet = vi.fn();
+    vrWorkbenchCatalog(host)
+      .find((tool) => tool.label === 'Group: Pass-Through')
+      ?.run();
+    expect(host.brushOperationSet).toHaveBeenCalledWith(SolidOperation.PassThrough);
+  });
+
   it('does nothing for a mode when no editor is up', () => {
     const { host } = catalogHost();
     host.editor = () => null;

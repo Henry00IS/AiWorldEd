@@ -30,6 +30,8 @@ function editHost(): Required<VrWorkbenchEditHost> {
     colorCurrent: () => null,
     brushOrderSet: vi.fn(),
     generatorBake: vi.fn(),
+    invertedWorldIsOn: () => false,
+    invertedWorldSet: vi.fn(),
     transformApply: vi.fn(),
     overlayToggle: vi.fn(),
     overlayIsOn: () => true,

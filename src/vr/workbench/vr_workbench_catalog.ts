@@ -1,4 +1,5 @@
 import type { PhysicsToyKind } from '@/physics/ball/physics_ball_constants.js';
+import { vrWorkbenchCatalogInvertedWorld } from './vr_workbench_solid.js';
 import type { EditorWindow } from '@/editor/window/editor_window.js';
 import { PLAYER_TOY_KINDS, PLAYER_TOY_LABELS } from '@/player/toy/player_toy_models.js';
 import { EditorComponentMode } from '@/types/editor_component_mode.js';
@@ -203,8 +204,8 @@ function vrWorkbenchCatalogComponents(host: VrWorkbenchCatalogHost): VrWorkbench
 }
 
 /**
- * Solid brush CSG: what the selected brushes do to the solid model (the
- * desktop's operation toggle and inspector field).
+ * Solid brush CSG: what the selected brushes or groups do to the solid model
+ * (the desktop's operation toggle and inspector field), and Inverted World.
  *
  * @param host Host.
  * @returns Tools.
@@ -216,6 +217,8 @@ function vrWorkbenchCatalogBrush(host: VrWorkbenchCatalogHost): VrWorkbenchTool[
     operation('Brush: Add (Union)', SolidOperation.Additive),
     operation('Brush: Subtract', SolidOperation.Subtractive),
     operation('Brush: Intersect', SolidOperation.Intersecting),
+    operation('Group: Pass-Through', SolidOperation.PassThrough),
+    ...vrWorkbenchCatalogInvertedWorld(host, VR_WORKBENCH_BRUSH),
   ];
 }
 

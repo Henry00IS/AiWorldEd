@@ -66,6 +66,8 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     colorCurrent: () => host.colorCurrent?.() ?? null,
     brushOrderSet: (end) => host.brushOrderSet?.(end),
     generatorBake: () => host.generatorBake?.(),
+    invertedWorldIsOn: () => host.invertedWorldIsOn?.() ?? false,
+    invertedWorldSet: (inverted) => host.invertedWorldSet?.(inverted),
     transformApply: (action) => host.transformApply?.(action),
     overlayToggle: (overlay) => host.overlayToggle?.(overlay),
     overlayIsOn: (overlay) => host.overlayIsOn?.(overlay) ?? false,

@@ -9,6 +9,10 @@ export interface VrWorkbenchSolidHost {
   brushOrderSet?: (end: SolidBrushOrderEnd) => void;
   /** Replaces the selected shape generators with the brushes they build. */
   generatorBake?: () => void;
+  /** Whether the active solid model starts solid, so subtractive brushes carve rooms. */
+  invertedWorldIsOn?: () => boolean;
+  /** Turns inverted world on or off for the active solid model. */
+  invertedWorldSet?: (inverted: boolean) => void;
 }
 
 /**
@@ -53,4 +57,21 @@ export function vrWorkbenchCatalogSolid(host: VrWorkbenchSolidHost, category: st
       : []),
     ...(bake ? [vrWorkbenchSolidTool(category, 'Convert Shape To Brushes', bake)] : []),
   ];
+}
+
+/**
+ * Builds the Inverted World toggle (the inspector's checkbox): the active solid
+ * model starts solid and subtractive brushes carve rooms out of it.
+ *
+ * @param host Editor.
+ * @param category Tab it goes on.
+ * @returns The tile, or none when the editor offers no inverted world.
+ */
+export function vrWorkbenchCatalogInvertedWorld(host: VrWorkbenchSolidHost, category: string): VrWorkbenchTool[] {
+  const isOn = host.invertedWorldIsOn;
+  const set = host.invertedWorldSet;
+  if (!isOn || !set) return [];
+  const tool = vrWorkbenchSolidTool(category, 'Inverted World (Carve Rooms)', () => set(!isOn()));
+  tool.isOn = isOn;
+  return [tool];
 }
