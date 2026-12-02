@@ -14,6 +14,9 @@ import { getActiveUiThemePalette } from '@/ui/theme/theme_ui_palette.js';
  * Compact toolbar overlaid at the top of a single viewport. Provides
  * per-viewport shading modes, type menu, Fit, and maximize actions.
  */
+/** A viewport overlay switched from the toolbar. */
+export type ViewportToolbarOverlay = 'content_wireframes' | 'mesh_wireframes' | 'projected_grid';
+
 export class ViewportToolbar {
   private readonly ownerDocument: Document;
   private readonly ownerWindow: Window;
@@ -608,6 +611,29 @@ export class ViewportToolbar {
       onClick();
     });
     return button;
+  }
+
+  /**
+   * Toggles an overlay as its button would (also from VR).
+   *
+   * @param overlay Overlay.
+   */
+  overlayToggle(overlay: ViewportToolbarOverlay): void {
+    if (overlay === 'content_wireframes') return this.toggleContentWireframes();
+    if (overlay === 'mesh_wireframes') return this.toggleMeshWireframes();
+    this.toggleProjectedGrid();
+  }
+
+  /**
+   * Tells whether an overlay is on.
+   *
+   * @param overlay Overlay.
+   * @returns True when on.
+   */
+  isOverlayActive(overlay: ViewportToolbarOverlay): boolean {
+    if (overlay === 'content_wireframes') return this.contentWireframesActive;
+    if (overlay === 'mesh_wireframes') return this.meshWireframesActive;
+    return this.projectedGridActive;
   }
 
   /** Toggles content wireframes and notifies the registered handler. */

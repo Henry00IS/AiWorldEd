@@ -242,3 +242,21 @@ describe('ViewportToolbar', () => {
     expect(parent.children.length).toBe(0);
   });
 });
+
+describe('ViewportToolbar overlays', () => {
+  it('toggles overlays without the mouse and tells the handlers', () => {
+    const parent = document.createElement('div');
+    const toolbar = new ViewportToolbar(parent, 'Perspective', ShadingMode.SOLID);
+    const onMesh = vi.fn();
+    toolbar.setOnMeshWireframesToggle(onMesh);
+    expect(toolbar.isOverlayActive('mesh_wireframes')).toBe(false);
+    toolbar.overlayToggle('mesh_wireframes');
+    expect(onMesh).toHaveBeenCalledWith(true);
+    expect(toolbar.isOverlayActive('mesh_wireframes')).toBe(true);
+    toolbar.overlayToggle('projected_grid');
+    expect(toolbar.isOverlayActive('projected_grid')).toBe(false);
+    toolbar.overlayToggle('content_wireframes');
+    expect(toolbar.isOverlayActive('content_wireframes')).toBe(false);
+    toolbar.dispose();
+  });
+});

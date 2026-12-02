@@ -1,6 +1,7 @@
 import { MODIFIER_GENERATOR_NODE_KINDS } from '@/modifier/stack/modifier_generator_node.js';
 import { modifierStackKindFind } from '@/modifier/stack/modifier_stack_catalog.js';
 import type { KeyboardShortcutAction } from '@/settings/store/settings_types.js';
+import type { ViewportToolbarOverlay } from '@/ui/viewport_chrome/viewport_toolbar.js';
 import { SOLID_BRUSH_SHAPE_LABELS, SOLID_BRUSH_SHAPES, type SolidBrushShape } from '@/solid/brush/solid_brush_shape.js';
 import { vrWorkbenchCatalogColors, type VrWorkbenchColorHost } from './vr_workbench_colors.js';
 import { vrWorkbenchCatalogSolid, type VrWorkbenchSolidHost } from './vr_workbench_solid.js';
@@ -18,6 +19,26 @@ export const VR_WORKBENCH_TEXTURES = 'Textures';
 
 /** Bench tab of keyboard-only editor commands. */
 export const VR_WORKBENCH_SHORTCUTS = 'Shortcuts';
+
+/** Bench tab of how the world is drawn: shading modes and overlays. */
+export const VR_WORKBENCH_VIEW = 'View';
+
+/** Shading modes: shortcut action and tile label. */
+const VR_WORKBENCH_SHADING_ACTIONS: ReadonlyArray<readonly [KeyboardShortcutAction, string]> = [
+  ['shading_solid', 'Shading: Solid'],
+  ['shading_wireframe', 'Shading: Wireframe'],
+  ['shading_flat', 'Shading: Flat'],
+  ['shading_wireframe_overlay', 'Shading: Wireframe Overlay'],
+  ['shading_clay', 'Shading: Clay'],
+  ['shading_overlap', 'Shading: Overlap'],
+];
+
+/** Viewport overlays: overlay and tile label. */
+const VR_WORKBENCH_OVERLAYS: ReadonlyArray<readonly [ViewportToolbarOverlay, string]> = [
+  ['content_wireframes', 'Content And Brush Wireframes'],
+  ['mesh_wireframes', 'Final Mesh Wireframe'],
+  ['projected_grid', 'Projected Surface Grid'],
+];
 
 /** One texture of the project's library. */
 export interface VrWorkbenchTexture {
@@ -41,6 +62,10 @@ export interface VrWorkbenchEditHost extends VrWorkbenchColorHost, VrWorkbenchSo
   textureApply?: (id: string) => void;
   /** Id of the texture picked last. */
   textureCurrent?: () => string;
+  /** Toggles a viewport overlay of the headset's viewport. */
+  overlayToggle?: (overlay: ViewportToolbarOverlay) => void;
+  /** Tells whether a viewport overlay is on. */
+  overlayIsOn?: (overlay: ViewportToolbarOverlay) => boolean;
 }
 
 /** Quick edits: shortcut action and tile label. */
@@ -70,12 +95,6 @@ const VR_WORKBENCH_SHORTCUT_ACTIONS: ReadonlyArray<readonly [KeyboardShortcutAct
   ['align_origin', 'Align To Origin'],
   ['snap_forward_large', 'Snap Interval Up 3 Steps'],
   ['snap_backward_large', 'Snap Interval Down 3 Steps'],
-  ['shading_solid', 'Shading: Solid'],
-  ['shading_wireframe', 'Shading: Wireframe'],
-  ['shading_flat', 'Shading: Flat'],
-  ['shading_wireframe_overlay', 'Shading: Wireframe Overlay'],
-  ['shading_clay', 'Shading: Clay'],
-  ['shading_overlap', 'Shading: Overlap'],
 ];
 
 /**
@@ -168,6 +187,24 @@ function vrWorkbenchTextureTools(host: VrWorkbenchEditHost): VrWorkbenchTool[] {
 }
 
 /**
+ * Builds the View tab: the shading modes, then the overlay toggles.
+ *
+ * @param host Editor.
+ * @returns Tools.
+ */
+function vrWorkbenchViewTools(host: VrWorkbenchEditHost): VrWorkbenchTool[] {
+  const toggle = host.overlayToggle;
+  const overlays = toggle
+    ? VR_WORKBENCH_OVERLAYS.map(([overlay, label]): VrWorkbenchTool => ({
+        ...vrWorkbenchEditTool(VR_WORKBENCH_VIEW, label, () => toggle(overlay)),
+        kind: 'toggle',
+        isOn: () => host.overlayIsOn?.(overlay) ?? false,
+      }))
+    : [];
+  return [...vrWorkbenchShortcutTools(host, VR_WORKBENCH_VIEW, VR_WORKBENCH_SHADING_ACTIONS), ...overlays];
+}
+
+/**
  * Builds the Quick tab (shown first).
  *
  * @param host Editor.
@@ -178,7 +215,7 @@ export function vrWorkbenchCatalogQuick(host: VrWorkbenchEditHost): VrWorkbenchT
 }
 
 /**
- * Builds the Transform, Shapes, Textures, Colors and Shortcuts tabs.
+ * Builds the Transform, Shapes, Textures, Colors, View and Shortcuts tabs.
  *
  * @param host Editor.
  * @returns Tools.
@@ -189,6 +226,7 @@ export function vrWorkbenchCatalogEdit(host: VrWorkbenchEditHost): VrWorkbenchTo
     ...vrWorkbenchShapeTools(host),
     ...vrWorkbenchTextureTools(host),
     ...vrWorkbenchCatalogColors(host),
+    ...vrWorkbenchViewTools(host),
     ...vrWorkbenchShortcutTools(host, VR_WORKBENCH_SHORTCUTS, VR_WORKBENCH_SHORTCUT_ACTIONS),
   ];
 }

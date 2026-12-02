@@ -4,6 +4,7 @@ import {
   VR_WORKBENCH_SHAPES,
   VR_WORKBENCH_SHORTCUTS,
   VR_WORKBENCH_TEXTURES,
+  VR_WORKBENCH_VIEW,
   vrWorkbenchCatalogEdit,
   vrWorkbenchCatalogQuick,
   type VrWorkbenchEditHost,
@@ -30,6 +31,8 @@ function editHost(): Required<VrWorkbenchEditHost> {
     brushOrderSet: vi.fn(),
     generatorBake: vi.fn(),
     transformApply: vi.fn(),
+    overlayToggle: vi.fn(),
+    overlayIsOn: () => true,
   };
 }
 
@@ -78,8 +81,20 @@ describe('vrWorkbenchCatalogEdit', () => {
     const labels = vrWorkbenchCatalogEdit(editHost())
       .filter((tool) => tool.category === VR_WORKBENCH_SHORTCUTS)
       .map((tool) => tool.label);
-    expect(labels).toContain('Shading: Wireframe');
+    expect(labels).toContain('Extrude (E)');
     expect(labels.some((label) => /Load|Export/.test(label))).toBe(false);
+  });
+
+  it('puts the shading modes and the overlay toggles on the View tab', () => {
+    const host = editHost();
+    const view = vrWorkbenchCatalogEdit(host).filter((tool) => tool.category === VR_WORKBENCH_VIEW);
+    view.find((tool) => tool.label === 'Shading: Wireframe')?.run();
+    expect(host.shortcutRun).toHaveBeenCalledWith('shading_wireframe');
+    const grid = view.find((tool) => tool.label === 'Projected Surface Grid');
+    grid?.run();
+    expect(host.overlayToggle).toHaveBeenCalledWith('projected_grid');
+    expect(grid?.kind).toBe('toggle');
+    expect(grid?.isOn?.()).toBe(true);
   });
 
   it('leaves the tabs out without editor hooks', () => {

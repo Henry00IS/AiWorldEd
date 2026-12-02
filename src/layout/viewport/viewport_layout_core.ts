@@ -1386,6 +1386,9 @@ export abstract class ViewportLayoutCore {
         this.solidModelController?.moveBrushesInOrder(this.selectionManager.getAllSelectedObjectsAsArray(), end),
       generatorBake: () => this.vrGeneratorBake(),
       transformApply: (action) => this.vrTransformApply(action),
+      overlayToggle: (overlay) => this.getPrimaryPerspectiveViewport()?.getViewportToolbar().overlayToggle(overlay),
+      overlayIsOn: (overlay) =>
+        this.getPrimaryPerspectiveViewport()?.getViewportToolbar().isOverlayActive(overlay) ?? false,
     };
   }
 
