@@ -1,5 +1,7 @@
 import { NotificationGlobal } from '@/audio/notification/notification_global.js';
 import { PlayerKeyboardSynth } from '@/player/keyboard/player_keyboard_synth.js';
+import { VrComfortFeature } from '@/vr/comfort/vr_comfort_feature.js';
+import { vrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
 import { VrGrappleFeature } from '@/vr/grapple/vr_grapple_feature.js';
 import { VrLocomotionHandTurn } from '@/vr/locomotion/vr_locomotion_hand_turn.js';
 import { VrLocomotionHandTeleport } from '@/vr/locomotion/vr_locomotion_hand_teleport.js';
@@ -82,5 +84,6 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     pointer,
     new VrGrappleFeature(world, runtime.locomotion.body, runtime.layer, balls),
     new VrToyFeature(balls, runtime.layer),
+    new VrComfortFeature(runtime.locomotion, runtime.layer, vrComfortSettings, runtime.rig.camera),
   ];
 }

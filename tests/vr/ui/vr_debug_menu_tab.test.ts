@@ -3,6 +3,7 @@ import { VrDebugMenuTab, vrDebugMenuStatsRows } from '@/vr/ui/vr_debug_menu_tab.
 import { VrSystem } from '@/vr/vr_system.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import { VR_SUPPORT_MESSAGES } from '@/vr/session/vr_session_support.js';
+import { VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
 
 /**
  * Builds a VR system whose window has no WebXR.
@@ -44,6 +45,21 @@ describe('VrDebugMenuTab', () => {
     expect(tab.element.textContent).toContain(VR_SUPPORT_MESSAGES.no_webxr);
     expect(system.getLastError()).toBe(VR_SUPPORT_MESSAGES.no_webxr);
     tab.hide();
+  });
+});
+
+describe('VrDebugMenuTab comfort', () => {
+  it('switches the comfort vignette, off by default, and shows its state', () => {
+    const comfort = new VrComfortSettings(null);
+    const tab = new VrDebugMenuTab(systemWithoutXr(), comfort);
+    tab.show();
+    const button = () =>
+      [...tab.element.querySelectorAll('button')].find((item) => item.textContent?.startsWith('Comfort'));
+    expect(button()?.textContent).toBe('Comfort Vignette: Off');
+    button()?.click();
+    expect(comfort.isVignetteOn()).toBe(true);
+    expect(button()?.textContent).toBe('Comfort Vignette: On');
+    tab.dispose();
   });
 });
 

@@ -3,6 +3,7 @@ import { DebugMenuScroll } from '@/ui/debug_menu/debug_menu_scroll.js';
 import { styleFloatingPanelChromeButton } from '@/ui/floating_panel/panel_floating_title_bar.js';
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import type { VrFrameStatsSnapshot } from '@/vr/frame/vr_frame_stats.js';
+import { vrComfortSettings, type VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
 import type { VrSystem } from '@/vr/vr_system.js';
 import { VR_CONTROLS_HELP, VR_SIM_CONTROLS_HELP, type VrControlsHelpLine } from './vr_controls_help.js';
 
@@ -98,14 +99,19 @@ export class VrDebugMenuTab implements DebugMenuTab {
   private readonly scroll = new DebugMenuScroll(this.body, 10);
   private readonly toggleButton: HTMLButtonElement;
   private readonly simulateButton: HTMLButtonElement;
+  private readonly vignetteButton: HTMLButtonElement;
   private unsubscribe: (() => void) | null = null;
 
   /**
    * Creates the tab.
    *
    * @param system VR system.
+   * @param comfort Comfort settings.
    */
-  constructor(private readonly system: VrSystem) {
+  constructor(
+    private readonly system: VrSystem,
+    private readonly comfort: VrComfortSettings = vrComfortSettings,
+  ) {
     this.element.style.cssText = 'flex:1;min-height:0;min-width:0;display:flex;flex-direction:column';
     this.body.style.padding = '6px 10px 10px';
     this.element.appendChild(this.scroll.host);
@@ -117,11 +123,20 @@ export class VrDebugMenuTab implements DebugMenuTab {
       'Try VR without a headset: the perspective viewport becomes the headset view, keyboard and mouse the controllers',
       () => this.simulateClick(),
     );
+    this.vignetteButton = vrDebugMenuButton(
+      'Comfort Vignette: Off',
+      'Narrow the view while the stick or the grapple moves you (helps against motion sickness)',
+      () => this.comfort.vignetteSet(!this.comfort.isVignetteOn()),
+    );
   }
 
   /** Starts listening and builds the contents. */
   show(): void {
-    this.unsubscribe ??= this.system.subscribe(() => this.refresh());
+    if (!this.unsubscribe) {
+      const stopSystem = this.system.subscribe(() => this.refresh());
+      const stopComfort = this.comfort.subscribe(() => this.refresh());
+      this.unsubscribe = () => (stopSystem(), stopComfort());
+    }
     this.scroll.bind();
     if (this.system.getSupport() === null) void this.system.supportCheck();
     this.refresh();
@@ -141,6 +156,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.toggleButton.disabled = this.system.getState() === 'starting';
     this.simulateButton.textContent = this.isSimulating() ? 'Stop Simulator' : 'Start Simulator';
     this.simulateButton.disabled = this.system.getState() !== 'idle' && !this.isSimulating();
+    this.vignetteButton.textContent = `Comfort Vignette: ${this.comfort.isVignetteOn() ? 'On' : 'Off'}`;
     this.body.replaceChildren(...this.sectionsBuild());
     this.scroll.sync();
   }
@@ -198,7 +214,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
    * @returns Nodes.
    */
   private sectionsBuild(): HTMLElement[] {
-    const nodes: HTMLElement[] = [this.actionsBuild(), this.availabilityBuild()];
+    const nodes: HTMLElement[] = [this.actionsBuild(), this.availabilityBuild(), this.comfortBuild()];
     const error = this.system.getLastError();
     if (error) nodes.push(debugMenuNote(error));
     nodes.push(...this.statsBuild(), ...this.controlsBuild());
@@ -217,6 +233,18 @@ export class VrDebugMenuTab implements DebugMenuTab {
       void this.system.supportCheck();
     });
     row.append(this.toggleButton, this.simulateButton, recheck);
+    return row;
+  }
+
+  /**
+   * Builds the comfort options row.
+   *
+   * @returns Row.
+   */
+  private comfortBuild(): HTMLElement {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;padding:4px 0';
+    row.append(this.vignetteButton);
     return row;
   }
 
