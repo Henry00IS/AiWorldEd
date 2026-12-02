@@ -88,6 +88,13 @@ export interface GeneratorEditHost {
    */
   pathOnly(): boolean;
   /**
+   * Returns how many times the user has picked objects, by a click in a pane or
+   * on a row of the Outliner, whether or not the selection changed.
+   *
+   * @returns Pick count.
+   */
+  picks(): number;
+  /**
    * Returns the Debug drawings of the one selected object, with or without an
    * edit mode.
    *

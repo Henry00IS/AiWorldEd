@@ -10,7 +10,8 @@ import {
   generatorPathTwistTurnsText,
 } from '@/editor/tools/generator/generator_path_twist.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
-import { click, drag, railPath, setup } from './generator_tool_harness.js';
+import { click, drag, pathShapes, railPath, setup } from './generator_tool_harness.js';
+import type { WidgetScreenShape } from '@/editor/widgets/screen_button/widget_screen_canvas.js';
 
 /**
  * Enters the Generator tool on an object with one path.
@@ -42,15 +43,15 @@ function pick(editor: EditorWindow, points: number[]): void {
  *
  * @returns Lines and handles.
  */
-function twistShown(): { lines: HTMLElement[]; handles: HTMLElement[] } {
-  const shown = [...document.querySelectorAll<HTMLElement>('body > div')].filter(
-    (each) =>
-      !each.hidden &&
-      (each.style.borderColor === 'rgb(167, 123, 255)' || each.style.backgroundColor === 'rgb(167, 123, 255)'),
-  );
+function twistShown(): { lines: WidgetScreenShape[]; handles: WidgetScreenShape[] } {
+  const shown = pathShapes();
   return {
-    lines: shown.filter((each) => each.dataset['pathLine'] === 'true'),
-    handles: shown.filter((each) => each.dataset['pathTwist'] !== undefined),
+    lines: shown.filter(
+      (each) => each.kind === 'line' && each.tag.role === 'up' && each.color === GENERATOR_PATH_TWIST_COLOR,
+    ),
+    handles: shown.filter(
+      (each) => each.kind === 'dot' && each.tag.role === 'twist' && each.fill === GENERATOR_PATH_TWIST_COLOR,
+    ),
   };
 }
 

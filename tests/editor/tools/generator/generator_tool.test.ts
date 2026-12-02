@@ -9,7 +9,7 @@ import type { ModifierStackSlider } from '@/modifier/stack/widgets/modifier_stac
 import type { ModifierStackAim } from '@/modifier/stack/widgets/modifier_stack_aim_record.js';
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import { managerMouseCursor } from '@/input/manager_mouse_cursor.js';
-import { click, drag, pathPoints, railPath, setup } from './generator_tool_harness.js';
+import { click, drag, pathLines, pathPoints, railPath, setup } from './generator_tool_harness.js';
 
 /**
  * Returns the shown Edit button, or null.
@@ -351,15 +351,15 @@ describe('Generator tool paths', () => {
 
   it('draws each point and the line between them, and selects a point on a still click', async () => {
     const { editor, host } = await pathSetup();
-    expect(pathPoints().map((each) => [each.style.left, each.style.top])).toEqual([
-      ['100px', '50px'],
-      ['150px', '50px'],
+    expect(pathPoints().map((each) => [each.x, each.y])).toEqual([
+      [100, 50],
+      [150, 50],
     ]);
-    expect(document.querySelectorAll('[data-path-line]:not([hidden])').length).toBeGreaterThan(0);
+    expect(pathLines('line').length).toBeGreaterThan(0);
     await click(editor, [150, 50], [150, 50]);
     expect(pathEditSelected()).toEqual({ stepId: 's', name: 'Rail', points: [1], segments: [] });
     editor.onRepaint();
-    expect(pathPoints()[1]?.dataset['selected']).toBe('true');
+    expect(pathPoints()[1]?.tag.selected).toBe(true);
     expect(host.pathWrite).not.toHaveBeenCalled();
     expect(host.pickEditable).not.toHaveBeenCalled();
   });
@@ -476,7 +476,7 @@ describe('Generator tool path selection and drags', () => {
     await click(editor, [125, 50], [125, 50]);
     expect(pathEditSelected()).toEqual({ stepId: 's', name: 'Rail', points: [], segments: [0] });
     editor.onRepaint();
-    expect(document.querySelector('[data-path-line][data-selected="true"]:not([hidden])')).not.toBeNull();
+    expect(pathLines('line').some((each) => each.tag.selected && each.width === 4)).toBe(true);
     await click(editor, [100, 50], [100, 50]);
     expect(pathEditSelected()).toMatchObject({ points: [0], segments: [] });
     hold(editor, { shift: true });

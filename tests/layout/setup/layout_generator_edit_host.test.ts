@@ -275,4 +275,13 @@ describe('layoutGeneratorEditHostCreate', () => {
   it('lists only panes that have a content element', () => {
     expect(setup([]).host.panes()).toHaveLength(1);
   });
+
+  it('reports the picks of the selection, changed or not', () => {
+    const { host, selectionManager } = setup([]);
+    const mesh = new THREE.Mesh();
+    expect(host.picks()).toBe(0);
+    selectionManager.selectFromClick(mesh, false, false);
+    selectionManager.selectFromClick(mesh, false, false);
+    expect(host.picks()).toBe(2);
+  });
 });

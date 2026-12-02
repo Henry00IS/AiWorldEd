@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WidgetScreenElements } from '@/editor/widgets/screen_button/widget_screen_elements.js';
+import type { WidgetScreenCanvas, WidgetScreenDotLook } from '@/editor/widgets/screen_button/widget_screen_canvas.js';
 import { widgetScreenRect } from '@/editor/widgets/screen_button/widget_screen_rect.js';
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import type { GeneratorPathCoilLayer, GeneratorPathCoilWorld } from './generator_path_coil_layer.js';
@@ -10,6 +11,7 @@ import {
 } from './generator_path_coil_screen.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
+import type { PathAsset } from '@/path/model/path_asset.js';
 import { pathEditSelected } from '@/path/edit/path_edit_selection.js';
 import {
   pathAssetTwistSize,
@@ -37,9 +39,9 @@ const GENERATOR_PATH_TWIST_LABEL_GAP_PX = 10;
 /** Elements a path's twist is drawn with. */
 export interface GeneratorPathTwistLayers {
   /** Handle dots. */
-  dots: WidgetScreenElements;
+  dots: WidgetScreenCanvas;
   /** Up lines. */
-  lines: WidgetScreenElements;
+  lines: WidgetScreenCanvas;
   /** Turn labels. */
   labels: WidgetScreenElements;
   /** Coils. */
@@ -75,14 +77,24 @@ function generatorPathTwistView(path: ModifierStackPath): PathAssetTwistView {
  * @param path Path input.
  * @returns Up lines in the world.
  */
-export function generatorPathTwistLines(path: ModifierStackPath): GeneratorPathTwistLine[] {
+export function generatorPathTwistLines(path: ModifierStackPath): readonly GeneratorPathTwistLine[] {
   const selection = pathEditSelected();
+  const known = GENERATOR_PATH_TWIST_LINES.get(path.path);
+  if (known?.selection === selection && known.frame.equals(path.frame)) return known.lines;
   const mine = selection?.stepId === path.stepId && selection.name === path.name ? selection.points : [];
-  if (!path.path.tilts && mine.length === 0) return [];
-  const ups = generatorPathTwistView(path).ups;
-  const shown = path.path.tilts ? ups : ups.filter((up) => mine.includes(up.point));
-  return shown.map((up) => generatorPathTwistWorld(path, up));
+  const ups = path.path.tilts || mine.length > 0 ? generatorPathTwistView(path).ups : [];
+  const picked = new Set(mine);
+  const shown = path.path.tilts ? ups : ups.filter((up) => picked.has(up.point));
+  const lines = shown.map((up) => generatorPathTwistWorld(path, up));
+  GENERATOR_PATH_TWIST_LINES.set(path.path, { selection, frame: path.frame.clone(), lines });
+  return lines;
 }
+
+/** Up lines of each path, kept while its selection and frame stay. */
+const GENERATOR_PATH_TWIST_LINES = new WeakMap<
+  PathAsset,
+  { selection: unknown; frame: THREE.Matrix4; lines: readonly GeneratorPathTwistLine[] }
+>();
 
 /**
  * Returns the up lines of the selected points, which twist the path when
@@ -91,10 +103,11 @@ export function generatorPathTwistLines(path: ModifierStackPath): GeneratorPathT
  * @param path Path input.
  * @returns Up lines in the world.
  */
-export function generatorPathTwistHandles(path: ModifierStackPath): GeneratorPathTwistLine[] {
+export function generatorPathTwistHandles(path: ModifierStackPath): readonly GeneratorPathTwistLine[] {
   const selection = pathEditSelected();
   if (selection?.stepId !== path.stepId || selection.name !== path.name) return [];
-  return generatorPathTwistLines(path).filter((line) => selection.points.includes(line.point));
+  const picked = new Set(selection.points);
+  return generatorPathTwistLines(path).filter((line) => picked.has(line.point));
 }
 
 /**
@@ -114,13 +127,13 @@ export function generatorPathTwistDraw(
   shown: Set<HTMLElement>,
 ): void {
   for (const line of generatorPathTwistLines(path))
-    shown.add(generatorPathTwistPaint(layers.lines.line(pane, `${path.key}:t${line.point}`, line.from, line.to)));
-  for (const handle of generatorPathTwistHandles(path)) {
-    const dot = layers.dots.place(pane, `${path.key}:tw${handle.point}`, handle.to);
-    dot.dataset['pathTwist'] = String(handle.point);
-    Object.assign(dot.style, GENERATOR_PATH_TWIST_HANDLE_STYLE);
-    shown.add(dot);
-  }
+    layers.lines.line(pane, line.from, line.to, {
+      width: 2,
+      color: GENERATOR_PATH_TWIST_COLOR,
+      tag: { role: 'up', index: line.point, selected: false },
+    });
+  for (const handle of generatorPathTwistHandles(path))
+    layers.dots.dot(pane, handle.to, generatorPathTwistHandleLook(handle.point));
   for (const coil of path.path.tilts ? generatorPathTwistView(path).coils : [])
     generatorPathTwistCoilDraw(layers, pane, path, coil, shown);
 }
@@ -270,17 +283,6 @@ export function generatorPathTwistLabelCreate(doc: Document): HTMLElement {
 }
 
 /**
- * Colours a line or dot as part of the twist.
- *
- * @param element Element.
- * @returns The element.
- */
-function generatorPathTwistPaint(element: HTMLElement): HTMLElement {
-  element.style.borderColor = GENERATOR_PATH_TWIST_COLOR;
-  return element;
-}
-
-/**
  * Places an up line in the world.
  *
  * @param path Path input.
@@ -299,15 +301,22 @@ function generatorPathTwistWorld(path: ModifierStackPath, up: PathAssetTwistUp):
 /** Edge of a twist handle, so it stands out on light and dark surfaces alike. */
 const GENERATOR_PATH_TWIST_HANDLE_EDGE = 'rgba(24, 14, 48, 0.9)';
 
-/** Inline style of a twist handle: a diamond, apart from the round points. */
-const GENERATOR_PATH_TWIST_HANDLE_STYLE: Partial<CSSStyleDeclaration> = {
-  width: '11px',
-  height: '11px',
-  borderRadius: '2px',
-  borderColor: GENERATOR_PATH_TWIST_HANDLE_EDGE,
-  background: GENERATOR_PATH_TWIST_COLOR,
-  transform: 'translate(-50%, -50%) rotate(45deg)',
-};
+/**
+ * Returns the look of a twist handle: a diamond, apart from the round points.
+ *
+ * @param point Point index.
+ * @returns Look.
+ */
+function generatorPathTwistHandleLook(point: number): WidgetScreenDotLook {
+  return {
+    size: 11,
+    radius: 2,
+    diamond: true,
+    edge: GENERATOR_PATH_TWIST_HANDLE_EDGE,
+    fill: GENERATOR_PATH_TWIST_COLOR,
+    tag: { role: 'twist', index: point, selected: true },
+  };
+}
 
 /** Inline style of a turn label, like the ruler labels. */
 const GENERATOR_PATH_TWIST_LABEL_STYLE: Partial<CSSStyleDeclaration> = {

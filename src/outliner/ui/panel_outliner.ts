@@ -509,7 +509,8 @@ export class PanelOutliner {
     const previous = new Set(this.hierarchySelection);
     this.isApplyingOutlinerSelection = true;
     this.updateHierarchySelection(obj, isShiftPressed, isCtrlPressed);
-    if (!this.syncMeshSelectionFromHierarchy()) this.hierarchySelection = previous;
+    if (this.syncMeshSelectionFromHierarchy()) this.selectionManager.pickNote();
+    else this.hierarchySelection = previous;
     this.isApplyingOutlinerSelection = false;
     this.refreshSelectionOnly();
   }

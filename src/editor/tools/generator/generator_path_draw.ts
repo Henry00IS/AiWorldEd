@@ -1,15 +1,19 @@
 import * as THREE from 'three';
-import {
-  type WidgetScreenElements,
-  widgetScreenProject,
-} from '@/editor/widgets/screen_button/widget_screen_elements.js';
+import { widgetScreenProject } from '@/editor/widgets/screen_button/widget_screen_elements.js';
+import type {
+  WidgetScreenCanvas,
+  WidgetScreenDotLook,
+  WidgetScreenLineLook,
+} from '@/editor/widgets/screen_button/widget_screen_canvas.js';
+import { widgetScreenClipPolyline } from '@/editor/widgets/screen_button/widget_screen_clip.js';
+import { widgetScreenRect } from '@/editor/widgets/screen_button/widget_screen_rect.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
 import { pathAssetHandles, pathAssetStretchEnds, type PathAssetHandle } from '@/path/model/path_asset_edit.js';
 import { pathEditSelected, type PathEditSelection } from '@/path/edit/path_edit_selection.js';
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import type { GeneratorEditHost } from './generator_edit_host.js';
-import { generatorPathStretchWalks, generatorPathWorld } from './generator_path_geometry.js';
+import { generatorPathPointsWorld, generatorPathStretchWalks, generatorPathWorld } from './generator_path_geometry.js';
 import { generatorPathTwistHandles } from './generator_path_twist.js';
 
 /** Pointer distance in pixels that still grabs a point or handle. */
@@ -75,72 +79,103 @@ function generatorPathSelectionOf(path: ModifierStackPath): PathEditSelection | 
   return selection?.stepId === path.stepId && selection.name === path.name ? selection : null;
 }
 
+/** Canvas layers a path is drawn on: lines below, dots above. */
+export interface GeneratorPathLayers {
+  /** Dots of points and handles. */
+  dots: WidgetScreenCanvas;
+  /** Lines of stretches and handles. */
+  lines: WidgetScreenCanvas;
+}
+
+/** Width in pixels of a stretch's line, and of a selected one. */
+const GENERATOR_PATH_LINE_WIDTH = { normal: 2, selected: 4 };
+
 /**
  * Draws a path in a pane: the line of each stretch, thicker when selected, a
  * dot per point, filled when selected, and the handles of the shown stretches.
  *
- * @param dots Dot elements.
- * @param lines Line elements.
+ * @param layers Canvas layers.
  * @param pane Pane.
  * @param path Path input.
- * @param shown Receives every element shown.
  */
 export function generatorPathDraw(
-  dots: WidgetScreenElements,
-  lines: WidgetScreenElements,
+  layers: GeneratorPathLayers,
   pane: EditorViewportPickContext,
   path: ModifierStackPath,
-  shown: Set<HTMLElement>,
 ): void {
   const selection = generatorPathSelectionOf(path);
+  const picked = new Set(selection?.points ?? []);
+  const stretches = new Set(selection?.segments ?? []);
   generatorPathStretchWalks(path).forEach((walk, stretch) => {
-    const selected = String(selection?.segments.includes(stretch) === true);
-    walk.slice(1).forEach((to, index) => {
-      const line = lines.line(pane, `${path.key}:${stretch}:${index}`, walk[index]!, to);
-      line.dataset['selected'] = selected;
-      line.style.borderTopWidth = selected === 'true' ? '4px' : '2px';
-      shown.add(line);
-    });
+    const selected = stretches.has(stretch);
+    const look = generatorPathLineLook('line', stretch, selected);
+    for (const segment of widgetScreenClipPolyline(walk, pane)) layers.lines.segment(pane, segment, look);
   });
-  path.path.points.forEach((each, index) => {
-    const dot = dots.place(pane, `${path.key}:p${index}`, generatorPathWorld(path, each));
-    const selected = selection?.points.includes(index) === true;
-    dot.dataset['pathPointHandle'] = 'point';
-    dot.dataset['selected'] = String(selected);
-    dot.style.background = selected ? ThemeCss.accentColor : 'transparent';
-    shown.add(dot);
-  });
+  generatorPathPointsWorld(path).forEach((world, index) =>
+    layers.dots.dot(pane, world, generatorPathDotLook('point', index, picked.has(index))),
+  );
   for (const stretch of generatorPathHandleStretches(path, selection))
-    generatorPathHandlesDraw(dots, lines, pane, path, stretch, shown);
+    generatorPathHandlesDraw(layers, pane, path, stretch);
 }
+
+/**
+ * Returns the look of a line of a path.
+ *
+ * @param role What it is: a stretch's line or a handle's.
+ * @param index Stretch index.
+ * @param selected Whether its stretch is selected.
+ * @returns Look.
+ */
+function generatorPathLineLook(role: string, index: number, selected: boolean): WidgetScreenLineLook {
+  const width = selected ? GENERATOR_PATH_LINE_WIDTH.selected : GENERATOR_PATH_LINE_WIDTH.normal;
+  return { width, color: ThemeCss.accentColor, tag: { role, index, selected } };
+}
+
+/**
+ * Returns the look of a point's dot, round and filled when selected, or of a
+ * handle's, square with rounded corners.
+ *
+ * @param role Point, or the handle's name.
+ * @param index Point or stretch index.
+ * @param selected Whether it is selected.
+ * @returns Look.
+ */
+function generatorPathDotLook(role: string, index: number, selected: boolean): WidgetScreenDotLook {
+  const point = role === 'point';
+  return {
+    size: GENERATOR_PATH_DOT_PX,
+    radius: point ? GENERATOR_PATH_DOT_PX / 2 : 2,
+    diamond: false,
+    edge: ThemeCss.accentColor,
+    fill: selected ? ThemeCss.accentColor : '',
+    tag: { role, index, selected },
+  };
+}
+
+/** Width and height of a point or handle dot in pixels. */
+const GENERATOR_PATH_DOT_PX = 10;
 
 /**
  * Draws the handles of a stretch, each with a line to the points it bends.
  *
- * @param dots Dot elements.
- * @param lines Line elements.
+ * @param layers Canvas layers.
  * @param pane Pane.
  * @param path Path input.
  * @param stretch Stretch index.
- * @param shown Receives every element shown.
  */
 function generatorPathHandlesDraw(
-  dots: WidgetScreenElements,
-  lines: WidgetScreenElements,
+  layers: GeneratorPathLayers,
   pane: EditorViewportPickContext,
   path: ModifierStackPath,
   stretch: number,
-  shown: Set<HTMLElement>,
 ): void {
   const [start, end] = pathAssetStretchEnds(path.path, stretch).map((each) => generatorPathWorld(path, each));
   for (const { handle, point } of pathAssetHandles(path.path, stretch)) {
     const world = generatorPathWorld(path, point);
-    const dot = dots.place(pane, `${path.key}:${stretch}:${handle}`, world);
-    dot.dataset['pathPointHandle'] = handle;
-    dot.style.borderRadius = '2px';
-    shown.add(dot);
     const ends = handle === 'control' ? [start!, end!] : [handle === 'out' ? start! : end!];
-    ends.forEach((each, index) => shown.add(lines.line(pane, `${path.key}:${stretch}:${handle}${index}`, each, world)));
+    for (const each of ends)
+      layers.lines.line(pane, each, world, generatorPathLineLook(`${handle}Line`, stretch, false));
+    layers.dots.dot(pane, world, generatorPathDotLook(handle, stretch, false));
   }
 }
 
@@ -161,7 +196,7 @@ export function generatorPathHit(
   lines = true,
 ): GeneratorPathTarget | null {
   let best: { target: GeneratorPathTarget; distance: number } | null = null;
-  for (const pane of host.panes()) {
+  for (const pane of generatorPathPanesAt(host, x, y)) {
     for (const target of generatorPathTargets(host.paths(), pane)) {
       const screen = widgetScreenProject(target.anchor, pane);
       const distance = Math.hypot(screen.x - x, screen.y - y);
@@ -169,7 +204,8 @@ export function generatorPathHit(
         best = { target, distance };
     }
   }
-  return best?.target ?? (lines ? generatorPathLineHit(host, x, y) : null);
+  if (best) return { ...best.target, anchor: best.target.anchor.clone() };
+  return lines ? generatorPathLineHit(host, x, y) : null;
 }
 
 /**
@@ -205,12 +241,12 @@ function generatorPathTargets(
 ): GeneratorPathTarget[] {
   return paths.flatMap((path) => {
     const handles = generatorPathHandleTargets(path, pane);
-    const points = path.path.points.map((each, index) => ({
+    const points = generatorPathPointsWorld(path).map((anchor, index) => ({
       path,
       kind: 'point' as const,
       point: index,
       handle: null,
-      anchor: generatorPathWorld(path, each),
+      anchor,
       pane,
     }));
     const twists = generatorPathTwistHandles(path).map((line) => ({
@@ -236,12 +272,15 @@ function generatorPathTargets(
  */
 function generatorPathLineHit(host: GeneratorEditHost, x: number, y: number): GeneratorPathTarget | null {
   let best: { target: GeneratorPathTarget; distance: number } | null = null;
-  for (const pane of host.panes())
+  for (const pane of generatorPathPanesAt(host, x, y))
     for (const path of host.paths())
       for (const [stretch, walk] of generatorPathStretchWalks(path).entries()) {
         const distance = generatorPathScreenDistance(walk, pane, x, y);
         if (distance > GENERATOR_PATH_LINE_PX || (best && distance >= best.distance)) continue;
-        best = { target: { path, kind: 'segment', point: stretch, handle: null, anchor: walk[0]!, pane }, distance };
+        best = {
+          target: { path, kind: 'segment', point: stretch, handle: null, anchor: walk[0]!.clone(), pane },
+          distance,
+        };
       }
   return best?.target ?? null;
 }
@@ -274,40 +313,16 @@ function generatorPathScreenDistance(
 }
 
 /**
- * Creates a path element in a document that never takes the pointer: a solid
- * line piece, or a dot that fills in when its point is selected.
+ * Returns the panes a client point lies in.
  *
- * @param doc Document of the pane.
- * @param line True for a line piece.
- * @returns Element.
+ * @param host Edit host.
+ * @param x Client X.
+ * @param y Client Y.
+ * @returns Panes.
  */
-export function generatorPathElementCreate(doc: Document, line: boolean): HTMLElement {
-  const element = doc.createElement('div');
-  if (line) element.dataset['pathLine'] = 'true';
-  Object.assign(element.style, line ? GENERATOR_PATH_LINE_STYLE : GENERATOR_PATH_DOT_STYLE);
-  doc.body.append(element);
-  return element;
+function generatorPathPanesAt(host: GeneratorEditHost, x: number, y: number): EditorViewportPickContext[] {
+  return host.panes().filter((pane) => {
+    const rect = widgetScreenRect(pane.pickElement);
+    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  });
 }
-
-/** Inline style of a line piece. */
-const GENERATOR_PATH_LINE_STYLE: Partial<CSSStyleDeclaration> = {
-  position: 'fixed',
-  height: '0',
-  borderTop: `2px solid ${ThemeCss.accentColor}`,
-  transformOrigin: '0 0',
-  pointerEvents: 'none',
-  zIndex: '4',
-};
-
-/** Inline style of a point or handle dot. */
-const GENERATOR_PATH_DOT_STYLE: Partial<CSSStyleDeclaration> = {
-  position: 'fixed',
-  width: '10px',
-  height: '10px',
-  transform: 'translate(-50%, -50%)',
-  borderRadius: '50%',
-  border: `2px solid ${ThemeCss.accentColor}`,
-  boxSizing: 'border-box',
-  pointerEvents: 'none',
-  zIndex: '5',
-};

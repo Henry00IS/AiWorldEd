@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Widget } from '@/editor/widgets/widget.js';
 import { WidgetScreenElements } from '@/editor/widgets/screen_button/widget_screen_elements.js';
+import { WidgetScreenCanvas } from '@/editor/widgets/screen_button/widget_screen_canvas.js';
 import { widgetScreenPass } from '@/editor/widgets/screen_button/widget_screen_rect.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
@@ -31,7 +32,6 @@ import {
 } from './generator_path_geometry.js';
 import {
   generatorPathDraw,
-  generatorPathElementCreate,
   generatorPathHit,
   generatorPathPicked,
   type GeneratorPathTarget,
@@ -90,9 +90,9 @@ type GeneratorPathPress = Omit<GeneratorPathGrab, 'mode' | 'x' | 'y' | 'moved' |
  */
 export class GeneratorPathWidget extends Widget {
   /** Point and handle dots by pane and key. */
-  private readonly dots = new WidgetScreenElements((doc) => generatorPathElementCreate(doc, false));
+  private readonly dots = new WidgetScreenCanvas('5', 'pathDots');
   /** Line pieces by pane and key. */
-  private readonly lines = new WidgetScreenElements((doc) => generatorPathElementCreate(doc, true));
+  private readonly lines = new WidgetScreenCanvas('4', 'pathLines');
   /** Turn labels of coils by pane and key. */
   private readonly labels = new WidgetScreenElements(generatorPathTwistLabelCreate);
   /** Coils round twisting stretches. */
@@ -125,9 +125,12 @@ export class GeneratorPathWidget extends Widget {
    */
   private draw(host: GeneratorEditHost | null): void {
     const shown = new Set<HTMLElement>();
+    this.dots.begin();
+    this.lines.begin();
+    const paths = host?.paths() ?? [];
     for (const pane of host?.panes() ?? [])
-      for (const path of host?.paths() ?? []) {
-        generatorPathDraw(this.dots, this.lines, pane, path, shown);
+      for (const path of paths) {
+        generatorPathDraw({ dots: this.dots, lines: this.lines }, pane, path);
         generatorPathTwistDraw(this.twistLayers(), pane, path, shown);
       }
     generatorPathTwistLabelsSpread(shown);
@@ -165,13 +168,14 @@ export class GeneratorPathWidget extends Widget {
   }
 
   /**
-   * Hides every element not shown this frame.
+   * Ends the frame of the dot and line canvases and hides every label and coil
+   * not shown this frame.
    *
    * @param shown Elements shown this frame.
    */
   private hideOthers(shown: ReadonlySet<HTMLElement>): void {
-    this.dots.hideOthers(shown);
-    this.lines.hideOthers(shown);
+    this.dots.end();
+    this.lines.end();
     this.labels.hideOthers(shown);
     this.coils.hideOthers();
   }
@@ -277,6 +281,8 @@ export class GeneratorPathWidget extends Widget {
   override onDeactivate(): void {
     this.escape(this.host());
     pathEditSelect(null);
+    this.dots.begin();
+    this.lines.begin();
     this.hideOthers(new Set());
     super.onDeactivate();
   }

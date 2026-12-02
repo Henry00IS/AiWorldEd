@@ -100,6 +100,7 @@ type LayoutGeneratorEditHostReads = Pick<
   | 'sliders'
   | 'paths'
   | 'pathOnly'
+  | 'picks'
   | 'draws'
   | 'buttons'
   | 'aims'
@@ -125,6 +126,7 @@ function layoutGeneratorEditHostReads(
     sliders: () => layoutGeneratorEditOf(selected(), modifierStackSliders),
     paths: () => layoutGeneratorEditOf(selected(), modifierStackPaths),
     pathOnly: () => layoutGeneratorEditIsPath(selected()),
+    picks: () => deps.selectionManager.pickCount(),
     draws: () => layoutGeneratorEditOf(layoutGeneratorEditOnly(deps.selectionManager), modifierStackDraws),
     buttons: () => layoutGeneratorEditOf(selected(), modifierStackButtons),
     aims: () => layoutGeneratorEditOf(selected(), modifierStackAims),

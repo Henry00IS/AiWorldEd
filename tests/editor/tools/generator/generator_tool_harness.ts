@@ -9,6 +9,12 @@ import type { ModifierStackSlider } from '@/modifier/stack/widgets/modifier_stac
 import type { ModifierStackDraw } from '@/modifier/stack/widgets/modifier_stack_draw_record.js';
 import type { ModifierStackButton } from '@/modifier/stack/widgets/modifier_stack_button_record.js';
 import type { ModifierStackAim } from '@/modifier/stack/widgets/modifier_stack_aim_record.js';
+import {
+  widgetScreenCanvasShapes,
+  type WidgetScreenDotShape,
+  type WidgetScreenLineShape,
+  type WidgetScreenShape,
+} from '@/editor/widgets/screen_button/widget_screen_canvas.js';
 
 /** Pane rectangle; the generator at the origin projects to its center. */
 const PANE = { left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0 };
@@ -23,6 +29,7 @@ const PANE = { left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100
 export function setup(selected: THREE.Object3D | null) {
   const pick = document.createElement('div');
   document.body.append(pick);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this === pick) return PANE as DOMRect;
     const x = parseFloat(this.style.left);
@@ -42,6 +49,7 @@ export function setup(selected: THREE.Object3D | null) {
     orientation: THREE.Quaternion;
     snapAt: ((sample: GeneratorEditSnapSample) => THREE.Vector3 | null) | null;
     pathOnly: boolean;
+    picks: number;
   } = {
     selected,
     sliders: [],
@@ -52,6 +60,7 @@ export function setup(selected: THREE.Object3D | null) {
     orientation: new THREE.Quaternion(),
     snapAt: null,
     pathOnly: false,
+    picks: 0,
   };
   const host: GeneratorEditHost = {
     selectedEditable: () => state.selected,
@@ -61,6 +70,7 @@ export function setup(selected: THREE.Object3D | null) {
     sliders: () => state.sliders,
     paths: () => state.paths,
     pathOnly: () => state.pathOnly,
+    picks: () => state.picks,
     draws: () => state.draws,
     buttons: () => state.buttons,
     press: vi.fn(),
@@ -141,12 +151,32 @@ export function railPath(): ModifierStackPath {
 }
 
 /**
- * Returns the shown path points.
+ * Returns every shape the shown path canvases draw.
  *
- * @returns Point elements.
+ * @returns Shapes, lines first.
  */
-export function pathPoints(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('[data-path-point-handle]')].filter((each) => !each.hidden);
+export function pathShapes(): WidgetScreenShape[] {
+  const canvases = [...document.querySelectorAll<HTMLCanvasElement>('canvas[data-screen-canvas]')];
+  return canvases.flatMap((canvas) => [...widgetScreenCanvasShapes(canvas)]);
+}
+
+/**
+ * Returns the shown dots of path points and handles.
+ *
+ * @returns Dots.
+ */
+export function pathPoints(): WidgetScreenDotShape[] {
+  return pathShapes().filter((each): each is WidgetScreenDotShape => each.kind === 'dot' && each.tag.role !== 'twist');
+}
+
+/**
+ * Returns the shown lines of path stretches, handles and up lines.
+ *
+ * @param role Role of the lines wanted.
+ * @returns Lines.
+ */
+export function pathLines(role: string): WidgetScreenLineShape[] {
+  return pathShapes().filter((each): each is WidgetScreenLineShape => each.kind === 'line' && each.tag.role === role);
 }
 
 /**

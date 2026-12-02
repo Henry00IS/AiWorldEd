@@ -131,4 +131,52 @@ describe('Selecting a Path object', () => {
     await click(editor, [20, 90], [20, 90]);
     expect(host.pickEditable).toHaveBeenCalledWith(20, 90);
   });
+
+  it('enters again after Escape when the same Path object is picked again, in a pane or the Outliner', () => {
+    const { editor, state } = pathObjectSetup();
+    state.selected = new THREE.Object3D();
+    state.pathOnly = true;
+    editor.onRepaint();
+    escape(editor);
+    editor.onRepaint();
+    editor.onRepaint();
+    expect(editor.activeTool).toBeInstanceOf(BoundsTool);
+    state.picks++;
+    editor.onRepaint();
+    expect(editing(editor)).toBe(true);
+    escape(editor);
+    editor.onRepaint();
+    expect(editor.activeTool).toBeInstanceOf(BoundsTool);
+    state.picks += 3;
+    editor.onRepaint();
+    expect(editing(editor)).toBe(true);
+  });
+
+  it('stays in Bounds after Escape when a pick leaves something else selected', () => {
+    const { editor, state } = pathObjectSetup();
+    state.selected = new THREE.Object3D();
+    state.pathOnly = true;
+    editor.onRepaint();
+    escape(editor);
+    editor.onRepaint();
+    state.selected = new THREE.Object3D();
+    state.pathOnly = false;
+    state.picks++;
+    editor.onRepaint();
+    editor.onRepaint();
+    expect(editor.activeTool).toBeInstanceOf(BoundsTool);
+  });
+
+  it('counts picks made while editing as seen, so Escape still stays in Bounds', () => {
+    const { editor, state } = pathObjectSetup();
+    state.selected = new THREE.Object3D();
+    state.pathOnly = true;
+    editor.onRepaint();
+    state.picks += 2;
+    editor.onRepaint();
+    escape(editor);
+    editor.onRepaint();
+    editor.onRepaint();
+    expect(editor.activeTool).toBeInstanceOf(BoundsTool);
+  });
 });

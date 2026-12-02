@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { editAxisDragParameter } from '@/edit/tool/edit_axis_drag.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
-import type { PathAssetPoint } from '@/path/model/path_asset.js';
+import type { PathAsset, PathAssetPoint } from '@/path/model/path_asset.js';
 import { pathAssetStretchWalks } from '@/path/model/path_asset_script.js';
 
 /** Decimals a point placed in the scene keeps, so stored paths stay tidy. */
@@ -108,13 +108,56 @@ export function generatorPathScript(path: ModifierStackPath, world: THREE.Vector
 }
 
 /**
- * Returns the world line of each stretch of a path.
+ * World points and stretch lines of each path, kept while it and its frame
+ * stay.
+ */
+const GENERATOR_PATH_WORLDS = new WeakMap<
+  PathAsset,
+  { frame: THREE.Matrix4; points?: readonly THREE.Vector3[]; walks?: readonly THREE.Vector3[][] }
+>();
+
+/**
+ * Returns what is kept of a path in the world, emptied once its frame changes.
+ *
+ * @param path Path input.
+ * @returns Kept entry.
+ */
+function generatorPathWorldKept(path: ModifierStackPath): {
+  frame: THREE.Matrix4;
+  points?: readonly THREE.Vector3[];
+  walks?: readonly THREE.Vector3[][];
+} {
+  const known = GENERATOR_PATH_WORLDS.get(path.path);
+  if (known?.frame.equals(path.frame)) return known;
+  const fresh = { frame: path.frame.clone() };
+  GENERATOR_PATH_WORLDS.set(path.path, fresh);
+  return fresh;
+}
+
+/**
+ * Returns the world point of each point of a path, shared between callers: they
+ * must not be changed.
+ *
+ * @param path Path input.
+ * @returns World points, in point order.
+ */
+export function generatorPathPointsWorld(path: ModifierStackPath): readonly THREE.Vector3[] {
+  const kept = generatorPathWorldKept(path);
+  kept.points ??= path.path.points.map((point) => generatorPathWorld(path, point));
+  return kept.points;
+}
+
+/**
+ * Returns the world line of each stretch of a path, shared between callers:
+ * they must not be changed.
  *
  * @param path Path input.
  * @returns World points of each stretch, in stretch order.
  */
-export function generatorPathStretchWalks(path: ModifierStackPath): THREE.Vector3[][] {
-  return pathAssetStretchWalks(path.path).map((walk) =>
+export function generatorPathStretchWalks(path: ModifierStackPath): readonly THREE.Vector3[][] {
+  const kept = generatorPathWorldKept(path);
+  kept.walks ??= pathAssetStretchWalks(path.path).map((walk) =>
     walk.map((point) => new THREE.Vector3(point[0], point[1], point[2]).applyMatrix4(path.frame)),
   );
+  return kept.walks;
 }
