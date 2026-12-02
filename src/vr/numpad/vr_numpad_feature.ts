@@ -3,6 +3,8 @@ import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import type { VrHand } from '@/vr/hands/vr_hand.js';
 import { VR_HAND_INDEX_TIP } from '@/vr/hands/vr_hand_joints.js';
 import { VR_HAPTIC_PRESS, VR_HAPTIC_TICK, vrHapticPulse } from '@/vr/input/vr_haptics.js';
+import type { VrHandedness } from '@/vr/input/vr_hand_slot.js';
+import { VrPanelPlacer, type VrPanelBench } from '@/vr/panel/vr_panel_place.js';
 import { VR_POINTER_OWNER } from '@/vr/pointer/vr_pointer_feature.js';
 import { vrPointerPanelKeyAt, type VrPointerPanel } from '@/vr/pointer/vr_pointer_panel.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
@@ -11,17 +13,6 @@ import { VrWorkbenchPoke } from '@/vr/workbench/vr_workbench_poke.js';
 import { VrNumpadEntry, vrNumpadClamp, vrNumpadFormat, vrNumpadNudge, type VrNumpadField } from './vr_numpad_field.js';
 import { VR_NUMPAD_KEY_HEIGHT, vrNumpadButtons, vrNumpadKeyLabel, type VrNumpadKey } from './vr_numpad_layout.js';
 import { VrNumpadModel } from './vr_numpad_model.js';
-
-/** Where the pad rides on the bench: beside its right handle, tilted to you. */
-const VR_NUMPAD_ON_BENCH = new THREE.Vector3(0.8, 0.95, 0.12);
-const VR_NUMPAD_ON_BENCH_TURN = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.65, -0.55, 0, 'YXZ'));
-
-/** Without the bench: this far ahead of the eyes and this far below them. */
-const VR_NUMPAD_AHEAD = 0.42;
-const VR_NUMPAD_BELOW_EYES = 0.38;
-
-/** Tilt of the pad toward the eyes when it floats on its own (radians). */
-const VR_NUMPAD_TILT = 0.75;
 
 /** What the pad needs from the session. */
 export interface VrNumpadHost {
@@ -32,7 +23,14 @@ export interface VrNumpadHost {
    *
    * @returns Its root and visibility, or null without a bench.
    */
-  bench: () => { root: THREE.Object3D; isVisible(): boolean } | null;
+  bench: () => VrPanelBench | null;
+  /**
+   * Returns the hand that pressed the field last (the pad goes to the other
+   * side, so the typing arm never covers it).
+   *
+   * @returns Hand.
+   */
+  typing?: () => VrHandedness;
   /**
    * Runs editor work right after the headset frame.
    *
@@ -57,7 +55,7 @@ export class VrNumpadFeature implements VrFeature, VrPointerPanel {
   private readonly head = new THREE.Vector3();
   private readonly forward = new THREE.Vector3();
   private field: VrNumpadField | null = null;
-  private isPlacePending = false;
+  private readonly placer = new VrPanelPlacer();
 
   /**
    * Creates the pad (hidden until a field opens it).
@@ -78,7 +76,7 @@ export class VrNumpadFeature implements VrFeature, VrPointerPanel {
     if (this.field?.key === field.key) return this.close();
     this.field = field;
     this.entry.reset();
-    this.isPlacePending = true;
+    this.placer.request();
   }
 
   /** Closes the pad without writing. */
@@ -129,40 +127,19 @@ export class VrNumpadFeature implements VrFeature, VrPointerPanel {
   }
 
   /**
-   * Puts the pad beside the bench while the bench is out (following it), or
-   * once in front of the player when it opens without the bench.
+   * Places the pad when it opens (raised over the bench toward the free hand,
+   * facing the eyes), then carries it with the bench.
    *
    * @param context Frame context.
    */
   private place(context: VrFrameContext): void {
     const root = this.model.root;
-    const bench = this.host.bench();
     root.visible = true;
-    if (bench?.isVisible()) {
-      bench.root.updateMatrixWorld(true);
-      root.position.copy(VR_NUMPAD_ON_BENCH).applyMatrix4(bench.root.matrixWorld);
-      bench.root.getWorldQuaternion(root.quaternion).multiply(VR_NUMPAD_ON_BENCH_TURN);
-      return;
-    }
-    if (!this.isPlacePending) return;
-    this.isPlacePending = false;
-    this.placeAhead(context);
-  }
-
-  /**
-   * Floats the pad ahead of the player at a low, relaxed height.
-   *
-   * @param context Frame context.
-   */
-  private placeAhead(context: VrFrameContext): void {
     context.rig.copyHeadWorldTo(this.head);
     context.rig.camera.getWorldDirection(this.forward).setY(0);
     if (this.forward.lengthSq() < 1e-6) this.forward.set(0, 0, -1);
     this.forward.normalize();
-    const root = this.model.root;
-    root.position.copy(this.head).addScaledVector(this.forward, VR_NUMPAD_AHEAD);
-    root.position.y -= VR_NUMPAD_BELOW_EYES;
-    root.rotation.set(VR_NUMPAD_TILT, Math.atan2(-this.forward.x, -this.forward.z), 0, 'YXZ');
+    this.placer.update(root, this.head, this.forward, this.host.bench(), this.host.typing?.() ?? 'right');
   }
 
   /**

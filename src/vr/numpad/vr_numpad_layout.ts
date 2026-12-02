@@ -14,9 +14,9 @@ export interface VrNumpadButton extends VrPointerPanelRect {
 }
 
 /** Key size, gap and height (meters). */
-export const VR_NUMPAD_KEY_WIDTH = 0.064;
-export const VR_NUMPAD_KEY_DEPTH = 0.05;
-export const VR_NUMPAD_GAP = 0.008;
+export const VR_NUMPAD_KEY_WIDTH = 0.078;
+export const VR_NUMPAD_KEY_DEPTH = 0.062;
+export const VR_NUMPAD_GAP = 0.01;
 export const VR_NUMPAD_KEY_HEIGHT = 0.012;
 
 /** Pad columns. */
@@ -24,11 +24,11 @@ const VR_NUMPAD_COLUMNS = 5;
 
 /** Pad plate size (meters). */
 export const VR_NUMPAD_WIDTH = VR_NUMPAD_COLUMNS * VR_NUMPAD_KEY_WIDTH + (VR_NUMPAD_COLUMNS - 1) * VR_NUMPAD_GAP + 0.03;
-export const VR_NUMPAD_DEPTH = 0.32;
+export const VR_NUMPAD_DEPTH = 0.4;
 
 /** Display strip at the far edge (center Z and depth). */
-export const VR_NUMPAD_DISPLAY_Z = -VR_NUMPAD_DEPTH / 2 + 0.045;
-export const VR_NUMPAD_DISPLAY_DEPTH = 0.06;
+export const VR_NUMPAD_DISPLAY_DEPTH = 0.07;
+export const VR_NUMPAD_DISPLAY_Z = -VR_NUMPAD_DEPTH / 2 + 0.015 + VR_NUMPAD_DISPLAY_DEPTH / 2;
 
 /**
  * Rows from the far edge: key, and how many columns it spans. A calculator

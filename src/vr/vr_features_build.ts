@@ -57,7 +57,12 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
   const keyboard = new VrKeyboardFeature(balls, runtime.locomotion, vrKeyboardSoundsPreload);
   const load = new VrToolgunLoad();
   const benchAnchor = { root: new THREE.Group(), isVisible: () => bench.isVisible() };
-  const numpad = new VrNumpadFeature({ layer: runtime.layer, bench: () => benchAnchor, defer });
+  const numpad = new VrNumpadFeature({
+    layer: runtime.layer,
+    bench: () => benchAnchor,
+    typing: () => bench.getPressHandedness(),
+    defer,
+  });
   const bench = new VrWorkbenchFeature({
     editor: () => host.editorWindow(),
     toolbarClick: (title) => host.toolbarClick(title),

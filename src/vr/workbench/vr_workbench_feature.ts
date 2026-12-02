@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { VrHandedness } from '@/vr/input/vr_hand_slot.js';
 import { vrWorkbenchThumbnails } from './vr_workbench_thumbnails.js';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import type { VrHand } from '@/vr/hands/vr_hand.js';
@@ -111,6 +112,9 @@ export class VrWorkbenchFeature implements VrFeature, VrPointerPanel {
   private isShown = false;
   private refreshAt = 0;
 
+  /** Hand that pressed a tile last (floating pads open on the other side). */
+  private pressHand: VrHandedness = 'right';
+
   /**
    * Whether a tool ran since the catalog was last read (its tiles may have
    * changed).
@@ -136,6 +140,15 @@ export class VrWorkbenchFeature implements VrFeature, VrPointerPanel {
     this.isDrawPending = true;
     this.prewarmQueue.push(...vrWorkbenchPrewarmList(this.layout, vrWorkbenchCatalog(host)));
     this.prewarmSchedule();
+  }
+
+  /**
+   * Returns the hand that pressed a tile last.
+   *
+   * @returns Hand.
+   */
+  getPressHandedness(): VrHandedness {
+    return this.pressHand;
   }
 
   /** @inheritdoc */
@@ -305,6 +318,7 @@ export class VrWorkbenchFeature implements VrFeature, VrPointerPanel {
   private toolUse(tool: VrWorkbenchTool | null, hand: VrHand): void {
     if (!tool) return;
     if (!tool.isEnabled()) return this.host.showStatusMessage(`${tool.label} is not available right now`);
+    this.pressHand = hand.slot.handedness;
     this.host.defer(() => {
       tool.run();
       this.isCatalogStale = true;

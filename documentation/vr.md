@@ -121,7 +121,7 @@ Loading, importing and exporting stay on the desktop.
 
 ### The number pad
 
-An Inspector tile or a modifier's number setting opens a small number pad beside the bench (or in front of you when the bench is away). Poke its keys or press them with the laser.
+An Inspector tile or a modifier's number setting opens a number pad over the bench on the side of your free hand (the hand that didn't press the tile), facing you with its display on top so your typing hand never covers it. Without the bench it opens in front of you, on the same side. It stays fixed to the bench while you carry it. Poke its keys or press them with the laser.
 
 | Key           | What it does                                                                                        |
 | ------------- | --------------------------------------------------------------------------------------------------- |
