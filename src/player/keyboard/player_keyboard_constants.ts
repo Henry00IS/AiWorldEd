@@ -99,3 +99,16 @@ export const PLAYER_KEYBOARD_VIBRATO_EVENT_ON = 118;
 
 /** Event value that turns the vibrato off. */
 export const PLAYER_KEYBOARD_VIBRATO_EVENT_OFF = 119;
+
+/**
+ * First event value of a strike velocity, sent as a key-up right before its
+ * note-on: clients without velocity read it as the release of a key that does
+ * not exist and ignore it, so the field stays optional on the wire.
+ */
+export const PLAYER_KEYBOARD_VELOCITY_EVENT_FIRST = 116;
+
+/**
+ * Velocity steps on the wire: value FIRST + level stands for level / LEVELS; a
+ * full strike (level LEVELS) is never sent.
+ */
+export const PLAYER_KEYBOARD_VELOCITY_LEVELS = 10;

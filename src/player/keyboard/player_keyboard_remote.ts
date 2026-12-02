@@ -120,7 +120,7 @@ export class PlayerKeyboardRemote extends PlayerKeyboardInstance {
    */
   private schedule(note: PlayerKeyboardNote, now: number): void {
     const at = this.synth.audioTimeOf(note.time + PLAYER_KEYBOARD_PLAYBACK_DELAY_MS, now);
-    if (note.down) this.synth.noteOn(note.pitch, note.instrument, at, note.transpose);
+    if (note.down) this.synth.noteOn(note.pitch, note.instrument, at, note.transpose, note.velocity);
     else this.synth.noteOff(note.pitch, at);
     this.queue.push(note);
     this.scheduled.push({ ...note, at });

@@ -2,6 +2,7 @@ import {
   playerKeyboardEventInstrument,
   playerKeyboardEventIsNote,
   playerKeyboardEventOctave,
+  playerKeyboardEventVelocity,
   playerKeyboardEventVibrato,
   type PlayerKeyboardEvent,
 } from './player_keyboard_protocol.js';
@@ -58,4 +59,25 @@ export function playerKeyboardOverflowDrops<Event extends PlayerKeyboardOverflow
     left -= note.length;
   }
   return { notes, switches };
+}
+
+/**
+ * Picks the unsent velocity events to drop: all of them when more are pending
+ * than fit (those strikes go out at full strength), else the ones no longer
+ * right before their note-on because that note was dropped.
+ *
+ * @param queue Queued events, oldest first.
+ * @param room Events that fit.
+ * @returns Velocity events to drop.
+ */
+export function playerKeyboardOverflowVelocities<Event extends PlayerKeyboardOverflowEvent & { sends: number }>(
+  queue: readonly Event[],
+  room: number,
+): Event[] {
+  const overflowing = queue.filter((event) => event.sends === 0).length > room;
+  return queue.filter((event, index) => {
+    if (event.sends > 0 || playerKeyboardEventVelocity(event) === null) return false;
+    const next = queue[index + 1];
+    return overflowing || !next || !next.down || !playerKeyboardEventIsNote(next);
+  });
 }

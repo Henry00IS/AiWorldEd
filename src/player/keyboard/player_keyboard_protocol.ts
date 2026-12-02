@@ -8,6 +8,8 @@ import {
   PLAYER_KEYBOARD_OCTAVE_EVENT_UP,
   PLAYER_KEYBOARD_PAYLOAD_HEADER_BYTES,
   PLAYER_KEYBOARD_TOY_ID,
+  PLAYER_KEYBOARD_VELOCITY_EVENT_FIRST,
+  PLAYER_KEYBOARD_VELOCITY_LEVELS,
   PLAYER_KEYBOARD_VIBRATO_EVENT_OFF,
   PLAYER_KEYBOARD_VIBRATO_EVENT_ON,
 } from './player_keyboard_constants.js';
@@ -36,7 +38,8 @@ const PLAYER_KEYBOARD_HEADER_MAXIMUM = 127;
  * the lowest octave), an octave shift (down, PLAYER_KEYBOARD_OCTAVE_EVENT_UP or
  * _DOWN), a vibrato toggle (down, PLAYER_KEYBOARD_VIBRATO_EVENT_ON or _OFF) or
  * an instrument switch (down, value PLAYER_KEYBOARD_INSTRUMENT_EVENT_FIRST +
- * slot).
+ * slot), or the optional velocity of the next note-on (up, value
+ * PLAYER_KEYBOARD_VELOCITY_EVENT_FIRST + level).
  */
 export interface PlayerKeyboardEvent {
   counter: number;
@@ -103,6 +106,30 @@ export function playerKeyboardEventOctave(event: Pick<PlayerKeyboardEvent, 'valu
   if (!event.down) return null;
   if (event.value === PLAYER_KEYBOARD_OCTAVE_EVENT_UP) return true;
   return event.value === PLAYER_KEYBOARD_OCTAVE_EVENT_DOWN ? false : null;
+}
+
+/**
+ * Returns the event value that carries a strike velocity.
+ *
+ * @param velocity Strike strength from 0 to 1 (clamped; non-finite is full).
+ * @returns Value of the key-up event to send before the note-on, or null for a
+ *   full strike, which needs no event.
+ */
+export function playerKeyboardVelocityEventValue(velocity: number): number | null {
+  const strength = Number.isFinite(velocity) ? Math.min(1, Math.max(0, velocity)) : 1;
+  const level = Math.round(strength * PLAYER_KEYBOARD_VELOCITY_LEVELS);
+  return level < PLAYER_KEYBOARD_VELOCITY_LEVELS ? PLAYER_KEYBOARD_VELOCITY_EVENT_FIRST + level : null;
+}
+
+/**
+ * Tells whether an event carries the velocity of the next note-on.
+ *
+ * @param event Event.
+ * @returns Strike strength from 0 to 1, or null for any other event.
+ */
+export function playerKeyboardEventVelocity(event: Pick<PlayerKeyboardEvent, 'value' | 'down'>): number | null {
+  if (event.down || event.value < PLAYER_KEYBOARD_VELOCITY_EVENT_FIRST) return null;
+  return Math.min(1, (event.value - PLAYER_KEYBOARD_VELOCITY_EVENT_FIRST) / PLAYER_KEYBOARD_VELOCITY_LEVELS);
 }
 
 /**

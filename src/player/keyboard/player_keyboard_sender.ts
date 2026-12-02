@@ -7,9 +7,14 @@ import {
   playerKeyboardEventInstrument,
   playerKeyboardEventOctave,
   playerKeyboardEventVibrato,
+  playerKeyboardVelocityEventValue,
   type PlayerKeyboardEvent,
 } from './player_keyboard_protocol.js';
-import { playerKeyboardOverflowDrops, playerKeyboardOverflowNotes } from './player_keyboard_sender_overflow.js';
+import {
+  playerKeyboardOverflowDrops,
+  playerKeyboardOverflowNotes,
+  playerKeyboardOverflowVelocities,
+} from './player_keyboard_sender_overflow.js';
 
 /**
  * Outgoing event: numbered when it first goes into a window, with the number of
@@ -80,6 +85,20 @@ export class PlayerKeyboardSender {
     this.vibrato = playerKeyboardEventVibrato({ value, down }) ?? this.vibrato;
     this.octave = playerKeyboardEventOctave({ value, down }) ?? this.octave;
     this.releasedOwed = PLAYER_KEYBOARD_RELEASED_FRAMES;
+  }
+
+  /**
+   * Queues a note-on, preceded by its velocity event when softer than a full
+   * strike.
+   *
+   * @param pitch MIDI pitch.
+   * @param velocity Strike strength from 0 to 1.
+   * @param time Local time in milliseconds.
+   */
+  strike(pitch: number, velocity: number, time: number): void {
+    const value = playerKeyboardVelocityEventValue(velocity);
+    if (value !== null) this.record(value, false, time);
+    this.record(pitch, true, time);
   }
 
   /**
@@ -206,9 +225,10 @@ export class PlayerKeyboardSender {
   }
 
   /**
-   * Drops unsent notes that are too old for a frame, then the oldest unsent
-   * notes and older switches, octave shifts and vibrato toggles while more are
-   * pending than the frame holds.
+   * Drops unsent notes that are too old for a frame and velocity events left
+   * without their note (every unsent one while overflowing), then the oldest
+   * unsent notes and older switches, octave shifts and vibrato toggles while
+   * more are pending than the frame holds.
    *
    * @param now Frame time in milliseconds.
    * @param room Events the frame holds.
@@ -219,6 +239,7 @@ export class PlayerKeyboardSender {
       ([on]) => on && now - on.time > PLAYER_KEYBOARD_AGE_MAXIMUM_MS,
     );
     this.notesDrop(stale);
+    this.eventsDrop(new Set(playerKeyboardOverflowVelocities(this.queue, room)));
     const fresh = this.queue.filter((event) => event.sends === 0);
     if (fresh.length <= room) return;
     const { notes, switches } = playerKeyboardOverflowDrops(fresh, room);

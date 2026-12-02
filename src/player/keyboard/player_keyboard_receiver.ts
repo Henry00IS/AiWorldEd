@@ -2,6 +2,7 @@ import { PLAYER_KEYBOARD_COUNTER_RANGE, PLAYER_KEYBOARD_OCTAVE_SEMITONES } from 
 import {
   playerKeyboardEventInstrument,
   playerKeyboardEventOctave,
+  playerKeyboardEventVelocity,
   playerKeyboardEventVibrato,
   type PlayerKeyboardEvent,
   type PlayerKeyboardPacket,
@@ -16,6 +17,8 @@ export interface PlayerKeyboardNote {
   instrument: number;
   /** Semitones the octave shift in effect at the note-on adds. */
   transpose: number;
+  /** Strike strength from 0 to 1 of a note-on whose sender sent one (else full). */
+  velocity?: number;
 }
 
 /**
@@ -45,6 +48,7 @@ export class PlayerKeyboardReceiver {
   private instrument = 0;
   private vibrato = false;
   private octave = false;
+  private velocity: number | null = null;
   private readonly vibratoChanges: PlayerKeyboardVibratoChange[] = [];
   readonly stats: PlayerKeyboardReceiverStats = { accepted: 0, duplicates: 0, missing: 0 };
 
@@ -66,6 +70,7 @@ export class PlayerKeyboardReceiver {
       if (distance === 0) return;
       if (distance > 1 && index === 0) this.headerTake(packet, event.time);
       this.stats.missing += distance - 1;
+      if (distance > 1) this.velocity = null;
       this.stats.accepted += 1;
       this.last = event.counter;
       this.apply(event, notes);
@@ -144,13 +149,17 @@ export class PlayerKeyboardReceiver {
   }
 
   /**
-   * Applies an instrument switch, an octave shift or a vibrato toggle, or
-   * collects a note with the instrument and octave in effect.
+   * Applies an instrument switch, an octave shift, a vibrato toggle or the
+   * velocity of the next note-on, or collects a note with the instrument,
+   * octave and velocity in effect.
    *
    * @param event Accepted event.
    * @param notes Destination.
    */
   private apply(event: PlayerKeyboardEvent, notes: PlayerKeyboardNote[]): void {
+    const strike = this.velocity;
+    this.velocity = playerKeyboardEventVelocity(event);
+    if (this.velocity !== null) return;
     const instrument = playerKeyboardEventInstrument(event);
     const vibrato = playerKeyboardEventVibrato(event);
     const octave = playerKeyboardEventOctave(event);
@@ -165,6 +174,7 @@ export class PlayerKeyboardReceiver {
         time: event.time,
         instrument: this.instrument,
         transpose: this.octave ? PLAYER_KEYBOARD_OCTAVE_SEMITONES : 0,
+        ...(event.down && strike !== null ? { velocity: strike } : {}),
       });
   }
 }
