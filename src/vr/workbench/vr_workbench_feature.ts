@@ -113,9 +113,9 @@ export class VrWorkbenchFeature implements VrFeature {
   private isDisposed = false;
 
   /**
-   * Creates the bench (hidden until summoned) and draws its labels now, before
-   * the first headset frame, so the first summon does not draw them all at
-   * once.
+   * Creates the bench (hidden until summoned). Its labels draw later in idle
+   * time between headset frames, a few at a time, so neither the session start
+   * nor the first summon draws them all at once.
    *
    * @param host Session host.
    */
@@ -124,7 +124,8 @@ export class VrWorkbenchFeature implements VrFeature {
     this.model.root.visible = false;
     this.grab = new VrWorkbenchGrab(this.model);
     host.layer.helperAdd(this.model.root);
-    this.refresh(0, true, Infinity);
+    this.pages.catalogSet(vrWorkbenchCatalog(host));
+    this.isDrawPending = true;
     this.prewarmQueue.push(...vrWorkbenchPrewarmList(this.layout, vrWorkbenchCatalog(host)));
     this.prewarmSchedule();
   }
@@ -147,7 +148,7 @@ export class VrWorkbenchFeature implements VrFeature {
    * later only paints.
    */
   private prewarmSchedule(): void {
-    if (this.prewarmQueue.length === 0 || this.isDisposed) return;
+    if ((this.prewarmQueue.length === 0 && !this.isDrawPending) || this.isDisposed) return;
     if (typeof requestIdleCallback === 'function') {
       requestIdleCallback((deadline) => this.prewarmSlice(() => deadline.timeRemaining()));
       return;
@@ -164,10 +165,11 @@ export class VrWorkbenchFeature implements VrFeature {
    * @param remaining Idle milliseconds left.
    */
   private prewarmSlice(remaining: () => number): void {
-    do {
+    if (this.isDrawPending && !this.isShown) this.refresh(0, false);
+    while (this.prewarmQueue.length > 0 && remaining() > VR_WORKBENCH_PREWARM_SLACK_MS) {
       const next = this.prewarmQueue.pop();
       if (next) this.model.labelPrewarm(next.index, next.text);
-    } while (this.prewarmQueue.length > 0 && remaining() > VR_WORKBENCH_PREWARM_SLACK_MS);
+    }
     this.prewarmSchedule();
   }
 

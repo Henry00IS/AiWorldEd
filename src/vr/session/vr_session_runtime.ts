@@ -16,6 +16,7 @@ import { VrViewportCameraLease } from '@/vr/rig/vr_viewport_camera_lease.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import type { VrSessionBackend } from './vr_session_backend.js';
+import { VrSessionWarm } from './vr_session_warm.js';
 
 /**
  * CSG milliseconds a frame may carry while dragging in VR (the pump holds other
@@ -36,6 +37,9 @@ export class VrSessionRuntime {
   readonly stats = new VrFrameStats();
   readonly pump = new VrFramePump();
   readonly layer: PlayerHelperLayer;
+  /** Everything the VR features draw, under one group (warmed, then shown). */
+  readonly helpers = new THREE.Group();
+  private readonly warmer: VrSessionWarm;
   readonly locomotion: VrLocomotion;
   slots: VrHandSlots | null = null;
   hands: VrHands | null = null;
@@ -63,7 +67,13 @@ export class VrSessionRuntime {
     readonly player: PlayerSystem,
     readonly lease: VrViewportCameraLease,
   ) {
-    this.layer = { helperAdd: host.helperAdd, helperRemove: host.helperRemove };
+    this.helpers.name = 'VR Helpers';
+    this.helpers.visible = false;
+    this.warmer = new VrSessionWarm(host, this.helpers, this.rig.camera);
+    this.layer = {
+      helperAdd: (object) => this.helpers.add(object),
+      helperRemove: (object) => this.helpers.remove(object),
+    };
     this.locomotion = new VrLocomotion(this.layer);
     this.external = { viewport: () => this.externalViewport(), render: () => this.externalRender() };
   }
@@ -75,6 +85,7 @@ export class VrSessionRuntime {
    */
   async start(): Promise<void> {
     this.host.helperAdd(this.rig.root);
+    this.host.helperAdd(this.helpers);
     this.slots = await this.backend.start(this.rig, (time) => this.frame(time));
     this.hands = new VrHands(this.slots, this.layer);
     this.player.setExternalPlay(this.locomotion.body);
@@ -83,6 +94,17 @@ export class VrSessionRuntime {
     this.host.desktopOverlaysShow?.(false);
     this.host.liveCsgBudgetSet?.(VR_LIVE_CSG_BUDGET_MS);
     this.host.frameLoop.externalDriverBegin();
+  }
+
+  /**
+   * Compiles the shaders of everything VR draws before showing it (see
+   * {@link VrSessionWarm}); the first frames would otherwise compile them
+   * mid-frame.
+   *
+   * @returns Resolves once warmed (or given up).
+   */
+  warm(): Promise<void> {
+    return this.warmer.begin();
   }
 
   /**
@@ -184,6 +206,7 @@ export class VrSessionRuntime {
 
   /** Draws the scene into the headset. */
   private externalRender(): void {
+    this.warmer.step();
     this.backend.renderInFrame(this.rig);
   }
 
@@ -197,6 +220,7 @@ export class VrSessionRuntime {
   teardown(): void {
     if (this.isEnded) return;
     this.isEnded = true;
+    this.warmer.done();
     this.backend.stop();
     this.features.forEach((feature) => feature.dispose());
     this.features.length = 0;
@@ -204,6 +228,7 @@ export class VrSessionRuntime {
     this.slots?.dispose();
     this.locomotion.dispose();
     this.host.helperRemove(this.rig.root);
+    this.host.helperRemove(this.helpers);
     this.player.setExternalPlay(null);
     this.lease.release();
     this.pump.uninstall();

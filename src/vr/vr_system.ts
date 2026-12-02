@@ -168,6 +168,7 @@ export class VrSystem {
     backend.onEnded(() => this.sessionEnded(runtime));
     await runtime.start();
     this.featureFactory(runtime, this.host).forEach((feature) => runtime.featureAdd(feature));
+    await runtime.warm();
     this.lastError = null;
     this.stateSet('running');
     this.host.showStatusMessage(backend.kind === 'simulator' ? 'VR simulator started' : 'VR started');
