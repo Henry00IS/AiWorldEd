@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { pathAssetDecode, PATH_ASSET_DEFAULT, type PathAsset } from '@/path/model/path_asset.js';
+import { pathAssetDecode, pathAssetEncode, PATH_ASSET_DEFAULT, type PathAsset } from '@/path/model/path_asset.js';
 import { modifierStackFrame, modifierStackVolumeBox } from '@/modifier/stack/evaluate/modifier_stack_frame.js';
 import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
 import { MODIFIER_STACK_SOLID_SCRIPT_INPUTS_KEY } from '@/modifier/stack/kinds/generator/solid_script/modifier_stack_solid_script_keys.js';
@@ -31,7 +31,43 @@ export function modifierStackIsPathObject(object: THREE.Object3D): boolean {
 export function modifierStackPathObjectAsset(parameters: Record<string, unknown>): PathAsset {
   const inputs = parameters[MODIFIER_STACK_SOLID_SCRIPT_INPUTS_KEY] as Record<string, unknown> | undefined;
   const text = inputs?.[MODIFIER_STACK_PATH_INPUT];
-  return (typeof text === 'string' ? pathAssetDecode(text) : null) ?? PATH_ASSET_DEFAULT;
+  return (typeof text === 'string' ? modifierStackPathDecoded(text) : null) ?? PATH_ASSET_DEFAULT;
+}
+
+/**
+ * The last path text read and its path, so a large path read every frame is
+ * read once.
+ */
+const MODIFIER_STACK_PATH_LAST: { text: string; path: PathAsset | null } = { text: '', path: null };
+
+/** Texts of paths this module encoded, by path. */
+const MODIFIER_STACK_PATH_TEXTS = new WeakMap<PathAsset, string>();
+
+/**
+ * Reads a stored path, remembering the last one read.
+ *
+ * @param text Stored text.
+ * @returns Path, or null for text that is no path.
+ */
+function modifierStackPathDecoded(text: string): PathAsset | null {
+  if (MODIFIER_STACK_PATH_LAST.path && MODIFIER_STACK_PATH_LAST.text === text) return MODIFIER_STACK_PATH_LAST.path;
+  const path = pathAssetDecode(text);
+  if (path) {
+    MODIFIER_STACK_PATH_LAST.text = text;
+    MODIFIER_STACK_PATH_LAST.path = path;
+    MODIFIER_STACK_PATH_TEXTS.set(path, pathAssetEncode(path));
+  }
+  return path;
+}
+
+/**
+ * Returns the stored text of a path, reusing the text of a path read before.
+ *
+ * @param path Path.
+ * @returns Text.
+ */
+export function modifierStackPathObjectText(path: PathAsset): string {
+  return MODIFIER_STACK_PATH_TEXTS.get(path) ?? pathAssetEncode(path);
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   MODIFIER_STACK_PATH_KIND,
   modifierStackPathObjectAsset,
   modifierStackPathObjectFrame,
+  modifierStackPathObjectText,
 } from './modifier_stack_path_object.js';
 
 /** Hover text of the path row. */
@@ -59,7 +60,7 @@ export class ModifierStackKindPath extends ModifierStackKind {
   protected override normalizeCurrent(input: Record<string, unknown>): Record<string, unknown> {
     const text = input[MODIFIER_STACK_PATH_TEXT_KEY];
     const written = typeof text === 'string' ? pathAssetDecode(text) : null;
-    const path = pathAssetEncode(written ?? modifierStackPathObjectAsset(input));
+    const path = modifierStackPathObjectText(written ?? modifierStackPathObjectAsset(input));
     return { [MODIFIER_STACK_SOLID_SCRIPT_INPUTS_KEY]: { [MODIFIER_STACK_PATH_INPUT]: path } };
   }
 
