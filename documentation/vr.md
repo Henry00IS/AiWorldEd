@@ -41,15 +41,25 @@ On a Quest, start with the preset. If the **Over Budget** count in the frame tab
 
 ## When the headset hangs or shows "This page isn't responding"
 
-PC VR runtimes such as SteamVR show _This page isn't responding_ when the page sends the headset no frames. The editor guards against this:
+PC VR runtimes such as SteamVR show _This page isn't responding_, or drop back to SteamVR Home, when the page sends the headset no frames. The editor guards against this:
 
-- **The first frames are always sent.** While the editor is still getting ready, it clears the headset view to the background colour instead of skipping the frame. A frame that throws is caught, and the next one runs.
-- **Watchdog.** If no headset frame arrives within 3 seconds of joining the session, the editor ends the session and gives the desktop back. The same happens if every frame keeps failing, or if frames keep arriving without a head pose for about 12 seconds. The status bar and the VR tab then say why.
-- **VR-Ready View.** Chrome on a PC must make the editor's WebGL context XR compatible before the headset can show it. Doing that late, at Start VR, is the step most often reported to stall three.js pages on SteamVR. After your first Start VR, the editor turns **Debug Menu > VR > Headset Render > VR-Ready View** on, so from the next page load the view is created ready for the headset. Reload the page and press Start VR again. The catch: with it on, opening the editor may wake SteamVR. Turn it off in the same place if you stop using VR.
+- **Plain WebGL layer.** The editor always presents through a plain `XRWebGLLayer` and no longer asks for the WebXR Layers feature. three.js r185 switches to a projection layer whenever the browser has the Layers API, even when the session was not granted "layers". A browser that then ignores the layer never delivers a frame.
+- **The first frames are always sent.** While the editor is still getting ready, it clears the headset view to the background colour instead of skipping the frame. A frame that throws is caught, and the next one runs. This includes a throw inside three.js's own frame code.
+- **Watchdog.** If no headset frame arrives within 8 seconds of joining the session, the editor ends the session and gives the desktop back. The same happens if every frame keeps failing, or if frames keep arriving without a head pose for about 16 seconds. The status bar and the VR tab then say why.
+- **VR-Ready View.** After your first Start VR, the editor turns **Debug Menu > VR > Headset Render > VR-Ready View** on. From the next page load, the view is created XR compatible, so Start VR skips the late `makeXRCompatible()` switch. The catch: with it on, opening the editor may wake SteamVR. Turn it off in the same place if you stop using VR.
+
+### Finding where a headset problem lies
+
+**Debug Menu > VR > Find A Headset Problem** has two stripped-down starts. They leave the same start-up steps (below), and a second click stops them.
+
+- **Safe VR Start** asks only for `local-floor`: no hand tracking, no bounds, no layers. three.js joins through a plain `XRWebGLLayer` at 75% eye-buffer size and draws the scene. Nothing else runs: no editor runtime, workbench, warm-up, frame pump or tools.
+- **Raw WebXR Test** skips three.js entirely. It clears a plain `XRWebGLLayer` (75%, no antialiasing) to a pulsing blue every frame.
+
+If the Raw test stays black, the problem lies in the browser or the VR runtime. If Raw works but Safe does not, it lies in three.js or the layer. If both work but Start VR does not, it lies in the editor's VR runtime.
 
 ### Reading the start-up steps
 
-Every Start VR writes the steps it reached to the browser's local storage, so they survive a hang and a reload. To read them:
+Every Start VR, Safe VR Start and Raw WebXR Test writes the steps it reached to the browser's local storage, so they survive a hang and a reload. To read them:
 
 - **Debug Menu > VR**, section **Last VR Start (Steps Reached, Newest Last)**. The text can be selected and copied.
 - Or the browser console (F12). Each step is also logged as `[AiWorldEd VR] …`.
@@ -58,32 +68,39 @@ Every Start VR writes the steps it reached to the browser's local storage, so th
 The first line has the start time in UTC. Each later line has the milliseconds since that start. A healthy start reads roughly:
 
 ```
-2026-12-02T14:28:10.751Z requesting immersive-vr session
-+6 ms session granted (features: local-floor, bounded-floor, viewer, local)
-+8 ms view XR-ready since page load: no
-+9 ms making WebGL context XR compatible
-+9 ms WebGL context XR compatible
-+9 ms renderer joining session (layer, reference space)
-+10 ms renderer joined session: eye buffer 2016x2240, local-floor space
-+111 ms editor attached to the session
-+700 ms warm-up 0/203
-+712 ms first headset frame (WebGL layer)
-+730 ms drawn headset frame 1
-+3700 ms warm-up done 203/203
-+3700 ms VR running
+2026-12-02T14:53:18.639Z requesting immersive-vr session
++3 ms session granted (features: local-floor, bounded-floor, viewer, local)
++5 ms session visibility: visible
++7 ms view XR-ready since page load: yes
++7 ms renderer joining session (layers feature not granted)
++10 ms page asked the session for its first frame
++16 ms renderer joined session: XRWebGLLayer 2016x2240, antialias on, scale asked 1, native 1.00, local-floor space
++123 ms editor attached to the session
++130 ms warm-up 0/203
++140 ms browser delivered XR frame 1
++141 ms first headset frame (WebGL layer)
++150 ms drawn headset frame 1
++900 ms warm-up done 203/203
++900 ms VR running
 ```
 
-The **last line** tells you where it stopped. When the watchdog ended the session, the trail ends with `stalled: …` and `session ended`, so read the line before them too:
+The **last line** tells you where it stopped. When the watchdog ended the session, the trail ends with `stalled: …`, `at the stall: …`, `session end event …` and `session ended`, so read the lines before them too:
 
-| Last line                                  | Meaning                                                                                                        |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `requesting immersive-vr session`          | The browser or runtime never answered the session request (permission prompt, runtime not running).            |
-| `making WebGL context XR compatible`       | Moving the context to the headset's GPU hangs. Turn VR-Ready View on, reload and try again.                    |
-| `renderer joining session …`               | Creating the WebGL layer or the `local-floor` reference space hangs.                                           |
-| `first headset frame (… no head pose yet)` | Frames arrive, but the headset has no tracking yet. Check that SteamVR tracks the headset.                     |
-| `headset frame failed: …`                  | The editor's frame throws. The message names the error. The console (F12) has the stack.                       |
-| `stalled: no headset frame within 3 s`     | The runtime delivered no frame at all. The session was ended for you. Try VR-Ready View, then report the list. |
-| `render settings not applied: …`           | The runtime refused foveation or the refresh rate. VR still runs with its defaults.                            |
+| Line                                                 | Meaning                                                                                                                            |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `requesting immersive-vr session` (last)             | The browser or runtime never answered the session request (permission prompt, runtime not running).                                |
+| `making WebGL context XR compatible` (last)          | Moving the context to the headset's GPU hangs. Turn VR-Ready View on, reload and try again.                                        |
+| `renderer joining session …` (last)                  | Creating the WebGL layer or the `local-floor` reference space hangs.                                                               |
+| `renderer joined session: XRWebGLLayer WxH …`        | The layer three.js made, its size, the scale asked for and the headset's native scale (1.00 = one buffer pixel per display pixel). |
+| `page asked the session for its first frame` missing | three.js never started its headset loop.                                                                                           |
+| `browser delivered XR frame 1` missing               | The browser never handed out a frame: the browser or runtime is waiting (layer, visibility, runtime state). Try Raw WebXR Test.    |
+| `session visibility: hidden` or `visible-blurred`    | The runtime hid or blurred the page (SteamVR dashboard, another app in front). Hidden sessions get no frames.                      |
+| `three.js headset frame failed: …`                   | three.js's own frame code throws before the editor's frame runs. The message names the error, and the console (F12) has the stack. |
+| `first headset frame (… no head pose yet)`           | Frames arrive, but the headset has no tracking yet. Check that SteamVR tracks the headset.                                         |
+| `headset frame failed: …`                            | The editor's frame throws. The console has the stack.                                                                              |
+| `stalled: no headset frame within 8 s`               | No frame reached the editor. The next line, `at the stall`, says how many frames were asked for and delivered.                     |
+| `session end event by the browser or the VR runtime` | The browser or SteamVR ended the session, not the editor.                                                                          |
+| `render settings not applied: …`                     | The runtime refused foveation or the refresh rate. VR still runs with its defaults.                                                |
 
 ## Leaving VR
 
