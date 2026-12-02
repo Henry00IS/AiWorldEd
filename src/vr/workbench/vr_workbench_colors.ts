@@ -104,5 +104,6 @@ export function vrWorkbenchCatalogColors(host: VrWorkbenchColorHost): VrWorkbenc
     run: () => apply(colorHex),
     isEnabled: () => true,
     isOn: () => host.colorCurrent?.() === colorHex,
+    swatch: `#${colorHex.toString(16).padStart(6, '0')}`,
   }));
 }

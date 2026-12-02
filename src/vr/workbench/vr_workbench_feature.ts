@@ -323,7 +323,12 @@ export class VrWorkbenchFeature implements VrFeature {
   private buttonDraw(index: number, role: VrWorkbenchButtonRole): boolean {
     if (role.kind === 'tool') {
       const tool = this.pages.toolAt(role.slot);
-      return this.model.buttonSet(index, tool?.label ?? '', vrWorkbenchToolLook(tool, this.host.load.get()));
+      return this.model.buttonSet(
+        index,
+        tool?.label ?? '',
+        vrWorkbenchToolLook(tool, this.host.load.get()),
+        tool?.swatch ?? null,
+      );
     }
     if (role.kind === 'tab') {
       const category = this.pages.tabAt(role.slot);

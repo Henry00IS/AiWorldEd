@@ -87,6 +87,7 @@ export class VrWorkbenchModel {
   private lift = 0;
   readonly display = new VrLabelCanvas(1024, 117);
   private readonly buttons: VrWorkbenchButtonMesh[] = [];
+  private readonly swatchStyles = new Map<string, Readonly<VrLabelStyle>>();
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly colors: Record<VrWorkbenchButtonLook, THREE.Color> = {
@@ -254,13 +255,31 @@ export class VrWorkbenchModel {
    * @param index Button index.
    * @param text Label text.
    * @param look Look.
+   * @param swatch CSS color of a bar under the text (color tiles), or null.
    * @returns True when the label was painted (its texture uploads next render).
    */
-  buttonSet(index: number, text: string, look: VrWorkbenchButtonLook): boolean {
+  buttonSet(index: number, text: string, look: VrWorkbenchButtonLook, swatch: string | null = null): boolean {
     const button = this.buttons[index];
     if (!button) return false;
     button.material.color.copy(this.colors[look]);
-    return button.label.draw(text, VR_WORKBENCH_KEY_STYLES[look]);
+    return button.label.draw(text, swatch === null ? VR_WORKBENCH_KEY_STYLES[look] : this.swatchStyle(look, swatch));
+  }
+
+  /**
+   * Returns a key style with a color bar under the text (made once per look
+   * and color).
+   *
+   * @param look Look.
+   * @param swatch CSS color of the bar.
+   * @returns Style.
+   */
+  private swatchStyle(look: VrWorkbenchButtonLook, swatch: string): Readonly<VrLabelStyle> {
+    const key = `${look}|${swatch}`;
+    const known = this.swatchStyles.get(key);
+    if (known) return known;
+    const style = { ...VR_WORKBENCH_KEY_STYLES[look], accent: swatch };
+    this.swatchStyles.set(key, style);
+    return style;
   }
 
   /**

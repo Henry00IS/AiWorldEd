@@ -48,3 +48,10 @@ describe('vrWorkbenchColors', () => {
     expect(vrWorkbenchCatalogColors({})).toEqual([]);
   });
 });
+
+describe('vrWorkbenchColors swatches', () => {
+  it('gives each color tile its color bar', () => {
+    const tools = vrWorkbenchCatalogColors({ colorApply: vi.fn() });
+    expect(tools.find((tool) => tool.label === 'Red')?.swatch).toBe('#d64541');
+  });
+});

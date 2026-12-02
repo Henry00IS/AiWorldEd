@@ -31,6 +31,8 @@ export interface VrWorkbenchTool {
    * @returns True when on.
    */
   isOn?: () => boolean;
+  /** CSS color of a bar under the label (color tiles). */
+  swatch?: string;
 }
 
 /**
