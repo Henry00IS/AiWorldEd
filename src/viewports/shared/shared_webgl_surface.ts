@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getActiveThemeViewportPalette, type ThemeViewportPalette } from '@/viewports/theme/theme_viewport_palette.js';
 import { ViewportBackgroundGradient } from '@/viewports/theme/viewport_background_gradient.js';
 import { createEditorWebGLCanvas, getEditorWebGLRendererOptions } from '@/viewports/webgl/webgl_renderer_options.js';
+import { webglXrReadyApply } from '@/viewports/webgl/webgl_xr_ready.js';
 import { markWebGLContextLossAsIntentional } from '@/viewports/webgl/webgl_context_diagnostics.js';
 import { isDrawableRect } from '@/viewports/pane/pane_content_rect.js';
 import type { RenderSurface, SurfaceRenderPane } from './render_surface.js';
@@ -75,10 +76,9 @@ export class SharedWebGLSurface implements RenderSurface {
     applySharedWorkspaceCanvasLayout(this.canvas);
     workspaceElement.style.position = workspaceElement.style.position || 'relative';
     workspaceElement.insertBefore(this.canvas, workspaceElement.firstChild);
-    this.renderer = new THREE.WebGLRenderer({
-      ...getEditorWebGLRendererOptions({ alpha: false, antialias: true }),
-      canvas: this.canvas,
-    });
+    this.renderer = new THREE.WebGLRenderer(
+      webglXrReadyApply({ ...getEditorWebGLRendererOptions({ alpha: false, antialias: true }), canvas: this.canvas }),
+    );
     const ownerWindow = workspaceElement.ownerDocument.defaultView ?? window;
     this.renderer.setPixelRatio(Math.min(ownerWindow.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;

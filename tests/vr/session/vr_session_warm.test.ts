@@ -91,6 +91,27 @@ describe('VrSessionWarm', () => {
     vi.useRealTimers();
   });
 
+  it('skips objects that fail to compile and still finishes', async () => {
+    const { warm, group } = warmBuild(true);
+    const renderer = { getContext: () => ({ getExtension: () => ({}) }), compileAsync: vi.fn() };
+    renderer.compileAsync.mockImplementationOnce(() => {
+      throw new Error('shader error');
+    });
+    renderer.compileAsync.mockImplementation(() => Promise.reject(new Error('link error')));
+    const broken = new VrSessionWarm(
+      { renderer: () => renderer as unknown as THREE.WebGLRenderer, scene: () => new THREE.Scene() },
+      group,
+      new THREE.PerspectiveCamera(),
+    );
+    const done = broken.begin();
+    broken.step();
+    broken.step();
+    await done;
+    expect(renderer.compileAsync).toHaveBeenCalledTimes(2);
+    expect(group.visible).toBe(true);
+    expect(warm.isWarming()).toBe(false);
+  });
+
   it('does nothing when stepped while not warming', () => {
     const { warm, compiled } = warmBuild(true);
     warm.step();

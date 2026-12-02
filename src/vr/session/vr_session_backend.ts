@@ -51,6 +51,14 @@ export interface VrSessionBackend {
    */
   onEnded(listener: () => void): void;
   /**
+   * Listens for a stalled session (no headset frame drawn in time, or every
+   * frame failing); the system then ends it and reports the reason.
+   *
+   * @param listener Called once with the reason.
+   */
+  onStalled?(listener: (reason: string) => void): void;
+
+  /**
    * Listens for the session gaining or losing focus (a system menu over it, the
    * headset taken off, the simulator's tab hidden); removed by stop.
    *

@@ -18,6 +18,8 @@ export class VrTestBackend implements VrSessionBackend {
   readonly right = vrTestTrackedSlot('right');
   frame: ((time: number) => void) | null = null;
   visibility: ((isVisible: boolean) => void) | null = null;
+  stalled: ((reason: string) => void) | null = null;
+  isEndHanging = false;
   stopCount = 0;
   private readonly ended: (() => void)[] = [];
   private time = 0;
@@ -48,6 +50,7 @@ export class VrTestBackend implements VrSessionBackend {
 
   /** @inheritdoc */
   end(): Promise<void> {
+    if (this.isEndHanging) return new Promise<void>(() => undefined);
     queueMicrotask(() => this.headsetEnd());
     return Promise.resolve();
   }
@@ -55,6 +58,11 @@ export class VrTestBackend implements VrSessionBackend {
   /** @inheritdoc */
   onEnded(listener: () => void): void {
     this.ended.push(listener);
+  }
+
+  /** @inheritdoc */
+  onStalled(listener: (reason: string) => void): void {
+    this.stalled = listener;
   }
 
   /** @inheritdoc */

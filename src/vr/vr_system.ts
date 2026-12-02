@@ -1,6 +1,7 @@
 import type { PlayerSystem } from '@/player/player_system.js';
 import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
 import { VrViewportCameraLease } from '@/vr/rig/vr_viewport_camera_lease.js';
+import { vrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.js';
 import { vrSessionRequest } from '@/vr/session/vr_session_request.js';
 import type { VrSessionBackend } from '@/vr/session/vr_session_backend.js';
 import { VrSessionBackendXr } from '@/vr/session/vr_session_backend_xr.js';
@@ -14,6 +15,16 @@ import {
 } from '@/vr/session/vr_session_support.js';
 import type { VrFeature } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
+
+/**
+ * Time a stalled session gets to end on its own before it is torn down
+ * (milliseconds).
+ */
+export const VR_SYSTEM_STALL_END_MILLISECONDS = 1500;
+
+/** What the status bar suggests after a stalled headset session. */
+export const VR_SYSTEM_STALL_HINT =
+  'Reload the page (the view is now VR-ready) and press Start VR again; the Debug Menu VR tab lists the steps reached.';
 
 /** Where the VR mode is in its life. */
 export type VrSystemState = 'idle' | 'starting' | 'running';
@@ -37,6 +48,7 @@ export class VrSystem {
   private state: VrSystemState = 'idle';
   private support: VrSupportReport | null = null;
   private lastError: string | null = null;
+  private stallMessage: string | null = null;
   private readonly listeners = new Set<() => void>();
 
   /**
@@ -146,6 +158,7 @@ export class VrSystem {
    */
   async simulate(): Promise<void> {
     const viewport = this.host.perspectiveViewport();
+    vrBreadcrumbs.begin('starting the VR simulator');
     return this.startWith(async () => {
       if (!viewport) throw new Error('VR needs a perspective viewport.');
       return new VrSimBackend(this.host, viewport.getContentElement());
@@ -159,7 +172,9 @@ export class VrSystem {
    */
   private startError(error: unknown): void {
     this.runtimeDrop();
-    this.startFailed(`Could not start VR: ${error instanceof Error ? error.message : String(error)}`);
+    const message = `Could not start VR: ${error instanceof Error ? error.message : String(error)}`;
+    vrBreadcrumbs.add(message);
+    this.startFailed(message);
   }
 
   /**
@@ -174,11 +189,14 @@ export class VrSystem {
     const runtime = new VrSessionRuntime(this.host, backend, parts.player, lease);
     this.runtime = runtime;
     backend.onEnded(() => this.sessionEnded(runtime));
+    backend.onStalled?.((reason) => this.sessionStalled(runtime, reason));
     await runtime.start();
     if (runtime.getIsEnded()) return;
+    vrBreadcrumbs.add('editor attached to the session');
     this.featureFactory(runtime, this.host).forEach((feature) => runtime.featureAdd(feature));
     await runtime.warm();
     if (runtime.getIsEnded()) return;
+    vrBreadcrumbs.add('VR running');
     this.lastError = null;
     this.stateSet('running');
     this.host.showStatusMessage(backend.kind === 'simulator' ? 'VR simulator started' : 'VR started');
@@ -224,8 +242,28 @@ export class VrSystem {
     runtime.teardown();
     if (this.runtime !== runtime) return;
     this.runtime = null;
+    vrBreadcrumbs.add('session ended');
+    const message = this.stallMessage ?? 'VR stopped';
+    if (this.stallMessage) this.lastError = this.stallMessage;
+    this.stallMessage = null;
     this.stateSet('idle');
-    this.host.showStatusMessage('VR stopped');
+    this.host.showStatusMessage(message);
+  }
+
+  /**
+   * Ends a stalled session and gives the desktop back, even when the headset
+   * runtime never confirms the end.
+   *
+   * @param runtime Runtime of the session.
+   * @param reason Why it stalled.
+   */
+  private sessionStalled(runtime: VrSessionRuntime, reason: string): void {
+    if (this.runtime !== runtime) return;
+    this.stallMessage = `VR stopped: ${reason}. ${VR_SYSTEM_STALL_HINT}`;
+    runtime.end();
+    setTimeout(() => {
+      if (this.runtime === runtime) this.sessionEnded(runtime);
+    }, VR_SYSTEM_STALL_END_MILLISECONDS);
   }
 
   /** Tears down a runtime whose start failed. */

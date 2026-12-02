@@ -19,6 +19,13 @@ export const VR_FRAME_PUMP_HEAVY_MILLISECONDS = 4;
 export const VR_FRAME_PUMP_MAX_HOLD_FRAMES = 6;
 
 /**
+ * Without a headset flush for this long (milliseconds) the editor's frame
+ * callbacks run on the window's own frames instead, so a stalled or late XR
+ * clock never freezes the editor.
+ */
+export const VR_FRAME_PUMP_STALL_MILLISECONDS = 100;
+
+/**
  * Builds a poster that runs work right after the current task through one
  * reused message channel (no timer clamping, no allocation per frame), or a
  * zero timeout where channels are missing.
@@ -72,6 +79,18 @@ export class VrFramePump {
   private originalRequest: Window['requestAnimationFrame'] | null = null;
   private originalCancel: Window['cancelAnimationFrame'] | null = null;
   private flushPosted = false;
+  private lastFlushAt = 0;
+  private realTickId: number | null = null;
+  private isRealTickArming = false;
+  private isBatchRunning = false;
+  private isClockCoupled = false;
+  private readonly realTick = (): void => {
+    this.realTickId = null;
+    if (this.queued.size === 0) return;
+    const isFlowing = this.now() - this.lastFlushAt < VR_FRAME_PUMP_STALL_MILLISECONDS;
+    if (isFlowing && !this.isClockCoupled) return this.realTickArm();
+    this.callbacksRun();
+  };
   private lastFlushMilliseconds = 0;
   private holdFrames = 0;
   private heldFrameCount = 0;
@@ -107,6 +126,7 @@ export class VrFramePump {
     this.realCancel = targetWindow.cancelAnimationFrame.bind(targetWindow);
     targetWindow.requestAnimationFrame = (callback) => this.request(callback);
     targetWindow.cancelAnimationFrame = (handle) => this.cancel(handle);
+    this.lastFlushAt = this.now();
   }
 
   /**
@@ -118,6 +138,9 @@ export class VrFramePump {
     const targetWindow = this.targetWindow;
     const realRequest = this.realRequest;
     if (!targetWindow || !realRequest || !this.originalRequest || !this.originalCancel) return;
+    if (this.realTickId !== null) this.realCancel?.(this.realTickId);
+    this.realTickId = null;
+    this.isClockCoupled = false;
     targetWindow.requestAnimationFrame = this.originalRequest;
     targetWindow.cancelAnimationFrame = this.originalCancel;
     this.originalRequest = null;
@@ -128,6 +151,15 @@ export class VrFramePump {
     const pending = [...this.queued.values()];
     this.queued.clear();
     pending.forEach((callback) => realRequest(callback));
+  }
+
+  /**
+   * Tells whether the XR clock was found riding on window frames.
+   *
+   * @returns True after a headset frame arrived inside a pump callback.
+   */
+  isClockCoupledToWindow(): boolean {
+    return this.isClockCoupled;
   }
 
   /**
@@ -148,6 +180,7 @@ export class VrFramePump {
   request(callback: FrameRequestCallback): number {
     const id = this.nextId++;
     this.queued.set(id, callback);
+    this.realTickArm();
     return id;
   }
 
@@ -164,9 +197,13 @@ export class VrFramePump {
 
   /**
    * Arranges for the queued callbacks to run right after the current task (the
-   * headset frame).
+   * headset frame). A headset frame that arrives from inside one of the pump's
+   * own callbacks means the XR clock rides on window frames (a WebXR polyfill
+   * or emulator); the pump then runs callbacks on real window frames only, so
+   * the two clocks cannot drive each other in a tight loop.
    */
   flushAfterFrame(): void {
+    if (this.isBatchRunning) this.isClockCoupled = true;
     if (this.flushPosted) return;
     this.flushPosted = true;
     this.postFrame(this.flushRun);
@@ -188,13 +225,44 @@ export class VrFramePump {
    * callback does not stop the others.
    */
   flush(): void {
+    this.lastFlushAt = this.now();
     this.tasksRun();
-    if (this.queued.size === 0) return;
+    if (this.queued.size === 0 || this.isClockCoupled) return;
     if (this.holdFrames > 0) {
       this.holdFrames--;
       this.heldFrameCount++;
       return;
     }
+    this.callbacksRun();
+  }
+
+  /**
+   * Asks the window for one real frame that runs the queued callbacks if
+   * headset flushes stop (see VR_FRAME_PUMP_STALL_MILLISECONDS). A patched
+   * window function that calls back into the pump cannot recurse.
+   */
+  private realTickArm(): void {
+    if (this.realTickId !== null || this.isRealTickArming || !this.realRequest) return;
+    this.isRealTickArming = true;
+    try {
+      this.realTickId = this.realRequest(this.realTick);
+    } finally {
+      this.isRealTickArming = false;
+    }
+  }
+
+  /** Runs every frame callback queued so far and measures the batch. */
+  private callbacksRun(): void {
+    this.isBatchRunning = true;
+    try {
+      this.batchRun();
+    } finally {
+      this.isBatchRunning = false;
+    }
+  }
+
+  /** Moves the queued callbacks into a batch and runs it. */
+  private batchRun(): void {
     const started = this.now();
     const batch = this.batch;
     this.queued.forEach(this.batchPush);

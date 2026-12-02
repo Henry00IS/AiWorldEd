@@ -15,6 +15,8 @@ import {
   type VrRenderChoice,
   type VrRenderSettings,
 } from '@/vr/session/vr_render_settings.js';
+import { vrBreadcrumbs, type VrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.js';
+import { webglXrReadyIsOn, webglXrReadySet } from '@/viewports/webgl/webgl_xr_ready.js';
 import type { VrSystem } from '@/vr/vr_system.js';
 import { VR_CONTROLS_HELP, VR_SIM_CONTROLS_HELP, type VrControlsHelpLine } from './vr_controls_help.js';
 
@@ -132,6 +134,11 @@ export class VrDebugMenuTab implements DebugMenuTab {
   private readonly moveButton: HTMLButtonElement;
   private readonly armButton: HTMLButtonElement;
   private readonly renderButtons: HTMLButtonElement[];
+  private readonly xrReadyButton = vrDebugMenuButton(
+    '',
+    'Create the editor view ready for a headset at page load (applies after a reload). Helps PC VR (SteamVR) show the first frame; may wake the VR runtime when the editor opens.',
+    () => this.xrReadyClick(),
+  );
   private unsubscribe: (() => void) | null = null;
 
   /**
@@ -140,11 +147,13 @@ export class VrDebugMenuTab implements DebugMenuTab {
    * @param system VR system.
    * @param comfort Comfort settings.
    * @param render Headset render choices.
+   * @param crumbs Start-up trail of the last VR start.
    */
   constructor(
     private readonly system: VrSystem,
     private readonly comfort: VrComfortSettings = vrComfortSettings,
     private readonly render: VrRenderSettings = vrRenderSettings,
+    private readonly crumbs: VrBreadcrumbs = vrBreadcrumbs,
   ) {
     this.element.style.cssText = 'flex:1;min-height:0;min-width:0;display:flex;flex-direction:column';
     this.body.style.padding = '6px 10px 10px';
@@ -202,6 +211,12 @@ export class VrDebugMenuTab implements DebugMenuTab {
     ];
   }
 
+  /** Switches the "VR-ready view" choice (applies after a reload). */
+  private xrReadyClick(): void {
+    webglXrReadySet(!webglXrReadyIsOn());
+    this.refresh();
+  }
+
   /** Switches the guessed full arms (debug). */
   private armClick(): void {
     vrHandArmDebug.isFullArm = !vrHandArmDebug.isFullArm;
@@ -238,6 +253,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.vignetteButton.textContent = `Comfort Vignette: ${this.comfort.isVignetteOn() ? 'On' : 'Off'}`;
     this.moveButton.textContent = `Stick Walks: ${this.comfort.getMoveDirection() === 'hand' ? 'Where The Left Hand Points' : 'Where You Look'}`;
     this.armButton.textContent = `Full Arms: ${vrHandArmDebug.isFullArm ? 'On' : 'Off'}`;
+    this.xrReadyButton.textContent = `VR-Ready View: ${webglXrReadyIsOn() ? 'On' : 'Off'} (after reload)`;
     vrDebugMenuRenderLabels(this.render.get()).forEach((label, index) => {
       const button = this.renderButtons[index + 1];
       if (button) button.textContent = label;
@@ -308,8 +324,24 @@ export class VrDebugMenuTab implements DebugMenuTab {
     ];
     const error = this.system.getLastError();
     if (error) nodes.push(debugMenuNote(error));
-    nodes.push(...this.statsBuild(), ...this.controlsBuild());
+    nodes.push(...this.statsBuild(), ...this.crumbsBuild(), ...this.controlsBuild());
     return nodes;
+  }
+
+  /**
+   * Builds the steps the last VR start reached (kept across reloads), the first
+   * thing to read when a headset hangs.
+   *
+   * @returns Title and step list, or nothing before the first start.
+   */
+  private crumbsBuild(): HTMLElement[] {
+    const steps = this.crumbs.read();
+    if (steps.length === 0) return [];
+    const list = document.createElement('pre');
+    list.textContent = steps.join('\n');
+    list.style.cssText = 'margin:0;padding:4px 6px;font-size:11px;white-space:pre-wrap;user-select:text';
+    list.style.color = ThemeCss.textColor;
+    return [vrDebugMenuTitle('Last VR Start (Steps Reached, Newest Last)'), list];
   }
 
   /**
@@ -347,7 +379,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
   private renderRowBuild(): HTMLElement {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:2px 0 4px';
-    row.append(...this.renderButtons);
+    row.append(...this.renderButtons, this.xrReadyButton);
     return row;
   }
 

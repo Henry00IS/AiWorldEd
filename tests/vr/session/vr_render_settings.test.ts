@@ -94,8 +94,11 @@ describe('VR headset render settings', () => {
       getController: vi.fn(() => ({ addEventListener: vi.fn(), removeEventListener: vi.fn() })),
       getControllerGrip: vi.fn(() => ({})),
       getHand: vi.fn(() => ({})),
+      setAnimationLoop: vi.fn(),
+      getBaseLayer: () => null,
+      getReferenceSpace: () => null,
     };
-    const renderer = { xr, setAnimationLoop: vi.fn() };
+    const renderer = { xr, getContext: () => ({ getContextAttributes: () => ({ xrCompatible: true }) }) };
     const host = { renderer: () => renderer } as unknown as VrSystemHost;
     const { session, update } = sessionWith([72, 90], 72);
     const settings = new VrRenderSettings(memoryStorage());

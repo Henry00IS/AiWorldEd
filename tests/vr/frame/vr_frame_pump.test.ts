@@ -21,7 +21,8 @@ describe('VrFramePump', () => {
     pump.install(target);
     const callback = vi.fn();
     target.requestAnimationFrame(callback);
-    expect(request).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalledWith(callback);
     expect(pump.getQueuedCount()).toBe(1);
     pump.flushAfterFrame();
     pump.flushAfterFrame();
