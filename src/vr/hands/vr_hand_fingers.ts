@@ -19,6 +19,19 @@ export const VR_HAND_FINGER_CHAINS: readonly (readonly number[])[] = [
 const VR_HAND_FINGER_BONES = 4;
 const VR_HAND_FINGER_START = 0.55;
 
+/**
+ * Where the thumb's tube starts (its first bone runs from the wrist, mostly
+ * under the palm's thumb side, so it rises out of the palm late).
+ */
+const VR_HAND_THUMB_START = 0.8;
+
+/**
+ * The tube's start narrows to this share of its radius, sinking into the palm
+ * instead of ending in an open rim, over this many bones.
+ */
+const VR_HAND_FINGER_ROOT_SHARE = 0.3;
+const VR_HAND_FINGER_ROOT_SPAN = 0.4;
+
 /** Vertices around each ring. */
 const VR_HAND_FINGER_SIDES = 12;
 
@@ -43,7 +56,7 @@ const VR_HAND_NAIL_COLUMNS = 4;
 const VR_HAND_NAIL_ROWS = 3;
 const VR_HAND_NAIL_START = 0.4;
 const VR_HAND_NAIL_ARC = 1.15;
-const VR_HAND_NAIL_LIFT = 1.04;
+const VR_HAND_NAIL_LIFT = 1.07;
 
 /** One ring placement: centre, axis, the ring's back direction and half-axes. */
 interface VrHandRing {
@@ -52,6 +65,22 @@ interface VrHandRing {
   up: THREE.Vector3;
   wide: number;
   thick: number;
+}
+
+/**
+ * Radius of a chain's joint for its tube. The thumb's chain starts at the
+ * wrist, whose radius would swell the thumb's root into a flap, so it takes the
+ * thumb base's radius there.
+ *
+ * @param pose Pose (radii).
+ * @param chain Joint chain.
+ * @param at Joint along the chain.
+ * @returns Radius (meters).
+ */
+export function vrHandChainRadius(pose: VrHandPose, chain: readonly number[], at: number): number {
+  const joint = chain[at] ?? 0;
+  const own = joint === 0 ? (chain[at + 1] ?? 0) : joint;
+  return pose.radii[own] ?? 0;
 }
 
 /**
@@ -213,9 +242,10 @@ export class VrHandFingers {
     }
     const up = index === 0 ? this.thumbBack : this.back;
     const base = index * VR_HAND_FINGER_VERTICES;
-    const span = VR_HAND_FINGER_BONES - VR_HAND_FINGER_START;
+    const start = index === 0 ? VR_HAND_THUMB_START : VR_HAND_FINGER_START;
+    const span = VR_HAND_FINGER_BONES - start;
     for (let ring = 0; ring < VR_HAND_FINGER_BODY_RINGS; ring++) {
-      this.boneRing(pose, chain, VR_HAND_FINGER_START + (span * ring) / (VR_HAND_FINGER_BODY_RINGS - 1), up);
+      this.boneRing(pose, chain, start + (span * ring) / (VR_HAND_FINGER_BODY_RINGS - 1), up, start);
       this.ringWrite(base + ring * VR_HAND_FINGER_SIDES);
     }
     this.capWrite(base, up, pose.radii[chain[VR_HAND_FINGER_BONES] ?? 0] ?? 0.008);
@@ -231,8 +261,9 @@ export class VrHandFingers {
    * @param chain Joint chain.
    * @param at Position along the chain.
    * @param up Back-of-hand direction.
+   * @param start Where the tube starts (its root narrows from there).
    */
-  private boneRing(pose: VrHandPose, chain: readonly number[], at: number, up: THREE.Vector3): void {
+  private boneRing(pose: VrHandPose, chain: readonly number[], at: number, up: THREE.Vector3, start: number): void {
     const last = VR_HAND_FINGER_BONES - 1;
     const bone = Math.min(last, Math.floor(at));
     const blend = at - bone;
@@ -243,11 +274,12 @@ export class VrHandFingers {
       .lerp(this.segment[neighbour] ?? up, Math.abs(blend - 0.5))
       .normalize();
     const radius = THREE.MathUtils.lerp(
-      pose.radii[chain[bone] ?? 0] ?? 0,
-      pose.radii[chain[bone + 1] ?? 0] ?? 0,
+      vrHandChainRadius(pose, chain, bone),
+      vrHandChainRadius(pose, chain, bone + 1),
       blend,
     );
-    this.ringShape(up, radius);
+    const rise = THREE.MathUtils.smoothstep(at, start, start + VR_HAND_FINGER_ROOT_SPAN);
+    this.ringShape(up, radius * THREE.MathUtils.lerp(VR_HAND_FINGER_ROOT_SHARE, 1, rise));
   }
 
   /**

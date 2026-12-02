@@ -67,7 +67,9 @@ The gestures never use a palm turned toward your face, which is the headset's ow
 
 ## Your arms
 
-Each hand carries a sleeved arm. The headset doesn't track elbows or shoulders, so the editor estimates them. The shoulders sit under your head, and the elbow hangs below the line from shoulder to hand. The wrist bends at most 60°, so the forearm always runs back toward your body. The upper sleeve fades out close to your eyes, so it never fills the view.
+Each hand shows a short sleeve, about 16 cm of forearm, that dissolves toward the elbow. The headset doesn't track elbows, so the editor estimates where the elbow hangs and points the forearm at it. The wrist bends at most 60°, so the forearm always runs back toward your body. When a fingertip presses a key or a button, it glows.
+
+**Debug Menu > VR > Full Arms** draws a guessed full arm instead, with an upper sleeve up to an estimated shoulder. It's for checking the arm estimate, is off by default, and isn't remembered.
 
 ## Comfort
 

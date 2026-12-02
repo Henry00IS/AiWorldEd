@@ -51,4 +51,16 @@ describe('vrHandPalmRimHalf', () => {
     expect(vrHandPalmRimHalf(0)).toBeGreaterThan(rim);
     expect(vrHandPalmRimHalf(9)).toBeGreaterThan(vrHandPalmRimHalf(0));
   });
+  it('rounds its edge: the faces end inside an edge ring that runs through the rim', () => {
+    const palm = new VrHandPalm(new THREE.MeshBasicMaterial());
+    palm.update(poseOpen('right'));
+    const position = palm.mesh.geometry.getAttribute('position');
+    const rimCount = (position.count - 2) / 5;
+    const edge = new THREE.Vector3().fromBufferAttribute(position, 4 * rimCount + 2 + 3);
+    const back = new THREE.Vector3().fromBufferAttribute(position, 3);
+    const front = new THREE.Vector3().fromBufferAttribute(position, rimCount + 3);
+    const middle = back.clone().add(front).multiplyScalar(0.5);
+    expect(edge.distanceTo(middle)).toBeGreaterThan(0.005);
+    expect(edge.distanceTo(back)).toBeLessThan(0.02);
+  });
 });

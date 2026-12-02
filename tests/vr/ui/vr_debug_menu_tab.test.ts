@@ -3,6 +3,7 @@ import { VrDebugMenuTab, vrDebugMenuStatsRows } from '@/vr/ui/vr_debug_menu_tab.
 import { VrSystem } from '@/vr/vr_system.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import { VR_SUPPORT_MESSAGES } from '@/vr/session/vr_session_support.js';
+import { vrHandArmDebug } from '@/vr/hands/vr_hand_arm_debug.js';
 import { VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
 
 /**
@@ -59,6 +60,22 @@ describe('VrDebugMenuTab comfort', () => {
     button()?.click();
     expect(comfort.isVignetteOn()).toBe(true);
     expect(button()?.textContent).toBe('Comfort Vignette: On');
+    tab.dispose();
+  });
+});
+
+describe('VrDebugMenuTab full arms', () => {
+  it('switches the guessed full arms for debugging, off by default', () => {
+    const tab = new VrDebugMenuTab(systemWithoutXr(), new VrComfortSettings(null));
+    tab.show();
+    const button = () =>
+      [...tab.element.querySelectorAll('button')].find((item) => item.textContent?.startsWith('Full Arms'));
+    expect(button()?.textContent).toBe('Full Arms: Off');
+    button()?.click();
+    expect(vrHandArmDebug.isFullArm).toBe(true);
+    expect(button()?.textContent).toBe('Full Arms: On');
+    button()?.click();
+    expect(vrHandArmDebug.isFullArm).toBe(false);
     tab.dispose();
   });
 });

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { VrHandFingers } from '@/vr/hands/vr_hand_fingers.js';
+import { VR_HAND_FINGER_CHAINS, VrHandFingers, vrHandChainRadius } from '@/vr/hands/vr_hand_fingers.js';
 import { VrHandPose } from '@/vr/hands/vr_hand_pose.js';
 import { VrHandPoseProcedural } from '@/vr/hands/vr_hand_pose_procedural.js';
 import { vrInputValuesIdle } from '@/vr/input/vr_input_hand.js';
@@ -64,5 +64,17 @@ describe('VrHandFingers', () => {
     expect(lit(perChain - 1)).toBe(false);
     expect(lit(perChain)).toBe(false);
     fingers.dispose();
+  });
+});
+
+describe('vrHandChainRadius', () => {
+  it("gives the thumb's root the thumb base's radius instead of the wrist's", () => {
+    const pose = new VrHandPose();
+    pose.jointSet(0, new THREE.Vector3(), 0.03);
+    pose.jointSet(1, new THREE.Vector3(), 0.012);
+    pose.jointSet(5, new THREE.Vector3(), 0.011);
+    const [thumb, index] = VR_HAND_FINGER_CHAINS;
+    expect(vrHandChainRadius(pose, thumb ?? [], 0)).toBeCloseTo(0.012);
+    expect(vrHandChainRadius(pose, index ?? [], 0)).toBeCloseTo(0.011);
   });
 });

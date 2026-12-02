@@ -47,11 +47,12 @@ export class VrHand {
    * @param deltaSeconds Frame time.
    * @param shoulder Estimated shoulder joint (world) for the drawn forearm, or
    *   null.
+   * @param isFullArm Whether to draw the guessed full arm (debug).
    */
-  update(deltaSeconds: number, shoulder: THREE.Vector3 | null = null): void {
+  update(deltaSeconds: number, shoulder: THREE.Vector3 | null = null, isFullArm = false): void {
     this.poseUpdate(deltaSeconds);
     this.actionsUpdate();
-    this.view.update(this.pose, shoulder);
+    this.view.update(this.pose, shoulder, isFullArm);
   }
 
   /**

@@ -15,9 +15,9 @@ const VR_HAND_WRIST_PROFILE: readonly [number, number, number][] = [
   [0.72, 0.55, -0.2],
   [0.78, 0.62, -0.08],
   [0.88, 0.76, 0.06],
-  [0.97, 0.9, 0.2],
-  [1.03, 1.03, 0.35],
-  [1.1, 1.08, 0.5],
+  [0.95, 0.9, 0.2],
+  [0.98, 0.96, 0.35],
+  [1.0, 0.98, 0.5],
 ];
 
 /**
@@ -25,15 +25,15 @@ const VR_HAND_WRIST_PROFILE: readonly [number, number, number][] = [
  * then the loose body widening toward the elbow.
  */
 const VR_HAND_SLEEVE_PROFILE: readonly [number, number][] = [
-  [1.04, -0.43],
-  [1.07, -0.49],
-  [1.14, -0.5],
-  [1.2, -0.47],
-  [1.22, -0.41],
-  [1.2, -0.35],
-  [1.24, -0.15],
-  [1.31, 0.15],
-  [1.4, 0.5],
+  [1.0, -0.43],
+  [1.03, -0.49],
+  [1.08, -0.5],
+  [1.12, -0.47],
+  [1.13, -0.42],
+  [1.11, -0.36],
+  [1.13, -0.15],
+  [1.16, 0.15],
+  [1.2, 0.5],
 ];
 
 /**
@@ -55,7 +55,7 @@ const VR_HAND_UPPER_SLEEVE_PROFILE: readonly [number, number][] = [
 ];
 
 /** Fold depth of the sleeve fabric (share of its radius). */
-const VR_HAND_SLEEVE_FOLD = 0.07;
+const VR_HAND_SLEEVE_FOLD = 0.045;
 
 /** Darkest shade of the lining and fold valleys (ambient occlusion). */
 const VR_HAND_SLEEVE_SHADE = 0.55;
@@ -179,7 +179,7 @@ export function vrHandSleeveGeometry(): THREE.BufferGeometry {
  * @returns Shade from the darkest shade to 1.
  */
 function vrHandSleeveShade(radius: number, fold: number): number {
-  const lining = 1 - THREE.MathUtils.smoothstep(radius, 1.05, 1.15);
+  const lining = 1 - THREE.MathUtils.smoothstep(radius, 1.01, 1.09);
   const valley = Math.max(0, -fold) * 0.5;
   return Math.max(VR_HAND_SLEEVE_SHADE, 1 - lining * (1 - VR_HAND_SLEEVE_SHADE) - valley);
 }

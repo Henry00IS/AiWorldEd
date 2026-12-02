@@ -59,7 +59,7 @@ describe('VR forearm geometry', () => {
 
   it('rolls the sleeve hem over a darker lining and widens the cloth toward the elbow', () => {
     const sleeve = vrHandSleeveGeometry();
-    expect(radiusAt(sleeve, -0.43)).toBeLessThan(radiusAt(sleeve, -0.41));
+    expect(radiusAt(sleeve, -0.43)).toBeGreaterThan(radiusAt(sleeve, -0.36));
     expect(radiusAt(sleeve, 0.5)).toBeGreaterThan(radiusAt(sleeve, -0.35));
     const [darkest] = shadeRange(sleeve);
     expect(darkest).toBeLessThan(0.65);

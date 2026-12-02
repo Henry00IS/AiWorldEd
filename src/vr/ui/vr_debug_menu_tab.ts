@@ -4,6 +4,7 @@ import { styleFloatingPanelChromeButton } from '@/ui/floating_panel/panel_floati
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import type { VrFrameStatsSnapshot } from '@/vr/frame/vr_frame_stats.js';
 import { vrComfortSettings, type VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
+import { vrHandArmDebug } from '@/vr/hands/vr_hand_arm_debug.js';
 import type { VrSystem } from '@/vr/vr_system.js';
 import { VR_CONTROLS_HELP, VR_SIM_CONTROLS_HELP, type VrControlsHelpLine } from './vr_controls_help.js';
 
@@ -100,6 +101,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
   private readonly toggleButton: HTMLButtonElement;
   private readonly simulateButton: HTMLButtonElement;
   private readonly vignetteButton: HTMLButtonElement;
+  private readonly armButton: HTMLButtonElement;
   private unsubscribe: (() => void) | null = null;
 
   /**
@@ -128,6 +130,17 @@ export class VrDebugMenuTab implements DebugMenuTab {
       'Narrow the view while the stick or the grapple moves you (helps against motion sickness)',
       () => this.comfort.vignetteSet(!this.comfort.isVignetteOn()),
     );
+    this.armButton = vrDebugMenuButton(
+      'Full Arms: Off',
+      'Debug: draw a guessed full arm to an estimated shoulder instead of the short sleeve',
+      () => this.armClick(),
+    );
+  }
+
+  /** Switches the guessed full arms (debug). */
+  private armClick(): void {
+    vrHandArmDebug.isFullArm = !vrHandArmDebug.isFullArm;
+    this.refresh();
   }
 
   /** Starts listening and builds the contents. */
@@ -157,6 +170,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.simulateButton.textContent = this.isSimulating() ? 'Stop Simulator' : 'Start Simulator';
     this.simulateButton.disabled = this.system.getState() !== 'idle' && !this.isSimulating();
     this.vignetteButton.textContent = `Comfort Vignette: ${this.comfort.isVignetteOn() ? 'On' : 'Off'}`;
+    this.armButton.textContent = `Full Arms: ${vrHandArmDebug.isFullArm ? 'On' : 'Off'}`;
     this.body.replaceChildren(...this.sectionsBuild());
     this.scroll.sync();
   }
@@ -244,7 +258,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
   private comfortBuild(): HTMLElement {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:8px;align-items:center;padding:4px 0';
-    row.append(this.vignetteButton);
+    row.append(this.vignetteButton, this.armButton);
     return row;
   }
 

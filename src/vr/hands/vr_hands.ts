@@ -3,6 +3,7 @@ import type { VrHandSlots } from '@/vr/input/vr_hand_slots.js';
 import type { VrHandedness } from '@/vr/input/vr_hand_slot.js';
 import * as THREE from 'three';
 import { VrHand } from './vr_hand.js';
+import { vrHandArmDebug } from './vr_hand_arm_debug.js';
 import { vrHandShoulder } from './vr_hand_forearm.js';
 
 /** Where the head is and faces (world), for the arms' shoulders. */
@@ -56,8 +57,8 @@ export class VrHands {
   }
 
   /**
-   * Updates both hands, their forearms reaching back to shoulders under the
-   * head when it is known.
+   * Updates both hands, their forearms pointing back toward elbows under
+   * shoulders estimated from the head when it is known.
    *
    * @param deltaSeconds Frame time.
    * @param head Head (the rig), or null.
@@ -70,8 +71,9 @@ export class VrHands {
     }
     head.copyHeadWorldTo(this.head);
     head.camera.getWorldQuaternion(this.turn);
-    this.left.update(deltaSeconds, vrHandShoulder(this.head, this.turn, 'left', this.leftShoulder));
-    this.right.update(deltaSeconds, vrHandShoulder(this.head, this.turn, 'right', this.rightShoulder));
+    const isFullArm = vrHandArmDebug.isFullArm;
+    this.left.update(deltaSeconds, vrHandShoulder(this.head, this.turn, 'left', this.leftShoulder), isFullArm);
+    this.right.update(deltaSeconds, vrHandShoulder(this.head, this.turn, 'right', this.rightShoulder), isFullArm);
   }
 
   /** Removes both drawn hands. */

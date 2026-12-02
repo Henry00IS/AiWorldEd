@@ -9,7 +9,8 @@ import type { VrHandPose } from './vr_hand_pose.js';
 import { VrHandPalm } from './vr_hand_palm.js';
 import { VR_HAND_FOREARM_LENGTH, VR_HAND_UPPER_ARM_LENGTH, vrHandElbow, vrHandForearmAxis } from './vr_hand_forearm.js';
 import { vrHandSleeveGeometry, vrHandUpperSleeveGeometry, vrHandWristGeometry } from './vr_hand_forearm_geometry.js';
-import { vrHandSleeveNormalMap } from './vr_hand_sleeve_texture.js';
+import { vrHandSkinMaterial, vrHandSleeveMaterial } from './vr_hand_materials.js';
+import { VrHandTipGlow } from './vr_hand_tip_glow.js';
 import { VrHandWristSkin, type VrHandWristFrame } from './vr_hand_wrist_skin.js';
 
 /**
@@ -18,14 +19,17 @@ import { VrHandWristSkin, type VrHandWristFrame } from './vr_hand_wrist_skin.js'
  */
 const VR_HAND_WRIST_LENGTH = 0.048;
 const VR_HAND_WRIST_WIDE = 0.026;
-const VR_HAND_WRIST_THICK = 0.018;
+const VR_HAND_WRIST_THICK = 0.0165;
 
 /** How far the wrist reaches into the palm's heel (hides its open end). */
 const VR_HAND_WRIST_TUCK = 0.02;
 
-/** Sleeve over the forearm, its hem this far behind the wrist joint. */
+/**
+ * Sleeve over the forearm, its hem this far behind the wrist joint, and how
+ * long the short sleeve runs before it has dissolved.
+ */
 const VR_HAND_SLEEVE_START = 0.02;
-const VR_HAND_SLEEVE_LENGTH = 0.2;
+const VR_HAND_SLEEVE_LENGTH = 0.16;
 
 /** How far the upper sleeve's elbow cap reaches over the forearm sleeve's end. */
 const VR_HAND_ELBOW_OVERLAP = 0.045;
@@ -33,88 +37,19 @@ const VR_HAND_ELBOW_OVERLAP = 0.045;
 /** How far short of the elbow the forearm sleeve ends (inside the elbow cap). */
 const VR_HAND_SLEEVE_ELBOW_GAP = 0.01;
 
-/** Upper sleeve: round, its radius scale on the wrist half-width. */
-const VR_HAND_UPPER_GIRTH = 1;
-const VR_HAND_UP_AXIS = new THREE.Vector3(0, 1, 0);
-
 /**
- * Sleeve cloth: a dark blue knit, matte, with a soft fabric sheen at grazing
- * angles.
+ * Upper sleeve of the debug full arm: round, its radius scale on the wrist
+ * half-width.
  */
-const VR_HAND_SLEEVE_COLOR = 0x2c3646;
-const VR_HAND_SLEEVE_ROUGHNESS = 0.88;
-const VR_HAND_SLEEVE_SHEEN = 0x8ea4c8;
-const VR_HAND_SLEEVE_NORMAL_SCALE = 0.35;
-
-/** View distances where the sleeve cloth starts and finishes fading in (meters). */
-const VR_HAND_SLEEVE_FADE_NEAR = 0.12;
-const VR_HAND_SLEEVE_FADE_FAR = 0.32;
-
-/** Skin: slightly glossy with a warm glow standing in for light under the skin. */
-const VR_HAND_SKIN_ROUGHNESS = 0.52;
-const VR_HAND_SKIN_GLOW = 0x5a2412;
-const VR_HAND_SKIN_GLOW_INTENSITY = 0.18;
+const VR_HAND_UPPER_GIRTH = 1.15;
+const VR_HAND_UP_AXIS = new THREE.Vector3(0, 1, 0);
 
 /** Nails: paler and shinier than the skin. */
 const VR_HAND_NAIL_COLOR = 0xf0c4b4;
 const VR_HAND_NAIL_ROUGHNESS = 0.28;
 
-/**
- * Builds a skin material.
- *
- * @param color Base color.
- * @param hasVertexColors Whether it reads vertex colors.
- * @returns Material.
- */
-function vrHandSkinMaterial(color: number, hasVertexColors: boolean): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color,
-    roughness: VR_HAND_SKIN_ROUGHNESS,
-    metalness: 0,
-    emissive: VR_HAND_SKIN_GLOW,
-    emissiveIntensity: VR_HAND_SKIN_GLOW_INTENSITY,
-    vertexColors: hasVertexColors,
-  });
-}
-
-/**
- * Builds the sleeve cloth material (seen from inside at the hem too).
- *
- * @param isNearFading Whether the cloth fades out close to the eyes (the upper
- *   sleeve, which passes right by the headset).
- * @returns Material.
- */
-function vrHandSleeveMaterial(isNearFading: boolean): THREE.MeshPhysicalMaterial {
-  const material = new THREE.MeshPhysicalMaterial({
-    color: VR_HAND_SLEEVE_COLOR,
-    roughness: VR_HAND_SLEEVE_ROUGHNESS,
-    metalness: 0,
-    sheen: 1,
-    sheenRoughness: 0.55,
-    sheenColor: VR_HAND_SLEEVE_SHEEN,
-    normalMap: vrHandSleeveNormalMap(),
-    normalScale: new THREE.Vector2(VR_HAND_SLEEVE_NORMAL_SCALE, VR_HAND_SLEEVE_NORMAL_SCALE),
-    vertexColors: true,
-    side: THREE.DoubleSide,
-    transparent: isNearFading,
-  });
-  if (isNearFading) material.onBeforeCompile = vrHandSleeveNearFade;
-  return material;
-}
-
-/**
- * Makes the sleeve cloth dissolve close to the eyes (an arm passing right by
- * the headset reads as a huge dark shape): a smooth fade by view distance.
- *
- * @param shader Shader about to compile.
- */
-export function vrHandSleeveNearFade(shader: { fragmentShader: string }): void {
-  const fade = `diffuseColor.a *= smoothstep(${VR_HAND_SLEEVE_FADE_NEAR.toFixed(3)}, ${VR_HAND_SLEEVE_FADE_FAR.toFixed(3)}, length(vViewPosition));`;
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <alphahash_fragment>',
-    `${fade}\n#include <alphahash_fragment>`,
-  );
-}
+/** Lit fingertip skin: a bright warm orange. */
+const VR_HAND_TIP_LIT = 0xffa060;
 
 /**
  * Builds the wrist piece's frame record, sized like the wrist.
@@ -134,9 +69,10 @@ function vrHandWristFrameNew(origin: THREE.Vector3): VrHandWristFrame {
 
 /**
  * Draws a hand from its tracked pose as one continuous body: a palm shell,
- * smooth finger tubes with rounded tips and nails, the wrist and a sleeve. Five
- * draws per hand, rebuilt each frame without allocating. Fingertips can glow
- * orange (a key or widget under them).
+ * smooth finger tubes with rounded tips and nails, the wrist and a short sleeve
+ * that dissolves toward the elbow (a debug switch draws a guessed full arm
+ * instead). Rebuilt each frame without allocating. Fingertips can glow orange
+ * (a key or widget under them).
  */
 export class VrHandView {
   private readonly group = new THREE.Group();
@@ -146,7 +82,8 @@ export class VrHandView {
   private readonly sleeve: THREE.Mesh;
   private readonly upperSleeve: THREE.Mesh;
   private readonly skin = new THREE.Color(VR_THEME.skin);
-  private readonly glow = new THREE.Color(VR_THEME.accent);
+  private readonly glow = new THREE.Color(VR_HAND_TIP_LIT);
+  private readonly tipGlow = new VrHandTipGlow(VR_THEME.accent);
   private readonly origin = new THREE.Vector3();
   private readonly along = new THREE.Vector3();
   private readonly back = new THREE.Vector3();
@@ -178,10 +115,11 @@ export class VrHandView {
     this.wrist.frustumCulled = false;
     this.wristSkin = new VrHandWristSkin(this.wrist.geometry);
     this.wristFrame = vrHandWristFrameNew(this.origin);
-    this.sleeve = new THREE.Mesh(vrHandSleeveGeometry(), vrHandSleeveMaterial(false));
-    this.upperSleeve = new THREE.Mesh(vrHandUpperSleeveGeometry(), vrHandSleeveMaterial(true));
+    this.sleeve = new THREE.Mesh(vrHandSleeveGeometry(), vrHandSleeveMaterial('back'));
+    this.upperSleeve = new THREE.Mesh(vrHandUpperSleeveGeometry(), vrHandSleeveMaterial('near'));
     this.group.name = 'VR Hand';
-    this.group.add(this.fingers.skin, this.fingers.nails, this.palm.mesh, this.wrist, this.sleeve, this.upperSleeve);
+    this.group.add(this.fingers.skin, this.fingers.nails, this.palm.mesh, this.wrist, this.sleeve);
+    this.group.add(this.upperSleeve, this.tipGlow.mesh);
     this.group.visible = false;
     layer.helperAdd(this.group);
   }
@@ -192,13 +130,16 @@ export class VrHandView {
    * @param pose Hand pose (hidden when not valid).
    * @param shoulder Estimated shoulder joint (world), or null to run the
    *   forearm straight back from the hand.
+   * @param isFullArm Whether to draw the guessed full arm (debug).
    */
-  update(pose: VrHandPose, shoulder: THREE.Vector3 | null = null): void {
+  update(pose: VrHandPose, shoulder: THREE.Vector3 | null = null, isFullArm = false): void {
     this.group.visible = pose.isValid();
     if (!this.group.visible) return;
     this.fingers.update(pose);
     this.palm.update(pose);
-    this.forearmPlace(pose, shoulder);
+    this.tipGlow.update(pose);
+    this.forearmPlace(pose, shoulder, isFullArm && shoulder !== null);
+    this.upperArmPlace(isFullArm ? shoulder : null);
   }
 
   /**
@@ -208,6 +149,8 @@ export class VrHandView {
    * @param isLit Whether it glows.
    */
   tipLight(tip: number, isLit: boolean): void {
+    if (this.tipGlow.isLit(tip) === isLit) return;
+    this.tipGlow.set(tip, isLit);
     this.fingers.tipColor(tip, isLit ? this.glow : this.skin);
   }
 
@@ -218,8 +161,10 @@ export class VrHandView {
    *
    * @param pose Hand pose.
    * @param shoulder Shoulder joint, or null.
+   * @param isToElbow Whether the sleeve runs all the way to the elbow (full
+   *   arm).
    */
-  private forearmPlace(pose: VrHandPose, shoulder: THREE.Vector3 | null): void {
+  private forearmPlace(pose: VrHandPose, shoulder: THREE.Vector3 | null, isToElbow: boolean): void {
     pose.copyJointTo(VR_HAND_WRIST, this.origin);
     pose.copyJointTo(VR_HAND_MIDDLE_PROXIMAL, this.handAlong).sub(this.origin).normalize().negate();
     vrHandPalmNormal(pose, this.handedness, this.palmBack).negate();
@@ -231,11 +176,10 @@ export class VrHandView {
     this.basisAlong(this.forearm);
     this.wristFrame.forearm.copy(this.basis);
     this.wristSkin.update(this.wristFrame);
-    const sleeve = shoulder
+    const sleeve = isToElbow
       ? VR_HAND_FOREARM_LENGTH - VR_HAND_SLEEVE_START - VR_HAND_SLEEVE_ELBOW_GAP
       : VR_HAND_SLEEVE_LENGTH;
     this.segmentPlace(this.sleeve, VR_HAND_SLEEVE_START + sleeve / 2, sleeve, 1);
-    this.upperArmPlace(shoulder);
   }
 
   /**
@@ -252,8 +196,8 @@ export class VrHandView {
   }
 
   /**
-   * Runs the upper sleeve from the end of the drawn forearm all the way to the
-   * shoulder (hidden without a shoulder).
+   * Runs the debug full arm's upper sleeve from the end of the drawn forearm
+   * all the way to the shoulder (hidden without one).
    *
    * @param shoulder Shoulder joint, or null.
    */
@@ -299,10 +243,7 @@ export class VrHandView {
     }
     this.fingers.dispose();
     this.palm.dispose();
-    this.wrist.geometry.dispose();
-    for (const cloth of [this.sleeve, this.upperSleeve]) {
-      cloth.geometry.dispose();
-      if (cloth.material instanceof THREE.MeshPhysicalMaterial) cloth.material.normalMap?.dispose();
-    }
+    this.tipGlow.dispose();
+    for (const mesh of [this.wrist, this.sleeve, this.upperSleeve]) mesh.geometry.dispose();
   }
 }
