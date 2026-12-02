@@ -7,14 +7,17 @@ import {
 import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
 
 /**
- * Borrows a perspective viewport's camera while VR runs: its fly controls are
- * and orientation arrows are switched off, VR places the camera (pointer
- * picking and gizmo sizing follow it), and the original pose and field of view
- * come back afterwards.
+ * Borrows a perspective viewport's camera while VR runs: its fly controls and
+ * orientation arrows are switched off, VR places the camera (pointer picking
+ * and gizmo sizing follow it), and the original pose, field of view, fly
+ * controls and arrows come back afterwards exactly as they were.
  */
 export class VrViewportCameraLease {
   private readonly snapshot: PlayerCameraPoseSnapshot;
   private readonly fov: number;
+  private readonly wasFlying: boolean;
+  private readonly wasWidgetShown: boolean;
+  private isReleased = false;
 
   /**
    * Borrows the viewport's camera.
@@ -25,6 +28,8 @@ export class VrViewportCameraLease {
     const camera = viewport.getCamera();
     this.snapshot = playerCameraCapturePose(camera);
     this.fov = camera.fov;
+    this.wasFlying = viewport.getFlyingCameraEnabled();
+    this.wasWidgetShown = viewport.getCameraWidgetShown();
     viewport.setFlyingCameraEnabled(false);
     viewport.setCameraWidgetShown(false);
   }
@@ -56,14 +61,19 @@ export class VrViewportCameraLease {
     camera.updateMatrixWorld(true);
   }
 
-  /** Gives the camera its pose, field of view and fly controls back. */
+  /**
+   * Gives the camera its pose, field of view, fly controls and arrows back
+   * (once).
+   */
   release(): void {
+    if (this.isReleased) return;
+    this.isReleased = true;
     const camera = this.viewport.getCamera();
     playerCameraRestorePose(camera, this.snapshot);
     camera.fov = this.fov;
     camera.updateProjectionMatrix();
     this.viewport.syncFlyingCameraOrientation();
-    this.viewport.setFlyingCameraEnabled(true);
-    this.viewport.setCameraWidgetShown(true);
+    this.viewport.setFlyingCameraEnabled(this.wasFlying);
+    this.viewport.setCameraWidgetShown(this.wasWidgetShown);
   }
 }

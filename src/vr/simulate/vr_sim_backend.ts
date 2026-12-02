@@ -33,6 +33,7 @@ export class VrSimBackend implements VrSessionBackend {
   private handle: number | null = null;
   private readonly endedListeners: (() => void)[] = [];
   private isRunning = false;
+  private visibilityUnbind: (() => void) | null = null;
 
   /**
    * Prepares the simulator (takes the browser's own frame requests before the
@@ -134,6 +135,19 @@ export class VrSimBackend implements VrSessionBackend {
     this.endedListeners.push(listener);
   }
 
+  /**
+   * Listens for the editor's tab being hidden or shown (the simulator's
+   * stand-in for the headset losing focus).
+   *
+   * @param listener Called with true when shown again, false when hidden.
+   */
+  onVisibility(listener: (isVisible: boolean) => void): void {
+    const document = this.host.targetWindow.document;
+    const onChange = (): void => listener(document.visibilityState === 'visible');
+    document.addEventListener('visibilitychange', onChange);
+    this.visibilityUnbind = () => document.removeEventListener('visibilitychange', onChange);
+  }
+
   /** @inheritdoc */
   stop(): void {
     this.isRunning = false;
@@ -141,5 +155,7 @@ export class VrSimBackend implements VrSessionBackend {
     this.handle = null;
     this.input?.dispose();
     this.input = null;
+    this.visibilityUnbind?.();
+    this.visibilityUnbind = null;
   }
 }

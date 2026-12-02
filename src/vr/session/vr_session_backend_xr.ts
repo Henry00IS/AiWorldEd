@@ -23,6 +23,7 @@ export class VrSessionBackendXr implements VrSessionBackend {
   ) {}
 
   private unsubscribe: (() => void) | null = null;
+  private visibilityUnbind: (() => void) | null = null;
 
   /** @inheritdoc */
   async start(rig: VrRig, frame: (time: number) => void): Promise<VrHandSlots> {
@@ -62,9 +63,18 @@ export class VrSessionBackendXr implements VrSessionBackend {
   }
 
   /** @inheritdoc */
+  onVisibility(listener: (isVisible: boolean) => void): void {
+    const onChange = (): void => listener(this.session.visibilityState === 'visible');
+    this.session.addEventListener('visibilitychange', onChange);
+    this.visibilityUnbind = () => this.session.removeEventListener('visibilitychange', onChange);
+  }
+
+  /** @inheritdoc */
   stop(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.visibilityUnbind?.();
+    this.visibilityUnbind = null;
     this.host.renderer().setAnimationLoop(null);
   }
 

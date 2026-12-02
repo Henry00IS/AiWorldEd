@@ -52,6 +52,7 @@ export class VrSessionRuntime {
   private lastTime: number | null = null;
   private context = {} as VrFrameContext;
   private isEnded = false;
+  private isDesktopTaken = false;
 
   /**
    * Prepares a runtime for a session.
@@ -79,15 +80,23 @@ export class VrSessionRuntime {
   }
 
   /**
-   * Hands the session to the renderer and starts the headset frame loop.
+   * Hands the session to the renderer and starts the headset frame loop. A
+   * desktop tool caught mid-operation (an extrude, a gizmo drag) is cancelled
+   * first, as Esc would. When the session ended while it was opening, the slots
+   * are freed and nothing more is taken from the editor.
    *
    * @returns Resolves once the first frame can run.
    */
   async start(): Promise<void> {
+    if (this.host.desktopModalCancel?.()) this.host.showStatusMessage('Cancelled the desktop tool for VR');
     this.host.helperAdd(this.rig.root);
     this.host.helperAdd(this.helpers);
-    this.slots = await this.backend.start(this.rig, (time) => this.frame(time));
-    this.hands = new VrHands(this.slots, this.layer);
+    const slots = await this.backend.start(this.rig, (time) => this.frame(time));
+    if (this.isEnded) return slots.dispose();
+    this.slots = slots;
+    this.backend.onVisibility((isVisible) => slots.blurSet(!isVisible));
+    this.hands = new VrHands(slots, this.layer);
+    this.isDesktopTaken = true;
     this.player.setExternalPlay(this.locomotion.body);
     this.spawnPlace();
     this.pump.install(this.host.targetWindow);
@@ -108,11 +117,13 @@ export class VrSessionRuntime {
   }
 
   /**
-   * Adds a feature updated every frame after the body moved.
+   * Adds a feature updated every frame after the body moved (disposed right
+   * away when the session already ended).
    *
    * @param feature Feature.
    */
   featureAdd(feature: VrFeature): void {
+    if (this.isEnded) return feature.dispose();
     this.features.push(feature);
   }
 
@@ -229,8 +240,14 @@ export class VrSessionRuntime {
     this.locomotion.dispose();
     this.host.helperRemove(this.rig.root);
     this.host.helperRemove(this.helpers);
-    this.player.setExternalPlay(null);
     this.lease.release();
+    if (this.isDesktopTaken) this.desktopGiveBack();
+  }
+
+  /** Gives the editor back what start took: play, frames, overlays and CSG time. */
+  private desktopGiveBack(): void {
+    this.isDesktopTaken = false;
+    this.player.setExternalPlay(null);
     this.pump.uninstall();
     this.host.desktopOverlaysShow?.(true);
     this.host.liveCsgBudgetSet?.(null);

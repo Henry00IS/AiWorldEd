@@ -147,6 +147,15 @@ export class Viewport3D extends ViewportBase {
   }
 
   /**
+   * Tells whether the flying camera controller may run.
+   *
+   * @returns True when fly navigation is enabled.
+   */
+  getFlyingCameraEnabled(): boolean {
+    return this.flyingCamera.getEnabled();
+  }
+
+  /**
    * Sets the world group reference for object collection.
    *
    * @param group The world group containing scene objects.
@@ -500,6 +509,15 @@ export class Viewport3D extends ViewportBase {
    */
   setCameraWidgetShown(isShown: boolean): void {
     this.isCameraWidgetShown = isShown;
+  }
+
+  /**
+   * Tells whether the camera orientation arrows are drawn.
+   *
+   * @returns True when shown.
+   */
+  getCameraWidgetShown(): boolean {
+    return this.isCameraWidgetShown;
   }
 
   getCameraWidget(): CameraWidget {

@@ -113,9 +113,12 @@ export class VrHand {
     this.displayFilter.reset();
   }
 
-  /** Merges buttons and gestures into select and grab. */
+  /**
+   * Merges buttons and gestures into select and grab (gestures are ignored
+   * while the session is not focused: a pinch then belongs to the system).
+   */
   private actionsUpdate(): void {
-    const tracked = this.pose.source === 'tracked';
+    const tracked = this.pose.source === 'tracked' && !this.slot.isInputBlurred();
     this.isPinching = tracked && vrHandGesturePinch(this.pose, this.isPinching);
     this.isFist = tracked && !this.isPinching && vrHandGestureFist(this.pose, this.isFist);
     this.select.set(this.isPinching || this.slot.input.isHeld('trigger'));

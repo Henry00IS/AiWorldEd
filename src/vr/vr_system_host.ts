@@ -63,6 +63,13 @@ export interface VrSystemHost {
    * for the desktop's one-piece rebuild.
    */
   liveCsgBudgetSet?: (budgetMs: number | null) => void;
+  /**
+   * Cancels a desktop tool caught mid-operation (a single-use tool such as an
+   * extrude, or a gizmo drag), as Esc would, before VR takes the input.
+   *
+   * @returns True when something was cancelled.
+   */
+  desktopModalCancel?: () => boolean;
   /** Background color of the headset view. */
   clearColor: () => number;
 }

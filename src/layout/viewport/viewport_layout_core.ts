@@ -1348,9 +1348,26 @@ export abstract class ViewportLayoutCore {
         ),
         desktopOverlaysShow: (isShown) => this.cadRulerSystem.setSuspended(!isShown),
         liveCsgBudgetSet: (budgetMs) => this.solidModelController?.setLiveBudget(budgetMs),
+        desktopModalCancel: () => this.vrDesktopModalCancel(),
       },
       this.aiCaptureDebugPanel,
     );
+  }
+
+  /**
+   * Cancels a desktop tool caught mid-operation before VR takes the input: a
+   * gizmo drag, or a single-use tool such as an extrude (as Esc would; the
+   * selection stays).
+   *
+   * @returns True when something was cancelled.
+   */
+  protected vrDesktopModalCancel(): boolean {
+    const system = this.toolEditorSystem;
+    const services = system?.editorWindow.getServices();
+    const isDragging = services?.isTransformDragActive() === true;
+    if (isDragging) services?.cancelActiveTransformDrag();
+    const isSingleUse = system?.cancelActiveSingleUseTool() === true;
+    return isDragging || isSingleUse;
   }
 
   /**

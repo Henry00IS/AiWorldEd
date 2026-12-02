@@ -122,6 +122,15 @@ export class VrHandSlots {
     }
   }
 
+  /**
+   * Blocks or unblocks both hands' input (see {@link VrHandSlot.blurSet}).
+   *
+   * @param isBlurred True while the session is not focused.
+   */
+  blurSet(isBlurred: boolean): void {
+    for (let index = 0; index < this.pair.length; index++) this.pair[index]?.blurSet(isBlurred);
+  }
+
   /** Reads every connected hand's buttons. */
   sample(): void {
     for (let index = 0; index < this.pair.length; index++) this.pair[index]?.sampleFromSource();

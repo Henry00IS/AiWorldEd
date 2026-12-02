@@ -50,6 +50,13 @@ export interface VrSessionBackend {
    * @param listener Called once.
    */
   onEnded(listener: () => void): void;
+  /**
+   * Listens for the session gaining or losing focus (a system menu over it, the
+   * headset taken off, the simulator's tab hidden); removed by stop.
+   *
+   * @param listener Called with true when focused again, false when not.
+   */
+  onVisibility(listener: (isVisible: boolean) => void): void;
   /** Stops the frame loop and frees what start made (teardown). */
   stop(): void;
 }

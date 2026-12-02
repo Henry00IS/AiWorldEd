@@ -115,14 +115,24 @@ export class VrSystem {
    * @returns Resolves when started or failed.
    */
   async start(): Promise<void> {
+    const xr = vrSessionXrSystem(this.host.targetWindow);
+    if (!xr && typeof this.startParts() !== 'string') return this.startFailed(vrSupportReport('no_webxr').message);
+    return this.startWith(async () => new VrSessionBackendXr(this.host, await vrSessionRequest(xr as XRSystem)));
+  }
+
+  /**
+   * Opens a session on a backend and starts its runtime. The backend is opened
+   * right away (inside the caller's click, as browsers require).
+   *
+   * @param backendOpen Opens the headset or simulator backend.
+   * @returns Resolves when started, failed or ended while starting.
+   */
+  async startWith(backendOpen: () => Promise<VrSessionBackend>): Promise<void> {
     const parts = this.startParts();
     if (typeof parts === 'string') return this.startFailed(parts);
-    const xr = vrSessionXrSystem(this.host.targetWindow);
-    if (!xr) return this.startFailed(vrSupportReport('no_webxr').message);
     this.stateSet('starting');
     try {
-      const session = await vrSessionRequest(xr);
-      await this.runtimeStart(new VrSessionBackendXr(this.host, session), parts);
+      await this.runtimeStart(await backendOpen(), parts);
     } catch (error) {
       this.startError(error);
     }
@@ -135,14 +145,11 @@ export class VrSystem {
    * @returns Resolves when started or failed.
    */
   async simulate(): Promise<void> {
-    const parts = this.startParts();
-    if (typeof parts === 'string') return this.startFailed(parts);
-    this.stateSet('starting');
-    try {
-      await this.runtimeStart(new VrSimBackend(this.host, parts.viewport.getContentElement()), parts);
-    } catch (error) {
-      this.startError(error);
-    }
+    const viewport = this.host.perspectiveViewport();
+    return this.startWith(async () => {
+      if (!viewport) throw new Error('VR needs a perspective viewport.');
+      return new VrSimBackend(this.host, viewport.getContentElement());
+    });
   }
 
   /**
@@ -156,7 +163,8 @@ export class VrSystem {
   }
 
   /**
-   * Builds and starts the runtime of an opened session.
+   * Builds and starts the runtime of an opened session; stops quietly when the
+   * session ends while it starts (its end already tore the runtime down).
    *
    * @param backend Headset or simulator.
    * @param parts Play-mode system and viewport the session uses.
@@ -167,8 +175,10 @@ export class VrSystem {
     this.runtime = runtime;
     backend.onEnded(() => this.sessionEnded(runtime));
     await runtime.start();
+    if (runtime.getIsEnded()) return;
     this.featureFactory(runtime, this.host).forEach((feature) => runtime.featureAdd(feature));
     await runtime.warm();
+    if (runtime.getIsEnded()) return;
     this.lastError = null;
     this.stateSet('running');
     this.host.showStatusMessage(backend.kind === 'simulator' ? 'VR simulator started' : 'VR started');

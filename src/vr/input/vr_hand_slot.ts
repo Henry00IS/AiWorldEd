@@ -24,6 +24,7 @@ export class VrHandSlot {
   /** True while the hand is driven by the Debug Menu instead of a headset. */
   isSimulated = false;
   private readonly values: VrInputValues = vrInputValuesIdle();
+  private isBlurred = false;
 
   /**
    * Creates a slot.
@@ -85,10 +86,32 @@ export class VrHandSlot {
   }
 
   /**
+   * Blocks or unblocks this hand's input: while the session is not focused (a
+   * system menu over it, the headset taken off) every button reads let go, so
+   * held grabs and drags end, and the hand's gestures are ignored.
+   *
+   * @param isBlurred True while the session is not focused.
+   */
+  blurSet(isBlurred: boolean): void {
+    this.isBlurred = isBlurred;
+  }
+
+  /**
+   * Tells whether this hand's input is blocked (session not focused).
+   *
+   * @returns True while blurred.
+   */
+  isInputBlurred(): boolean {
+    return this.isBlurred;
+  }
+
+  /**
    * Reads this frame's buttons from the input source's gamepad (none for
-   * tracked hands, whose pinch is read from the fingers).
+   * tracked hands, whose pinch is read from the fingers); all let go while the
+   * session is not focused.
    */
   sampleFromSource(): void {
+    if (this.isBlurred) return this.input.sample(VR_HAND_SLOT_IDLE);
     if (this.isSimulated) return this.input.sample(this.values);
     const gamepad = this.source?.gamepad;
     if (gamepad) this.input.sample(vrInputValuesFromGamepad(gamepad, this.values));
