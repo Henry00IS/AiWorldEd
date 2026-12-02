@@ -51,6 +51,7 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     toolbarClick: (title) => host.toolbarClick(title),
     editModeEnter: () => host.editModeEnter?.(),
     componentModeSet: (mode) => host.componentModeSet?.(mode),
+    brushOperationSet: (operation) => host.brushOperationSet?.(operation),
     modifiers: pointer.modifiers,
     keyboardToggle: () => keyboard.toggleRequest(),
     toySelect: (kind) => balls.setHeld(kind),

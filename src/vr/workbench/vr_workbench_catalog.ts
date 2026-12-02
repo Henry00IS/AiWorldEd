@@ -2,6 +2,7 @@ import type { PhysicsToyKind } from '@/physics/ball/physics_ball_constants.js';
 import type { EditorWindow } from '@/editor/window/editor_window.js';
 import { PLAYER_TOY_KINDS, PLAYER_TOY_LABELS } from '@/player/toy/player_toy_models.js';
 import { EditorComponentMode } from '@/types/editor_component_mode.js';
+import { SolidOperation } from '@/solid/types/solid_operation.js';
 import type { VrPointerModifiers } from '@/vr/pointer/vr_pointer_events.js';
 import { vrWorkbenchCatalogMenus } from './vr_workbench_catalog_menus.js';
 import { vrWorkbenchToolId, type VrWorkbenchTool, type VrWorkbenchToolKind } from './vr_workbench_tool.js';
@@ -11,6 +12,7 @@ export const VR_WORKBENCH_TOOLS = 'Tools';
 export const VR_WORKBENCH_TOOLBAR = 'Toolbar';
 export const VR_WORKBENCH_LASER = 'Laser';
 export const VR_WORKBENCH_TOYS = 'Toys';
+export const VR_WORKBENCH_BRUSH = 'Brush';
 
 /**
  * Main toolbar buttons that change the world or how editing works (others open
@@ -65,6 +67,12 @@ export interface VrWorkbenchCatalogHost {
    * @param mode Vertices, edges or faces.
    */
   componentModeSet?: (mode: EditorComponentMode) => void;
+  /**
+   * Makes the selected solid brushes add, subtract or intersect.
+   *
+   * @param operation CSG operation.
+   */
+  brushOperationSet?: (operation: SolidOperation) => void;
   /** Laser modifier keys (toggled here). */
   modifiers: VrPointerModifiers;
   /** Sets the keyboard up or puts it away. */
@@ -159,6 +167,23 @@ function vrWorkbenchCatalogComponents(host: VrWorkbenchCatalogHost): VrWorkbench
 }
 
 /**
+ * Solid brush CSG: what the selected brushes do to the solid model (the
+ * desktop's operation toggle and inspector field).
+ *
+ * @param host Host.
+ * @returns Tools.
+ */
+function vrWorkbenchCatalogBrush(host: VrWorkbenchCatalogHost): VrWorkbenchTool[] {
+  const operation = (label: string, value: SolidOperation): VrWorkbenchTool =>
+    vrWorkbenchTool(VR_WORKBENCH_BRUSH, label, 'action', () => host.brushOperationSet?.(value));
+  return [
+    operation('Brush: Add (Union)', SolidOperation.Additive),
+    operation('Brush: Subtract', SolidOperation.Subtractive),
+    operation('Brush: Intersect', SolidOperation.Intersecting),
+  ];
+}
+
+/**
  * The main toolbar's editing buttons.
  *
  * @param host Host.
@@ -221,6 +246,7 @@ function vrWorkbenchCatalogToys(host: VrWorkbenchCatalogHost): VrWorkbenchTool[]
 export function vrWorkbenchCatalog(host: VrWorkbenchCatalogHost): VrWorkbenchTool[] {
   return [
     ...vrWorkbenchCatalogModes(host),
+    ...vrWorkbenchCatalogBrush(host),
     ...vrWorkbenchCatalogMenus(),
     ...vrWorkbenchCatalogToolbar(host),
     ...vrWorkbenchCatalogLaser(host),

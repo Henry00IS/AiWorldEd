@@ -4,6 +4,7 @@ import type { LayoutRenderLoopExternalRender } from '@/layout/setup/layout_rende
 import type { PlayerSystem } from '@/player/player_system.js';
 import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
 import type { EditorComponentMode } from '@/types/editor_component_mode.js';
+import type { SolidOperation } from '@/solid/types/solid_operation.js';
 
 /** The editor's frame loop as the VR system drives it. */
 export interface VrSystemFrameLoop {
@@ -40,6 +41,8 @@ export interface VrSystemHost {
   editModeEnter?: () => void;
   /** Picks what Edit Mode selects: vertices, edges or faces. */
   componentModeSet?: (mode: EditorComponentMode) => void;
+  /** Makes the selected solid brushes and groups add, subtract or intersect. */
+  brushOperationSet?: (operation: SolidOperation) => void;
   /**
    * Shows or hides the screen-only overlays (CAD ruler lines and labels) a
    * headset cannot use.

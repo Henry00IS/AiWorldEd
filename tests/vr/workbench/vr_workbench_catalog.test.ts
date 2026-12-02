@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EditorWindow } from '@/editor/window/editor_window.js';
 import type { MenuRegistration } from '@/ui/menu/menu_registry.js';
 import { EditorComponentMode } from '@/types/editor_component_mode.js';
+import { SolidOperation } from '@/solid/types/solid_operation.js';
 import { VR_POINTER_NO_MODIFIERS } from '@/vr/pointer/vr_pointer_events.js';
 import {
   VR_WORKBENCH_LASER,
@@ -107,6 +108,15 @@ describe('vrWorkbenchCatalog', () => {
     expect(calls).toEqual(['edit', EditorComponentMode.FACE, 'select']);
     expect(tools.some((tool) => tool.label === 'Edit Vertices')).toBe(true);
     expect(tools.some((tool) => tool.label === 'Edit Edges')).toBe(true);
+  });
+
+  it('Sets the selected solid brushes to subtract', () => {
+    const { host } = catalogHost();
+    host.brushOperationSet = vi.fn();
+    vrWorkbenchCatalog(host)
+      .find((tool) => tool.label === 'Brush: Subtract')
+      ?.run();
+    expect(host.brushOperationSet).toHaveBeenCalledWith(SolidOperation.Subtractive);
   });
 
   it('does nothing for a mode when no editor is up', () => {
