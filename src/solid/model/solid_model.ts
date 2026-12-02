@@ -830,11 +830,7 @@ export class SolidModel {
    */
   finalizeAfterInteractiveEdit(): void {
     this.textureLockBaselines.clear();
-    const needsCompile =
-      this.pipeline.isFullRebuildRequired() ||
-      this.pipeline.getDirtyBrushIdCount() > 0 ||
-      !this.pipeline.isInteractiveGeometryCurrent() ||
-      this.pipeline.hasDeferredSeams();
+    const needsCompile = this.needsReleaseCompile();
     if (needsCompile) {
       this.pipeline.compileResultGeometry(false);
       this.pipeline.setInteractiveGeometryCurrent(true);
@@ -881,10 +877,81 @@ export class SolidModel {
    */
   rebuildLiveSliced(onDone: () => void): SolidCompileSlice | null {
     this.liveDriftMark();
-    return this.pipeline.liveSliceBegin(() => {
+    return this.pipeline.liveSliceBegin(true, this.surfaceMappingsWarmPhase(), () => {
       this.liveRebuildFinish();
+      this.presentation.warmClear();
       onDone();
     });
+  }
+
+  /**
+   * FinalizeAfterInteractiveEdit in budgeted steps (VR): the release compile is
+   * spread over the slice's steps; the live result stays on screen until the
+   * new one is assembled, and the brush edges follow one step later.
+   *
+   * @param onDone Runs once the result and its edges are final.
+   * @returns The slice to step, or null when it already finished.
+   */
+  finalizeAfterInteractiveEditSliced(onDone: () => void): SolidCompileSlice | null {
+    if (!this.needsReleaseCompile()) {
+      this.finalizeAfterInteractiveEdit();
+      onDone();
+      return null;
+    }
+    this.textureLockBaselines.clear();
+    const slice = this.pipeline.liveSliceBegin(false, this.surfaceMappingsWarmPhase(), () => this.releaseFinish());
+    if (!slice) {
+      this.refreshStaticBrushEdgeBatches();
+      onDone();
+      return null;
+    }
+    slice.phaseAdd(() => {
+      this.refreshStaticBrushEdgeBatches();
+      onDone();
+    });
+    return slice;
+  }
+
+  /**
+   * Tells whether releasing an interactive edit has to compile.
+   *
+   * @returns True when seeds are dirty or live geometry is not final.
+   */
+  private needsReleaseCompile(): boolean {
+    return (
+      this.pipeline.isFullRebuildRequired() ||
+      this.pipeline.getDirtyBrushIdCount() > 0 ||
+      !this.pipeline.isInteractiveGeometryCurrent() ||
+      this.pipeline.hasDeferredSeams()
+    );
+  }
+
+  /** Result bookkeeping after a sliced release compile assembled the result. */
+  private releaseFinish(): void {
+    this.pipeline.setInteractiveGeometryCurrent(true);
+    this.pipeline.resetResultLocalTransform();
+    this.pipeline.clearDirtyFlag();
+    solidOps.refreshPresentationAfterRelease(this.getOpsHost(), true);
+    this.presentation.warmClear();
+  }
+
+  /**
+   * A budgeted phase that works out the surface mappings ahead of the assembly,
+   * in pieces.
+   *
+   * @returns The phase: works until a deadline, true once finished.
+   */
+  private surfaceMappingsWarmPhase(): (deadline: number) => boolean {
+    let isStarted = false;
+    return (deadline) => {
+      if (!this.pipeline.hasResultGeometry()) return true;
+      if (!isStarted) {
+        isStarted = true;
+        const regions = this.pipeline.getLastSurfaceRegions();
+        this.presentation.warmSurfaceMappings(this.resultMesh, regions, (id) => this.findBrush(id));
+      }
+      return this.presentation.warmSurfaceMappingsStep(deadline);
+    };
   }
 
   /** Finishes a running sliced live rebuild now. */

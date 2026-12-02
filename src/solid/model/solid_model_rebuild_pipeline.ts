@@ -346,28 +346,37 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
   }
 
   /**
-   * Starts a live-drag compile in budgeted steps: the same work as
-   * compileResultGeometry(true), with the brush compiles spread over the
-   * slice's steps, then the remesh and the assembly as phases of their own.
+   * Starts a compile in budgeted steps: the same work as
+   * compileResultGeometry(liveDrag), with the brush compiles spread over the
+   * slice's steps, then the remesh, the prepare step and the assembly as phases
+   * of their own.
    *
-   * @param onDone Runs after the result was assembled.
+   * @param liveDrag Live drag (true) or the authoritative release compile.
+   * @param prepare Budgeted work before the assembly (true once finished).
+   * @param onDone Runs after the result was assembled, in the same phase.
    * @returns The slice to step, or null when it already finished.
    */
-  liveSliceBegin(onDone: () => void): SolidCompileSlice | null {
+  liveSliceBegin(
+    liveDrag: boolean,
+    prepare: (deadline: number) => boolean,
+    onDone: () => void,
+  ): SolidCompileSlice | null {
     this.compiler.sliceDrain();
-    this.syncBrushesBeforeCompile(true);
+    this.syncBrushesBeforeCompile(liveDrag);
     const slice = this.compiler.sliceBegin(this.instancesAfterBevelVolumes(), this.buildCompileOptions());
-    if (!slice) {
-      this.rebuildDirtyMeshChunks(true);
+    const assemble = (): void => {
       this.assembleResultFromCompiler();
+      if (!liveDrag && !this.resultBuffer.wasLastWritePartial()) this.forceFullResultGeometryUpload();
       onDone();
+    };
+    if (!slice) {
+      this.rebuildDirtyMeshChunks(liveDrag);
+      assemble();
       return null;
     }
-    slice.phaseAdd(() => this.rebuildDirtyMeshChunks(true));
-    slice.phaseAdd(() => {
-      this.assembleResultFromCompiler();
-      onDone();
-    });
+    slice.phaseAdd(() => this.rebuildDirtyMeshChunks(liveDrag));
+    slice.phaseAddBudgeted(prepare);
+    slice.phaseAdd(assemble);
     return slice;
   }
 

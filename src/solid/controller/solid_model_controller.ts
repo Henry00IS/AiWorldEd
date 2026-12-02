@@ -746,6 +746,7 @@ export class SolidModelController {
     SolidBrushEdgeBatch.endLivePoseTracking();
     const models = this.collectAffectedModels(selectedMeshes);
     if (models.size === 0) return false;
+    if (this.liveSlicer) return this.commitSliced(this.liveSlicer, models, selectedMeshes, textureLocks);
     const selectedSet = new Set(selectedMeshes);
     const updatedResults: THREE.Mesh[] = [];
     for (const model of models) {
@@ -756,6 +757,38 @@ export class SolidModelController {
     this.panel.refresh();
     this.onLiveGeometryUpdated?.(updatedResults);
     this.refreshOutliner?.();
+    return this.selectionIsSolidOnly(selectedMeshes);
+  }
+
+  /**
+   * The commit of onTransformsCommitted with each model's release compile
+   * spread over frames by the slicer (VR); the live result stays on screen
+   * until the final one is assembled.
+   *
+   * @param slicer Budgeted runner.
+   * @param models Affected models.
+   * @param selectedMeshes Meshes that were transformed.
+   * @param textureLocks Optional texture lock flags.
+   * @returns True when the selection is solid-only.
+   */
+  private commitSliced(
+    slicer: SolidLiveSlicer,
+    models: Set<SolidModel>,
+    selectedMeshes: THREE.Mesh[],
+    textureLocks?: TextureLockFlags,
+  ): boolean {
+    const selectedSet = new Set(selectedMeshes);
+    const queued = [...models].filter((model) => this.prepareModelAfterTransform(model, selectedSet, textureLocks));
+    const settled = [...models].filter((model) => !queued.includes(model)).map((m) => m.getResultMeshForSync());
+    solidRootClearBakeBaselines(models, this.solidRootBakeBaselines);
+    this.panel.refresh();
+    this.refreshOutliner?.();
+    slicer.start(
+      queued,
+      () => true,
+      (updated) => this.onLiveGeometryUpdated?.([...settled, ...updated]),
+      true,
+    );
     return this.selectionIsSolidOnly(selectedMeshes);
   }
 
@@ -1216,29 +1249,31 @@ export class SolidModelController {
   }
 
   /**
-   * Applies post-transform rules for one solid model and finalizes geometry.
+   * Applies post-transform rules for one solid model and readies its release
+   * compile (a whole-solid move is baked and rebuilt here instead).
    *
    * @param model Solid model.
    * @param selectedSet Selected meshes from the edit.
    * @param textureLocks Lock flags for this commit. Omitted uses the active
    *   transform locks.
+   * @returns True when the model still needs its release compile.
    */
-  private finalizeModelAfterTransform(
+  private prepareModelAfterTransform(
     model: SolidModel,
     selectedSet: Set<THREE.Mesh>,
     textureLocks?: TextureLockFlags,
-  ): void {
+  ): boolean {
     const result = model.getResultMesh();
     const resultSelected = selectedSet.has(result);
     const selectedBrushMeshes = this.collectSelectedBrushMeshes(model, selectedSet);
     if (resultSelected && selectedBrushMeshes.length === 0) {
       if (solidObjectIsLocalIdentityPose(result)) {
-        return;
+        return false;
       }
       solidRootBakeResultTransform(model, this.solidRootBakeBaselines);
       model.markDirty();
       model.rebuild(true);
-      return;
+      return false;
     }
     if (resultSelected) {
       solidResultResetLocalTransform(result);
@@ -1251,7 +1286,22 @@ export class SolidModelController {
       model.syncBrushesFromScene(locks);
     }
     this.ensureTransformedBrushesDirty(model, selectedBrushMeshes);
-    model.finalizeAfterInteractiveEdit();
+    return true;
+  }
+  /**
+   * Commits one model after a transform: prepares it, then compiles the
+   * release.
+   *
+   * @param model Solid model.
+   * @param selectedSet Selected meshes.
+   * @param textureLocks Optional texture lock flags.
+   */
+  private finalizeModelAfterTransform(
+    model: SolidModel,
+    selectedSet: Set<THREE.Mesh>,
+    textureLocks?: TextureLockFlags,
+  ): void {
+    if (this.prepareModelAfterTransform(model, selectedSet, textureLocks)) model.finalizeAfterInteractiveEdit();
   }
 
   /**

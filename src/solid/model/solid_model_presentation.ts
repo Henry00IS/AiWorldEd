@@ -6,6 +6,7 @@ import {
   FaceTextureMapping,
   createDefaultFaceTextureMapping,
   withTrsAccessors,
+  withTrsAccessorsOwningUv,
 } from '@/texture/uv/face_texture_mapping.js';
 import { setFaceTextureMapsShared } from '@/texture/uv/face_texture_storage.js';
 import { rebuildSolidResultMaterials } from '@/texture/material/builder_surface_material.js';
@@ -28,6 +29,14 @@ export type BrushUvSnapshot = {
  * result mesh creation. Public SolidModel methods remain the facade.
  */
 export class SolidModelPresentation {
+  private warm: { inv: Map<string, THREE.Matrix4>; resolved: Map<string, FaceTextureMapping[]> } | null = null;
+  private readonly unclaimed = new Set<FaceTextureMapping>();
+  private warming: {
+    regions: readonly SolidSurfaceRegion[];
+    next: number;
+    resolveBrush: (id: string) => SolidBrushInstance | undefined;
+  } | null = null;
+
   /**
    * Creates the empty result mesh that receives compiled solid geometry.
    *
@@ -61,12 +70,67 @@ export class SolidModelPresentation {
     _forceMaterials: boolean,
   ): void {
     void _forceMaterials;
+    this.warmSurfaceMappingsStep(Infinity);
+    const warm = this.warm;
+    this.warm = null;
     const solidRoot = resultMesh.parent ?? resultMesh;
     const resolveBrush = (id: string) => findBrush(id) ?? modifierStackDerivedByRoot.get(solidRoot)?.get(id);
-    const invWorldByBrush = this.buildInvWorldFromLocalCache(surfaceRegions, resolveBrush, solidRoot);
-    const textureRegions = this.buildTextureRegions(surfaceRegions, resolveBrush, invWorldByBrush);
+    const invWorldByBrush = this.buildInvWorldFromLocalCache(surfaceRegions, resolveBrush, solidRoot, warm?.inv);
+    const textureRegions = this.buildTextureRegions(surfaceRegions, resolveBrush, invWorldByBrush, warm?.resolved);
     this.writeSharedFaceMaps(resultMesh, textureRegions);
     this.writeSolidResultMaterials(resultMesh, textureRegions);
+    this.unclaimed.clear();
+  }
+
+  /**
+   * Starts working out the surface mappings of the current regions ahead of the
+   * next applySurfaceLayoutToResult, which then only copies them (brush poses
+   * must not change in between). Lets a budgeted rebuild do the heavy part of
+   * the surface layout before the result buffers change, so the new layout and
+   * its materials still land in the same frame.
+   *
+   * @param resultMesh Compiled result mesh.
+   * @param surfaceRegions Current surface regions.
+   * @param findBrush Lookup for authored face mappings.
+   */
+  warmSurfaceMappings(
+    resultMesh: THREE.Mesh,
+    surfaceRegions: readonly SolidSurfaceRegion[],
+    findBrush: (id: string) => SolidBrushInstance | undefined,
+  ): void {
+    const solidRoot = resultMesh.parent ?? resultMesh;
+    const resolveBrush = (id: string) => findBrush(id) ?? modifierStackDerivedByRoot.get(solidRoot)?.get(id);
+    const inv = this.buildInvWorldFromLocalCache(surfaceRegions, resolveBrush, solidRoot);
+    this.warm = { inv, resolved: new Map() };
+    this.unclaimed.clear();
+    this.warming = { regions: surfaceRegions, next: 0, resolveBrush };
+  }
+
+  /**
+   * Works out warmed mappings until the deadline.
+   *
+   * @param deadline Clock time to stop at (Infinity finishes).
+   * @returns True once every region is worked out.
+   */
+  warmSurfaceMappingsStep(deadline: number): boolean {
+    const warming = this.warming;
+    const warm = this.warm;
+    if (!warming || !warm) return true;
+    const { regions, resolveBrush } = warming;
+    while (warming.next < regions.length) {
+      const region = regions[warming.next++];
+      if (region) this.resolveRegionMappingOnce(region, resolveBrush, warm.inv, warm.resolved);
+      if ((warming.next & 63) === 0 && performance.now() >= deadline) return warming.next >= regions.length;
+    }
+    this.warming = null;
+    return true;
+  }
+
+  /** Forgets mappings warmed for a layout that will not be applied. */
+  warmClear(): void {
+    this.warm = null;
+    this.warming = null;
+    this.unclaimed.clear();
   }
 
   /**
@@ -124,15 +188,17 @@ export class SolidModelPresentation {
    * @param surfaceRegions Assembled surface regions.
    * @param findBrush Brush lookup.
    * @param solidRoot Solid model root.
+   * @param warm Matrices worked out ahead (extended in place).
    * @returns Map of brush id → inv world-from-local.
    */
   private buildInvWorldFromLocalCache(
     surfaceRegions: readonly SolidSurfaceRegion[],
     findBrush: (id: string) => SolidBrushInstance | undefined,
     solidRoot: THREE.Object3D,
+    warm?: Map<string, THREE.Matrix4>,
   ): Map<string, THREE.Matrix4> {
-    solidRoot.updateMatrixWorld(true);
-    const cache = new Map<string, THREE.Matrix4>();
+    if (!warm) solidRoot.updateMatrixWorld(true);
+    const cache = warm ?? new Map<string, THREE.Matrix4>();
     const worldFromLocal = new THREE.Matrix4();
     for (const region of surfaceRegions) {
       if (cache.has(region.brushId)) continue;
@@ -150,15 +216,18 @@ export class SolidModelPresentation {
    * @param surfaceRegions Last assembled surface regions.
    * @param findBrush Lookup for authored face mappings.
    * @param invWorldByBrush Per-brush inv(root*brushLocal) matrices.
+   * @param warm Mappings worked out ahead, by brush and surface.
    * @returns Texture regions with resolved world-space mappings.
    */
   private buildTextureRegions(
     surfaceRegions: readonly SolidSurfaceRegion[],
     findBrush: (id: string) => SolidBrushInstance | undefined,
     invWorldByBrush: Map<string, THREE.Matrix4>,
+    warm?: Map<string, FaceTextureMapping[]>,
   ): Array<{ triangleIndices: number[]; textureId: string; mapping: FaceTextureMapping }> {
+    const resolved = warm ?? new Map<string, FaceTextureMapping[]>();
     return surfaceRegions.map((region) => {
-      const mapping = this.resolveRegionMapping(region, findBrush, invWorldByBrush);
+      const mapping = this.resolveRegionMappingOnce(region, findBrush, invWorldByBrush, resolved);
       return {
         triangleIndices: region.triangleIndices,
         textureId: ModifierBevelSurfaceOverlay.presentedTextureId(
@@ -170,6 +239,37 @@ export class SolidModelPresentation {
         mapping,
       };
     });
+  }
+
+  /**
+   * Resolves a region mapping, working each brush surface out once per pass:
+   * CSG splits one surface into several regions, and the later regions get a
+   * copy of the first result (each region owns its mapping; a mapping worked
+   * out ahead goes, uncopied, to the first region that asks). Regions of a
+   * missing brush fall back to their own texture and are not shared.
+   *
+   * @param region Surface region with brush source identity.
+   * @param findBrush Lookup for the owning brush.
+   * @param invWorldByBrush Per-brush conversion matrices.
+   * @param resolved Mappings worked out so far in this pass.
+   * @returns World-space mapping for the result mesh.
+   */
+  private resolveRegionMappingOnce(
+    region: { textureId: string; brushId: string; surfaceIndex: number },
+    findBrush: (id: string) => SolidBrushInstance | undefined,
+    invWorldByBrush: Map<string, THREE.Matrix4>,
+    resolved: Map<string, FaceTextureMapping[]>,
+  ): FaceTextureMapping {
+    if (!invWorldByBrush.has(region.brushId)) return this.resolveRegionMapping(region, findBrush, invWorldByBrush);
+    let surfaces = resolved.get(region.brushId);
+    if (!surfaces) resolved.set(region.brushId, (surfaces = []));
+    const known = surfaces[region.surfaceIndex];
+    if (known && this.unclaimed.delete(known)) return known;
+    if (known) return withTrsAccessorsOwningUv(known.textureId, known.uv.clone(), known.align);
+    const mapping = this.resolveRegionMapping(region, findBrush, invWorldByBrush);
+    surfaces[region.surfaceIndex] = mapping;
+    if (this.warming) this.unclaimed.add(mapping);
+    return mapping;
   }
 
   /**

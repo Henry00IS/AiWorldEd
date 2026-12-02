@@ -69,4 +69,48 @@ describe('SolidCompileSlice', () => {
     expect(finished.count).toBe(1);
     expect(slice.isDone()).toBe(true);
   });
+
+  it('runs a budgeted phase over several steps, and a drain finishes it', () => {
+    let now = 0;
+    const slice = new SolidCompileSlice(
+      [],
+      () => undefined,
+      () => now,
+    );
+    let pieces = 0;
+    const order: string[] = [];
+    slice.phaseAddBudgeted((deadline) => {
+      while (pieces < 5 && now < deadline) {
+        pieces += 1;
+        now += 1;
+      }
+      return pieces >= 5;
+    });
+    slice.phaseAdd(() => order.push('after'));
+    expect(slice.step(2)).toBe(false);
+    expect(pieces).toBe(2);
+    expect(slice.step(2)).toBe(false);
+    expect(pieces).toBe(4);
+    slice.drain();
+    expect(pieces).toBe(5);
+    expect(order).toEqual(['after']);
+    expect(slice.isDone()).toBe(true);
+  });
+
+  it('does not run a phase twice when it drains its own slice', () => {
+    const slice = new SolidCompileSlice(
+      [],
+      () => undefined,
+      () => 0,
+    );
+    const runs: string[] = [];
+    slice.phaseAdd(() => {
+      runs.push('first');
+      slice.drain();
+    });
+    slice.phaseAdd(() => runs.push('second'));
+    slice.step(1);
+    expect(runs).toEqual(['first', 'second']);
+    expect(slice.isDone()).toBe(true);
+  });
 });

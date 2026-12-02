@@ -6,7 +6,7 @@
  */
 export class SolidCompileSlice {
   private next = 0;
-  private readonly phases: (() => void)[] = [];
+  private readonly phases: ((deadline: number) => boolean)[] = [];
   private isFinished = false;
 
   /**
@@ -29,6 +29,19 @@ export class SolidCompileSlice {
    * @param phase Work of the phase.
    */
   phaseAdd(phase: () => void): void {
+    this.phases.push(() => {
+      phase();
+      return true;
+    });
+  }
+
+  /**
+   * Adds a phase that does its work in pieces: it is called again on the
+   * following steps until it reports done.
+   *
+   * @param phase Works until the deadline (clock time); true once finished.
+   */
+  phaseAddBudgeted(phase: (deadline: number) => boolean): void {
     this.phases.push(phase);
   }
 
@@ -47,7 +60,7 @@ export class SolidCompileSlice {
       while (this.next < this.indices.length && this.clock() < deadline);
       return false;
     }
-    this.phaseNext();
+    this.phaseNext(this.clock() + budgetMs);
     return this.isFinished;
   }
 
@@ -57,7 +70,7 @@ export class SolidCompileSlice {
    */
   drain(): void {
     while (this.next < this.indices.length) this.processNext();
-    while (!this.isFinished) this.phaseNext();
+    while (!this.isFinished) this.phaseNext(Infinity);
   }
 
   /**
@@ -85,10 +98,19 @@ export class SolidCompileSlice {
     if (index !== undefined) this.process(index);
   }
 
-  /** Runs the next finishing phase, and marks the slice finished after the last. */
-  private phaseNext(): void {
+  /**
+   * Runs the next phase (or the next piece of it). The phase leaves the list
+   * before it runs, so a phase that drains this slice again does not run twice;
+   * an unfinished budgeted phase goes back to the front.
+   *
+   * @param deadline Clock time a budgeted phase should stop at.
+   */
+  private phaseNext(deadline: number): void {
     const phase = this.phases.shift();
-    if (this.phases.length === 0) this.isFinished = true;
-    phase?.();
+    const wasLast = this.phases.length === 0;
+    if (wasLast) this.isFinished = true;
+    if (!phase || phase(deadline)) return;
+    this.phases.unshift(phase);
+    this.isFinished = false;
   }
 }
