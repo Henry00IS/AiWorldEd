@@ -50,6 +50,8 @@ Press **Stop VR** in the Debug Menu, or use the headset's own exit (the Meta but
 | Left stick                       | Walk where you look (click in to run)                                                                                                                             |
 | Right stick left / right         | Snap turn 45°                                                                                                                                                     |
 | Right stick forward              | Aim a teleport arc, let go to jump there                                                                                                                          |
+| Right stick back                 | Undo (a firm pull back; a short buzz when there was something to undo)                                                                                            |
+| Right stick click                | Redo                                                                                                                                                              |
 | X                                | Jump                                                                                                                                                              |
 | Right trigger (laser)            | Left mouse button: select, drag gizmos and bounds handles, use the active tool. The laser turns warm white and buzzes over a widget, and ticks on every snap step |
 | A (laser)                        | Right mouse button: tool menus and cancel                                                                                                                         |
@@ -88,6 +90,32 @@ Each hand shows a short sleeve, about 16 cm of forearm, that dissolves toward th
 
 Turn on the **Comfort Vignette** to dim the edges of the view while the stick or grapple moves you. Walking in your room never triggers it. Switch it from the workbench (**Comfort** tab) or the Debug Menu's VR tab. The choice is remembered.
 
+The left stick walks where you look. Turn on **Stick Follows Hand** (Comfort tab, or **Stick Walks** in the Debug Menu's VR tab) to walk where the left controller points instead, so you can look around while you walk. When the controller points straight up or down, the stick falls back to your view. The choice is remembered.
+
+## The workbench
+
+Press **B** for the bench. Its tabs hold the editor's tools and menus:
+
+| Tab                                                                               | What's on it                                                                                                                                                             |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Quick                                                                             | Undo, Redo, Duplicate, Delete, Cancel / Deselect (Esc), Group, Ungroup, and the clip tool's Commit / Flip / Split                                                        |
+| Tools, Mode                                                                       | Tool modes (Bounds, Move, Rotate, Scale, Clip, Knife, Loop Cut, edit vertices / edges / faces) and Object / Edit mode                                                    |
+| Brush                                                                             | Add, Subtract or Intersect for the selected brushes, Pass-Through for a selected group, and Inverted World (the solid starts filled and subtractive brushes carve rooms) |
+| File, Edit, Add, CSG, Object, Align, Select, Mesh, Vertex, Edge, Face, Edit Align | The desktop menus of the same names                                                                                                                                      |
+| Transform                                                                         | Turn 90°, Tip Forward, Roll Right, Reset Rotation, Scale ×2 / ×½, Reset Scale                                                                                            |
+| Shapes                                                                            | Box and Wedge brushes and every solid shape, CSG order To First / To Last, Convert Shape To Brushes                                                                      |
+| Modifiers                                                                         | Add an array, mirror, shear, bevel, smooth shading or shatter modifier to the selected brush, group or modifier volume; Remove Last Modifier                             |
+| Textures                                                                          | The project's textures with thumbnails; a tile applies its texture like the Texture Browser                                                                              |
+| Colors                                                                            | 14 material colors; the selection's color is lit                                                                                                                         |
+| View                                                                              | Shading modes and the viewport overlays (wireframes, projected surface grid)                                                                                             |
+| Shortcuts                                                                         | Keyboard-only commands (extrude, Tab, snap ±3 steps, toggle additive / subtractive …)                                                                                    |
+| Toolbar                                                                           | Snapping, gizmo axes, position and stretch lock                                                                                                                          |
+| Laser                                                                             | Hold Shift, Ctrl or Alt for every laser click (Shift adds to the selection)                                                                                              |
+| Toys                                                                              | The keyboard, which toy a grip takes, and the play spawn: **Play Spawn: Where I Stand** puts the play-mode figurine at your feet, facing where you look                  |
+| Comfort                                                                           | Comfort Vignette, Stick Follows Hand                                                                                                                                     |
+
+Typing numbers (the Inspector's fields and a modifier's settings), loading, importing and exporting stay on the desktop.
+
 ## Trying it without a headset
 
 **Debug Menu > VR > Start Simulator** runs the same VR session on the desktop with a simulated headset and controllers:
@@ -105,6 +133,7 @@ Turn on the **Comfort Vignette** to dim the edges of the view while the stick or
 | B                         | Workbench                                 |
 | F / V                     | Left trigger (grapple) / left grip        |
 | Y                         | Keyboard                                  |
+| Z / X                     | Right stick back (undo) / click (redo)    |
 | Esc                       | Leave the simulator                       |
 
 The Debug Menu's VR tab also lists every control, and shows headset frame timing while VR runs.
