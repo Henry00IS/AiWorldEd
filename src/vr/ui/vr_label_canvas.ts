@@ -11,6 +11,9 @@ export interface VrLabelStyle {
   accent: string | null;
 }
 
+/** Separator after each repeat of a scrolling strip. */
+export const VR_LABEL_MARQUEE_GAP = '   •   ';
+
 /** Default tile label look. */
 export const VR_LABEL_TILE: Readonly<VrLabelStyle> = {
   background: VR_THEME.displayBackground,
@@ -86,6 +89,49 @@ export class VrLabelCanvas {
       context.font = `600 ${size}px system-ui, sans-serif`;
     }
     context.fillText(text, width / 2, height * 0.47);
+  }
+
+  /**
+   * Draws text as a seamless strip for scrolling: the text and a separator
+   * repeat a whole number of times across the canvas width (squeezed a little
+   * to fit), so a texture that wraps horizontally scrolls without a jump.
+   *
+   * @param text Text of one repeat.
+   * @param style Colors and size.
+   */
+  drawMarquee(text: string, style: Readonly<VrLabelStyle>): void {
+    const unit = `${text}${VR_LABEL_MARQUEE_GAP}`;
+    const styleKey = `marquee|${style.background}|${style.color}|${style.size}|${style.accent ?? ''}`;
+    if (unit === this.text && styleKey === this.styleKey) return;
+    this.text = unit;
+    this.styleKey = styleKey;
+    const context = this.canvas.getContext('2d');
+    if (!context) return;
+    this.paintMarquee(context, unit, style);
+    this.texture.needsUpdate = true;
+  }
+
+  /**
+   * Paints the repeated strip.
+   *
+   * @param context Canvas context.
+   * @param unit Text and separator of one repeat.
+   * @param style Colors and size.
+   */
+  private paintMarquee(context: CanvasRenderingContext2D, unit: string, style: Readonly<VrLabelStyle>): void {
+    const { width, height } = this.canvas;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.fillStyle = style.background;
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = style.color;
+    context.textAlign = 'left';
+    context.textBaseline = 'middle';
+    context.font = `700 ${Math.round(height * style.size)}px system-ui, sans-serif`;
+    const unitWidth = Math.max(1, context.measureText(unit).width);
+    const repeats = Math.max(1, Math.round(width / unitWidth));
+    context.setTransform(width / (repeats * unitWidth), 0, 0, 1, 0, 0);
+    for (let index = 0; index < repeats; index++) context.fillText(unit, index * unitWidth, height * 0.5);
+    context.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   /** Frees the texture. */

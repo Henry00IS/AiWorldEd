@@ -3,7 +3,13 @@ import { VrLabelCanvas } from '@/vr/ui/vr_label_canvas.js';
 import { VR_THEME } from '@/vr/vr_theme.js';
 
 /** Display scroll speed (texture widths per second). */
-const VR_TOOLGUN_SCROLL_SPEED = 0.12;
+const VR_TOOLGUN_SCROLL_SPEED = 0.07;
+
+/** Visible screen size on the back of the gun (meters). */
+const VR_TOOLGUN_SCREEN_WIDTH = 0.05;
+
+/** Visible screen height (meters). */
+const VR_TOOLGUN_SCREEN_HEIGHT = 0.022;
 
 /** How long the muzzle flash shows (seconds). */
 const VR_TOOLGUN_FLASH_SECONDS = 0.07;
@@ -44,31 +50,46 @@ export class VrToolgunModel {
     });
   }
 
-  /** Builds the scrolling display on the gun's back. */
+  /**
+   * Builds the screen on the back of the gun: a dark bezel and, set into it, a
+   * strip that shows part of the scrolling name texture at its true aspect.
+   */
   private displayBuild(): void {
     const texture = this.display.texture;
     texture.wrapS = THREE.RepeatWrapping;
-    texture.repeat.set(0.5, 1);
-    const material = new THREE.MeshBasicMaterial({ map: texture });
+    texture.repeat.set((VR_TOOLGUN_SCREEN_WIDTH / VR_TOOLGUN_SCREEN_HEIGHT) * (128 / 1024), 1);
+    const screen = new THREE.Group();
+    screen.position.set(0, 0.074, 0.03);
+    screen.rotation.x = -0.65;
+    this.root.add(screen);
+    const bezelMaterial = this.material(0x0b0f16, 0.6);
+    const bezel = this.part(new THREE.BoxGeometry(0.058, 0.03, 0.008), bezelMaterial, 0, 0, -0.004);
+    screen.add(bezel);
+    const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
     this.materials.push(material);
-    const panel = this.part(new THREE.PlaneGeometry(0.034, 0.022), material, 0, 0.062, 0.03);
-    panel.rotation.x = -0.6;
+    const panel = this.part(
+      new THREE.PlaneGeometry(VR_TOOLGUN_SCREEN_WIDTH, VR_TOOLGUN_SCREEN_HEIGHT),
+      material,
+      0,
+      0,
+      0.0005,
+    );
+    screen.add(panel);
     this.nameSet('');
   }
 
   /**
-   * Shows a tool name on the display.
+   * Shows a tool name scrolling across the screen, Garry's Mod style.
    *
-   * @param name Tool name ('' for an empty gun).
+   * @param name Tool label, or empty for none.
    */
   nameSet(name: string): void {
     if (name === this.name && this.display.texture.image) return;
     this.name = name;
-    const text = name ? name.toUpperCase() : 'EMPTY';
-    this.display.draw(`${text}   •   ${text}   •`, {
+    this.display.drawMarquee(name ? name.toUpperCase() : 'NO TOOL', {
       background: VR_THEME.displayBackground,
       color: name ? VR_THEME.displayText : VR_THEME.displayMuted,
-      size: 0.5,
+      size: 0.56,
       accent: null,
     });
   }
