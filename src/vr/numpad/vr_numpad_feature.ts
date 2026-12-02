@@ -97,10 +97,16 @@ export class VrNumpadFeature implements VrFeature, VrPointerPanel {
     return this.field?.key ?? null;
   }
 
-  /** @inheritdoc */
+  /**
+   * Places the pad, takes pokes and redraws it; closes it once its field has
+   * nothing to show (the selection or the modifier went away).
+   *
+   * @param context Frame context.
+   */
   update(context: VrFrameContext): void {
     const field = this.field;
     if (!field) return;
+    if (field.read() === null) return this.close();
     this.place(context);
     this.model.root.updateMatrixWorld(true);
     this.inverse.copy(this.model.root.matrixWorld).invert();

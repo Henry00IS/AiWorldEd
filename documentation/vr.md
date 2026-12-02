@@ -136,7 +136,7 @@ Each Enter and each nudge is one undo step, as on the desktop Inspector. Pressin
 
 ### Modifier cards
 
-On the Modifiers tab, press a modifier in the stack to open its card:
+On the Modifiers tab, press a modifier in the stack to open its card. A shape from the Shapes tab (Stairs, Cylinder, Arch…) lists its generator first, so its own settings (Target Rise, Thickness…) are edited the same way.
 
 - **◂ name** goes back to the stack.
 - **Move Up** and **Move Down** reorder it.

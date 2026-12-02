@@ -120,4 +120,18 @@ describe('VrNumpadFeature', () => {
     expect(pad.getFieldKey()).toBeNull();
     pad.dispose();
   });
+
+  it('closes by itself once its field has nothing to show', () => {
+    const fixture = new VrFeatureFixture();
+    const pad = padBuild(fixture);
+    let value: number | null = 3;
+    pad.open({ key: 'modifier.a.count', title: 'Count', read: () => value, commit: vi.fn(), step: () => 1 });
+    fixture.frame([pad]);
+    expect(pad.getFieldKey()).toBe('modifier.a.count');
+    value = null;
+    fixture.frame([pad]);
+    expect(pad.getFieldKey()).toBeNull();
+    expect(fixture.helpers.getObjectByName('VR Number Pad')?.visible).toBe(false);
+    pad.dispose();
+  });
 });
