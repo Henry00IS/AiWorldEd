@@ -45,9 +45,15 @@ export class BrushMembershipAlignedFaceReach {
       return false;
     }
     const closestDistance = closest.signedDistance(point);
-    return brush.planes.some(
-      (plane) => plane !== closest && this.distanceAlongPlane(point, plane, closest, closestDistance) > reach,
-    );
+    // A plain loop: this runs for every aligned fragment of every peer, and a
+    // callback closure per call is a large share of the garbage when a dense
+    // model is edited.
+    for (const plane of brush.planes) {
+      if (plane !== closest && this.distanceAlongPlane(point, plane, closest, closestDistance) > reach) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

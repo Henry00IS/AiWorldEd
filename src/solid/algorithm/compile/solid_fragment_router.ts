@@ -246,12 +246,16 @@ export class SolidFragmentRouter {
     for (const corner of this.activeFragment) {
       if (plane.signedDistance(corner) < -SOLID_PLANE_CUT_EPSILON) return false;
     }
-    return !brush.planes.some(
-      (side) =>
+    for (const side of brush.planes) {
+      if (
         side !== plane &&
         BrushMembershipAlignedFaceReach.distanceAlongPlane(this.scratchCentroid, side, plane, distance) >
-          SOLID_PLANE_CUT_EPSILON,
-    );
+          SOLID_PLANE_CUT_EPSILON
+      ) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
