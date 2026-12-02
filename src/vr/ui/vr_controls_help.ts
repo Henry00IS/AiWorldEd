@@ -13,6 +13,10 @@ export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
     input: 'Tracked Hand: Handshake Pose + Pinch',
     action: 'No controllers: hold a hand on its edge (thumb up) and pinch to aim a teleport arc, let go to jump there',
   },
+  {
+    input: 'Tracked Hand: Handshake Pose + Swipe',
+    action: 'No controllers: hold a hand on its edge and swipe it left or right to snap turn 45° (no pinch needed)',
+  },
   { input: 'X', action: 'Jump' },
   {
     input: 'Right Laser + Trigger (Or Pinch)',

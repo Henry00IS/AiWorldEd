@@ -113,8 +113,17 @@ export class VrLocomotion {
    */
   private snapTurnUpdate(rig: VrRig, hands: VrHandSlots): void {
     const turn = this.snapTurn.update(hands.right.input.values.stickX, this.teleport.getIsAiming());
-    if (turn === 0) return;
-    rig.setYawRadians(rig.getYawRadians() + turn);
+    if (turn !== 0) this.turnBy(rig, turn);
+  }
+
+  /**
+   * Turns the play space around the head (a snap turn).
+   *
+   * @param rig Play space.
+   * @param radians Turn, positive to the left.
+   */
+  turnBy(rig: VrRig, radians: number): void {
+    rig.setYawRadians(rig.getYawRadians() + radians);
     rig.placeUnderHead(this.body.getFeetPosition());
   }
 
