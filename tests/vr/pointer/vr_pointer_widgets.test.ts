@@ -13,8 +13,8 @@ import { VrPointerWidgetHover, type VrPointerWidgetPick } from '@/vr/pointer/vr_
  * @param key Identity.
  * @returns Pick with a spied highlight.
  */
-function pick(key: string): VrPointerWidgetPick & { highlight: ReturnType<typeof vi.fn> } {
-  return { key, highlight: vi.fn(), isHighlighted: () => true };
+function pick(key: string): VrPointerWidgetPick & { highlight: ReturnType<typeof vi.fn<(isOn: boolean) => void>> } {
+  return { key, highlight: vi.fn<(isOn: boolean) => void>(), isHighlighted: () => true };
 }
 
 describe('VrPointerWidgetHover', () => {
