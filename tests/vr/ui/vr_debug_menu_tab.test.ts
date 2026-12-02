@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { VrDebugMenuTab, vrDebugMenuStatsRows } from '@/vr/ui/vr_debug_menu_tab.js';
+import { VrDebugMenuTab, vrDebugMenuRenderLabels, vrDebugMenuStatsRows } from '@/vr/ui/vr_debug_menu_tab.js';
+import { VR_RENDER_QUEST, VrRenderSettings } from '@/vr/session/vr_render_settings.js';
 import { VrSystem } from '@/vr/vr_system.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import { VR_SUPPORT_MESSAGES } from '@/vr/session/vr_session_support.js';
@@ -95,5 +96,22 @@ describe('vrDebugMenuStatsRows', () => {
     expect(rows[0]?.[1]).toBe('89.6 fps');
     expect(rows.find((row) => row[0] === 'Over Budget')?.[1]).toBe('2');
     expect(rows.find((row) => row[0] === 'Deferred Queue')?.[1]).toBe('3');
+  });
+
+  it('labels and cycles the headset render choices, and the Quest preset restores them', () => {
+    expect(vrDebugMenuRenderLabels(VR_RENDER_QUEST)).toEqual(['Foveation: High', 'Resolution: 100%', 'Refresh: 72 Hz']);
+    const render = new VrRenderSettings(null);
+    const tab = new VrDebugMenuTab(systemWithoutXr(), new VrComfortSettings(null), render);
+    tab.show();
+    const button = (text: string): HTMLButtonElement | undefined =>
+      [...tab.element.querySelectorAll('button')].find((each) => each.textContent?.startsWith(text));
+    button('Foveation')?.click();
+    button('Resolution')?.click();
+    button('Refresh')?.click();
+    expect(render.get()).toEqual({ foveation: 0, framebufferScale: 1.2, refreshRate: 90 });
+    expect(button('Refresh')?.textContent).toBe('Refresh: 90 Hz');
+    button('Quest Preset')?.click();
+    expect(render.get()).toEqual(VR_RENDER_QUEST);
+    tab.dispose();
   });
 });

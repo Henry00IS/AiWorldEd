@@ -26,6 +26,19 @@ AiWorldEd can run the editor and play mode in a VR headset through WebXR in the 
 
 The Quest Browser has WebXR built in. Connect the headset over USB, run `adb reverse tcp:5173 tcp:5173`, and open `http://localhost:5173` in the Quest Browser. That way the page counts as secure without a certificate.
 
+## Headset render settings (Quest)
+
+Standalone headsets have far less GPU and CPU than a PC, so **Debug Menu > VR > Headset Render** has four controls. Your choices are remembered.
+
+| Control          | Steps                           | What it does                                                                                                                                                |
+| ---------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Quest Preset** | n/a                             | Sets High foveation, 100% resolution and 72 Hz. This is the default, and leaves the most frame time on a Quest.                                             |
+| **Foveation**    | Off, Low, Medium, High          | Fixed foveation (`XRWebGLLayer` foveation through three.js): the lens edges render at lower resolution. Changes right away.                                 |
+| **Resolution**   | 80%, 90%, 100%, 120%            | Eye buffer size as a share of the headset's recommended size. Takes effect the next time you start VR.                                                      |
+| **Refresh**      | Headset Default, 72, 90, 120 Hz | Asks the headset for this display rate, or the nearest one it offers (`XRSession.updateTargetFrameRate`). Changes right away where the browser supports it. |
+
+On a Quest, start with the preset. If the **Over Budget** count in the frame table keeps climbing, lower **Resolution** to 90% or 80%. Raise **Refresh** to 90 Hz only when **Frame Work Max** stays well under 11 ms. On a PC headset over Link or SteamVR, Foveation Off and Headset Default refresh are a fine choice.
+
 ## Leaving VR
 
 Press **Stop VR** in the Debug Menu, or use the headset's own exit (the Meta button, the SteamVR dashboard). The editor returns to the normal viewports.

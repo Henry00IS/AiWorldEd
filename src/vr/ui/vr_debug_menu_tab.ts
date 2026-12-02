@@ -5,6 +5,16 @@ import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import type { VrFrameStatsSnapshot } from '@/vr/frame/vr_frame_stats.js';
 import { vrComfortSettings, type VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
 import { vrHandArmDebug } from '@/vr/hands/vr_hand_arm_debug.js';
+import {
+  VR_RENDER_FOVEATION_STEPS,
+  VR_RENDER_QUEST,
+  VR_RENDER_REFRESH_STEPS,
+  VR_RENDER_SCALE_STEPS,
+  vrRenderSettings,
+  vrRenderStepNext,
+  type VrRenderChoice,
+  type VrRenderSettings,
+} from '@/vr/session/vr_render_settings.js';
 import type { VrSystem } from '@/vr/vr_system.js';
 import { VR_CONTROLS_HELP, VR_SIM_CONTROLS_HELP, type VrControlsHelpLine } from './vr_controls_help.js';
 
@@ -62,6 +72,24 @@ function vrDebugMenuHelpTable(lines: readonly VrControlsHelpLine[]): HTMLTableEl
 }
 
 /**
+ * Labels the headset render choices for the Debug Menu buttons.
+ *
+ * @param choice Choices.
+ * @returns Foveation, resolution and refresh labels.
+ */
+export function vrDebugMenuRenderLabels(choice: Readonly<VrRenderChoice>): [string, string, string] {
+  const names = ['Off', 'Low', 'Medium', 'High'];
+  const step = VR_RENDER_FOVEATION_STEPS.indexOf(choice.foveation);
+  const foveation = names[step] ?? `${Math.round(choice.foveation * 100)}%`;
+  const refresh = choice.refreshRate === null ? 'Headset Default' : `${choice.refreshRate} Hz`;
+  return [
+    `Foveation: ${foveation}`,
+    `Resolution: ${Math.round(choice.framebufferScale * 100)}%`,
+    `Refresh: ${refresh}`,
+  ];
+}
+
+/**
  * Formats the headset frame figures as table rows.
  *
  * @param stats Figures.
@@ -102,6 +130,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
   private readonly simulateButton: HTMLButtonElement;
   private readonly vignetteButton: HTMLButtonElement;
   private readonly armButton: HTMLButtonElement;
+  private readonly renderButtons: HTMLButtonElement[];
   private unsubscribe: (() => void) | null = null;
 
   /**
@@ -109,10 +138,12 @@ export class VrDebugMenuTab implements DebugMenuTab {
    *
    * @param system VR system.
    * @param comfort Comfort settings.
+   * @param render Headset render choices.
    */
   constructor(
     private readonly system: VrSystem,
     private readonly comfort: VrComfortSettings = vrComfortSettings,
+    private readonly render: VrRenderSettings = vrRenderSettings,
   ) {
     this.element.style.cssText = 'flex:1;min-height:0;min-width:0;display:flex;flex-direction:column';
     this.body.style.padding = '6px 10px 10px';
@@ -135,6 +166,34 @@ export class VrDebugMenuTab implements DebugMenuTab {
       'Debug: draw a guessed full arm to an estimated shoulder instead of the short sleeve',
       () => this.armClick(),
     );
+    this.renderButtons = this.renderButtonsBuild();
+  }
+
+  /**
+   * Builds the headset render buttons: the Quest preset, then foveation,
+   * resolution and refresh rate, each cycling through its steps.
+   *
+   * @returns Buttons.
+   */
+  private renderButtonsBuild(): HTMLButtonElement[] {
+    const render = this.render;
+    const choice = (): Readonly<VrRenderChoice> => render.get();
+    return [
+      vrDebugMenuButton(
+        'Quest Preset',
+        'High foveation, 100% resolution, 72 Hz: the most frame time on a standalone headset',
+        () => render.set(VR_RENDER_QUEST),
+      ),
+      vrDebugMenuButton('', 'Fixed foveation: lower resolution at the lens edges (cheapest GPU saving)', () =>
+        render.set({ foveation: vrRenderStepNext(VR_RENDER_FOVEATION_STEPS, choice().foveation) }),
+      ),
+      vrDebugMenuButton('', 'Eye buffer resolution (applies when VR next starts)', () =>
+        render.set({ framebufferScale: vrRenderStepNext(VR_RENDER_SCALE_STEPS, choice().framebufferScale) }),
+      ),
+      vrDebugMenuButton('', 'Display refresh rate to ask the headset for (the nearest it offers)', () =>
+        render.set({ refreshRate: vrRenderStepNext(VR_RENDER_REFRESH_STEPS, choice().refreshRate) }),
+      ),
+    ];
   }
 
   /** Switches the guessed full arms (debug). */
@@ -148,7 +207,8 @@ export class VrDebugMenuTab implements DebugMenuTab {
     if (!this.unsubscribe) {
       const stopSystem = this.system.subscribe(() => this.refresh());
       const stopComfort = this.comfort.subscribe(() => this.refresh());
-      this.unsubscribe = () => (stopSystem(), stopComfort());
+      const stopRender = this.render.subscribe(() => this.refresh());
+      this.unsubscribe = () => (stopSystem(), stopComfort(), stopRender());
     }
     this.scroll.bind();
     if (this.system.getSupport() === null) void this.system.supportCheck();
@@ -171,6 +231,10 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.simulateButton.disabled = this.system.getState() !== 'idle' && !this.isSimulating();
     this.vignetteButton.textContent = `Comfort Vignette: ${this.comfort.isVignetteOn() ? 'On' : 'Off'}`;
     this.armButton.textContent = `Full Arms: ${vrHandArmDebug.isFullArm ? 'On' : 'Off'}`;
+    vrDebugMenuRenderLabels(this.render.get()).forEach((label, index) => {
+      const button = this.renderButtons[index + 1];
+      if (button) button.textContent = label;
+    });
     this.body.replaceChildren(...this.sectionsBuild());
     this.scroll.sync();
   }
@@ -228,7 +292,13 @@ export class VrDebugMenuTab implements DebugMenuTab {
    * @returns Nodes.
    */
   private sectionsBuild(): HTMLElement[] {
-    const nodes: HTMLElement[] = [this.actionsBuild(), this.availabilityBuild(), this.comfortBuild()];
+    const nodes: HTMLElement[] = [
+      this.actionsBuild(),
+      this.availabilityBuild(),
+      this.comfortBuild(),
+      vrDebugMenuTitle('Headset Render'),
+      this.renderRowBuild(),
+    ];
     const error = this.system.getLastError();
     if (error) nodes.push(debugMenuNote(error));
     nodes.push(...this.statsBuild(), ...this.controlsBuild());
@@ -259,6 +329,18 @@ export class VrDebugMenuTab implements DebugMenuTab {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:8px;align-items:center;padding:4px 0';
     row.append(this.vignetteButton, this.armButton);
+    return row;
+  }
+
+  /**
+   * Builds the headset render row.
+   *
+   * @returns Row.
+   */
+  private renderRowBuild(): HTMLElement {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:2px 0 4px';
+    row.append(...this.renderButtons);
     return row;
   }
 
