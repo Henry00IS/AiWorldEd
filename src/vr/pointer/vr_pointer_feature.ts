@@ -254,6 +254,11 @@ export class VrPointerFeature implements VrFeature {
   }
 
   /** @inheritdoc */
+  resume(): void {
+    this.smoothing.reset();
+  }
+
+  /** @inheritdoc */
   dispose(): void {
     this.driver.cancel(this.modifiers);
     this.widgets.clear();

@@ -141,9 +141,12 @@ export class VrSimBackend implements VrSessionBackend {
    *
    * @param listener Called with true when shown again, false when hidden.
    */
-  onVisibility(listener: (isVisible: boolean) => void): void {
+  onVisibility(listener: (isVisible: boolean, isHidden: boolean) => void): void {
     const document = this.host.targetWindow.document;
-    const onChange = (): void => listener(document.visibilityState === 'visible');
+    const onChange = (): void => {
+      const isVisible = document.visibilityState === 'visible';
+      listener(isVisible, !isVisible);
+    };
     document.addEventListener('visibilitychange', onChange);
     this.visibilityUnbind = () => document.removeEventListener('visibilitychange', onChange);
   }

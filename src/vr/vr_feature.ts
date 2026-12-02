@@ -30,4 +30,10 @@ export interface VrFeature {
 
   /** Removes everything the feature added. */
   dispose(): void;
+
+  /**
+   * Called on the first frame after the headset was inactive (the session was
+   * hidden): forget smoothing and tracked velocities so nothing is flung.
+   */
+  resume?(): void;
 }

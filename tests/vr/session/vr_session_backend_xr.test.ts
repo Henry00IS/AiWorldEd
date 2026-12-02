@@ -75,16 +75,21 @@ function backendBuild(isXrReady = true) {
 const RIG = { root: { add: vi.fn() } } as unknown as VrRig;
 
 describe('VrSessionBackendXr', () => {
-  it('reports focus changes until stopped', () => {
+  it('reports focus and hidden changes until stopped', () => {
     const { backend, visibilitySet } = backendBuild();
     const listener = vi.fn();
     backend.onVisibility(listener);
     visibilitySet('visible-blurred');
+    visibilitySet('hidden');
     visibilitySet('visible');
-    expect(listener.mock.calls).toEqual([[false], [true]]);
+    expect(listener.mock.calls).toEqual([
+      [false, false],
+      [false, true],
+      [true, false],
+    ]);
     backend.stop();
     visibilitySet('hidden');
-    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenCalledTimes(3);
   });
 
   it('builds the hand slots and the headset loop before joining the session', async () => {

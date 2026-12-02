@@ -17,6 +17,9 @@ import {
 import type { VrFeature } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 
+/** What the editor says when the session ended while the headset was put down. */
+export const VR_SYSTEM_ENDED_PAUSED = 'VR stopped while the headset was inactive. Press Start VR to enter again.';
+
 /**
  * Time a stalled session gets to end on its own before it is torn down
  * (milliseconds).
@@ -245,11 +248,12 @@ export class VrSystem {
    * @param runtime Runtime of the session.
    */
   private sessionEnded(runtime: VrSessionRuntime): void {
+    const wasPaused = runtime.pause.isPaused();
     runtime.teardown();
     if (this.runtime !== runtime) return;
     this.runtime = null;
-    vrBreadcrumbs.add('session ended');
-    const message = this.stallMessage ?? 'VR stopped';
+    vrBreadcrumbs.add(wasPaused ? 'session ended while the headset was inactive' : 'session ended');
+    const message = this.stallMessage ?? (wasPaused ? VR_SYSTEM_ENDED_PAUSED : 'VR stopped');
     if (this.stallMessage) this.lastError = this.stallMessage;
     this.stallMessage = null;
     this.stateSet('idle');

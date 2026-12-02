@@ -1,4 +1,5 @@
 import { vrBreadcrumbs, type VrBreadcrumbs } from './vr_breadcrumbs.js';
+import { VrXrVisibilityWatch } from './vr_xr_visibility.js';
 
 /**
  * Failing three.js headset frames in a row after which the probe stops
@@ -26,7 +27,7 @@ export class VrXrSessionProbe {
   private isEndRequested = false;
   private isWrapped = false;
   private ownDescriptor: PropertyDescriptor | undefined;
-  private readonly onVisibility = (): void => this.crumbs.add(`session visibility: ${this.visibility()}`);
+  private readonly watch: VrXrVisibilityWatch;
   private readonly onEnd = (): void => this.ended();
 
   /**
@@ -34,15 +35,17 @@ export class VrXrSessionProbe {
    *
    * @param session Headset session.
    * @param crumbs Start-up trail.
+   * @param onLongHidden Called with an explanation when the runtime keeps the
+   *   session hidden.
    */
   constructor(
     private readonly session: XRSession,
     private readonly crumbs: VrBreadcrumbs = vrBreadcrumbs,
+    onLongHidden?: (message: string) => void,
   ) {
     this.wrap();
-    session.addEventListener('visibilitychange', this.onVisibility);
+    this.watch = new VrXrVisibilityWatch(session, onLongHidden, crumbs);
     session.addEventListener('end', this.onEnd);
-    crumbs.add(`session visibility: ${this.visibility()}`);
   }
 
   /** Puts the counting frame request on the session instance. */
@@ -90,7 +93,7 @@ export class VrXrSessionProbe {
     if (this.isWrapped && this.ownDescriptor)
       Object.defineProperty(this.session, 'requestAnimationFrame', this.ownDescriptor);
     this.isWrapped = false;
-    this.session.removeEventListener('visibilitychange', this.onVisibility);
+    this.watch.detach();
     this.session.removeEventListener('end', this.onEnd);
   }
 
@@ -153,6 +156,6 @@ export class VrXrSessionProbe {
    * @returns Visible , "visible-blurred", "hidden" or "unknown".
    */
   private visibility(): string {
-    return this.session.visibilityState ?? 'unknown';
+    return this.watch.state();
   }
 }

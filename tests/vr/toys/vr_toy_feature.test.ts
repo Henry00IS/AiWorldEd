@@ -33,6 +33,23 @@ describe('VrToyFeature', () => {
     toys.dispose();
   });
 
+  it('forgets the hand speed after the headset was inactive, so a held toy is not flung by the jump in pose', () => {
+    const fixture = new VrFeatureFixture();
+    const toys = new VrToyFeature(fixture.balls, fixture.layer);
+    const release = vi.spyOn(fixture.balls, 'releaseWithVelocity');
+    fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3));
+    fixture.buttons('right', { squeeze: 1 });
+    for (let frame = 0; frame < 4; frame++) fixture.frame([toys]);
+    toys.resume();
+    fixture.handPlace('right', new THREE.Vector3(1.5, 1.0, -1.5));
+    fixture.frame([toys]);
+    fixture.buttons('right', { squeeze: 0 });
+    fixture.frame([toys]);
+    const velocity = release.mock.calls[0]?.[2];
+    expect(velocity?.length() ?? Infinity).toBeLessThan(0.5);
+    toys.dispose();
+  });
+
   it('picks up an own toy lying within reach instead of a fresh one', () => {
     const fixture = new VrFeatureFixture();
     const toys = new VrToyFeature(fixture.balls, fixture.layer);

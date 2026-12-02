@@ -34,7 +34,7 @@ export class VrSessionBackendXr implements VrSessionBackend {
     private readonly render: VrRenderSettings = vrRenderSettings,
     private readonly crumbs: VrBreadcrumbs = vrBreadcrumbs,
   ) {
-    this.probe = new VrXrSessionProbe(session, crumbs);
+    this.probe = new VrXrSessionProbe(session, crumbs, (message) => host.showStatusMessage(message));
     const onStall = (reason: string): void => this.stalled(reason);
     this.loop = new VrXrFrameLoop(
       () => host.renderer(),
@@ -145,10 +145,18 @@ export class VrSessionBackendXr implements VrSessionBackend {
   }
 
   /** @inheritdoc */
-  onVisibility(listener: (isVisible: boolean) => void): void {
-    const onChange = (): void => listener(this.session.visibilityState === 'visible');
+  onVisibility(listener: (isVisible: boolean, isHidden: boolean) => void): void {
+    const onChange = (): void => {
+      const state = this.session.visibilityState;
+      listener(state === 'visible', state === 'hidden');
+    };
     this.session.addEventListener('visibilitychange', onChange);
     this.visibilityUnbind = () => this.session.removeEventListener('visibilitychange', onChange);
+  }
+
+  /** @inheritdoc */
+  inputSourcesLive(): readonly XRInputSource[] {
+    return Array.from(this.session.inputSources ?? []);
   }
 
   /** @inheritdoc */

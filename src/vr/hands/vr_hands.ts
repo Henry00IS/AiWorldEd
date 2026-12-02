@@ -76,6 +76,15 @@ export class VrHands {
     this.right.update(deltaSeconds, vrHandShoulder(this.head, this.turn, 'right', this.rightShoulder), isFullArm);
   }
 
+  /**
+   * Forgets both hands' smoothing (the first frame after the headset was
+   * inactive).
+   */
+  resume(): void {
+    this.left.resume();
+    this.right.resume();
+  }
+
   /** Removes both drawn hands. */
   dispose(): void {
     this.left.dispose();

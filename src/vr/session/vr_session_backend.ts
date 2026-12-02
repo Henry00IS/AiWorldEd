@@ -62,9 +62,18 @@ export interface VrSessionBackend {
    * Listens for the session gaining or losing focus (a system menu over it, the
    * headset taken off, the simulator's tab hidden); removed by stop.
    *
-   * @param listener Called with true when focused again, false when not.
+   * @param listener Called with whether the session is focused and whether it
+   *   is hidden (the headset put down; no frames arrive until it is shown).
    */
-  onVisibility(listener: (isVisible: boolean) => void): void;
+  onVisibility(listener: (isVisible: boolean, isHidden: boolean) => void): void;
+
+  /**
+   * Returns the input sources the session has now, to match the hands to after
+   * the headset was inactive (headset sessions only).
+   *
+   * @returns Live input sources.
+   */
+  inputSourcesLive?(): readonly XRInputSource[];
   /** Stops the frame loop and frees what start made (teardown). */
   stop(): void;
 }

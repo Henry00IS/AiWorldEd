@@ -28,7 +28,7 @@ export interface VrXrFrameLoopTimers {
 }
 
 /** Real timers. */
-const VR_XR_TIMERS: VrXrFrameLoopTimers = {
+export const VR_XR_TIMERS: VrXrFrameLoopTimers = {
   set: (run, milliseconds) => setTimeout(run, milliseconds),
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
@@ -51,6 +51,8 @@ export class VrXrFrameLoop {
   private watchdogHandle: unknown = null;
   private watchdogRounds = 0;
   private isStalled = false;
+  private isListening = false;
+  private readonly onVisibility = (): void => this.watchdogVisibility();
   readonly callback = (time: number): void => this.run(time);
 
   /**
@@ -79,6 +81,8 @@ export class VrXrFrameLoop {
    */
   start(frame: (time: number) => void): void {
     this.frame = frame;
+    this.session.addEventListener('visibilitychange', this.onVisibility);
+    this.isListening = true;
     this.watchdogArm();
   }
 
@@ -95,6 +99,27 @@ export class VrXrFrameLoop {
   stop(): void {
     this.frame = null;
     this.watchdogStop();
+    if (this.isListening) this.session.removeEventListener('visibilitychange', this.onVisibility);
+    this.isListening = false;
+  }
+
+  /**
+   * Counts watchdog time only while the session is shown: a hidden session (the
+   * headset put down, SteamVR paused) gets no frames by design, so the timer
+   * stops, and starts a fresh period once the session is shown again.
+   */
+  private watchdogVisibility(): void {
+    this.watchdogStop();
+    if (this.frame && this.submittedCount === 0) this.watchdogArm();
+  }
+
+  /**
+   * Tells whether the runtime hides the session.
+   *
+   * @returns True while hidden.
+   */
+  private isHidden(): boolean {
+    return this.session.visibilityState === 'hidden';
   }
 
   /** Stops the watchdog timer. */
@@ -198,6 +223,7 @@ export class VrXrFrameLoop {
 
   /** Starts (or restarts) the watchdog timer. */
   private watchdogArm(): void {
+    if (this.isHidden()) return;
     this.watchdogHandle = this.timers.set(() => this.watchdogCheck(), VR_XR_WATCHDOG_MILLISECONDS);
   }
 

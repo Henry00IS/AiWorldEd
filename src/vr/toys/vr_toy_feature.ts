@@ -185,6 +185,14 @@ export class VrToyFeature implements VrFeature {
   }
 
   /** @inheritdoc */
+  resume(): void {
+    for (const hand of [this.left, this.right]) {
+      hand.tracker.reset();
+      hand.turning.reset();
+    }
+  }
+
+  /** @inheritdoc */
   dispose(): void {
     this.drop(this.left);
     this.drop(this.right);

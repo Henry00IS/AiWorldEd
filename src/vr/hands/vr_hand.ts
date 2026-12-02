@@ -146,6 +146,12 @@ export class VrHand {
     return target.add(this.pose.copyJointTo(VR_HAND_MIDDLE_PROXIMAL, this.palmScratch)).multiplyScalar(0.5);
   }
 
+  /** Forgets the smoothing (the first frame after the headset was inactive). */
+  resume(): void {
+    this.inputFilter.reset();
+    this.displayFilter.reset();
+  }
+
   /** Lets go of everything (session end). */
   reset(): void {
     this.select.reset();

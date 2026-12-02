@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import { vrBreadcrumbs, type VrBreadcrumbs } from './vr_breadcrumbs.js';
+import { vrBrowserCrumbs } from './vr_browser_info.js';
 import { vrSessionFeaturesDescribe } from './vr_session_request.js';
 import { vrSessionXrSystem } from './vr_session_support.js';
 import { VR_XR_FRAME_MILESTONES, VR_XR_WATCHDOG_MILLISECONDS, type VrXrFrameLoopTimers } from './vr_xr_frame_loop.js';
@@ -93,6 +94,7 @@ export class VrSafeStart {
     const xr = vrSessionXrSystem(this.host.targetWindow);
     if (this.session || !xr) return this.host.showStatusMessage('Safe VR start needs WebXR and no running session.');
     this.crumbs.begin(`safe VR start (${mode}): requesting immersive-vr session`);
+    void vrBrowserCrumbs(this.crumbs);
     try {
       await this.run(await xr.requestSession('immersive-vr', VR_SAFE_SESSION_INIT), mode);
     } catch (error) {
@@ -117,7 +119,7 @@ export class VrSafeStart {
     this.mode = mode;
     this.frameCount = 0;
     this.crumbs.add(`session granted (features: ${vrSessionFeaturesDescribe(session)})`);
-    const probe = new VrXrSessionProbe(session, this.crumbs);
+    const probe = new VrXrSessionProbe(session, this.crumbs, (message) => this.host.showStatusMessage(message));
     this.probe = probe;
     session.addEventListener('end', () => this.ended(), { once: true });
     this.host.frameLoop.externalDriverBegin();
@@ -187,9 +189,23 @@ export class VrSafeStart {
     const tick: XRFrameRequestCallback = () => {
       if (this.session !== session) return;
       session.requestAnimationFrame(tick);
-      this.rawFrame(gl, layer);
+      this.rawFrameSafe(gl, layer);
     };
     session.requestAnimationFrame(tick);
+  }
+
+  /**
+   * Clears the layer, reporting the first failure instead of throwing.
+   *
+   * @param gl Context.
+   * @param layer Layer.
+   */
+  private rawFrameSafe(gl: WebGLRenderingContext | WebGL2RenderingContext, layer: XRWebGLLayer): void {
+    try {
+      this.rawFrame(gl, layer);
+    } catch (error) {
+      if (this.frameCount <= 1) this.crumbs.add(`raw frame failed: ${vrSafeMessage(error)}`);
+    }
   }
 
   /**
@@ -216,7 +232,8 @@ export class VrSafeStart {
   }
 
   /**
-   * Ends the session when no frame was drawn in time.
+   * Ends the session when no frame was drawn in time; while the runtime hides
+   * the session the check waits another period instead.
    *
    * @param session Session.
    * @param probe Its probe.
@@ -224,6 +241,7 @@ export class VrSafeStart {
   private watchdogArm(session: XRSession, probe: VrXrSessionProbe): void {
     const handle = this.timers.set(() => {
       if (this.session !== session || this.frameCount > 0) return;
+      if (session.visibilityState === 'hidden') return this.watchdogArm(session, probe);
       this.crumbs.add(`stalled: no safe headset frame within ${VR_XR_WATCHDOG_MILLISECONDS / 1000} s`);
       this.crumbs.add(`at the stall: ${probe.summary()}`);
       this.stop();

@@ -1,4 +1,5 @@
 import { vrBreadcrumbs, type VrBreadcrumbs } from './vr_breadcrumbs.js';
+import { vrBrowserCrumbs } from './vr_browser_info.js';
 
 /** Features asked for when opening the VR session. */
 export const VR_SESSION_INIT: XRSessionInit = {
@@ -18,6 +19,7 @@ export const VR_SESSION_INIT: XRSessionInit = {
  */
 export async function vrSessionRequest(xr: XRSystem, crumbs: VrBreadcrumbs = vrBreadcrumbs): Promise<XRSession> {
   crumbs.begin('requesting immersive-vr session');
+  void vrBrowserCrumbs(crumbs);
   const session = await xr.requestSession('immersive-vr', VR_SESSION_INIT);
   crumbs.add(`session granted (features: ${vrSessionFeaturesDescribe(session)})`);
   return session;

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
-import { VrSystem } from '@/vr/vr_system.js';
+import { vrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.js';
+import { VR_SESSION_RESUME_STEP_SECONDS } from '@/vr/session/vr_session_pause.js';
+import { VR_SYSTEM_ENDED_PAUSED, VrSystem } from '@/vr/vr_system.js';
 import {
   VrTestBackend,
   vrTestDesktop,
@@ -176,12 +178,54 @@ describe('VR session focus and hands', () => {
     backend.right.slot.simulateValues({ trigger: 1 });
     backend.frames(2);
     expect(right?.select.isHeld()).toBe(true);
-    backend.visibility?.(false);
+    backend.visibility?.(false, false);
     backend.frames(1);
     expect(right?.select.isHeld()).toBe(false);
-    backend.visibility?.(true);
+    backend.visibility?.(true, false);
     backend.frames(1);
     expect(right?.select.isHeld()).toBe(true);
+    system.stop();
+    await settle();
+  });
+
+  it('holds the session clock while the headset is inactive and resumes without a jump', async () => {
+    const { system, features } = systemBuild();
+    const backend = new VrTestBackend();
+    await sessionStart(system, backend);
+    const feature = features[0];
+    backend.frames(2);
+    backend.visibility?.(false, true);
+    expect(system.getRuntime()?.pause.isPaused()).toBe(true);
+    backend.idle(30_000);
+    backend.visibility?.(true, false);
+    backend.frames(2);
+    const steps = feature?.steps ?? [];
+    const [before, back, next] = steps.slice(-3);
+    expect(system.getState()).toBe('running');
+    expect(feature?.resumes).toBe(1);
+    expect(back?.deltaSeconds).toBeCloseTo(VR_SESSION_RESUME_STEP_SECONDS);
+    expect((back?.nowSeconds ?? 0) - (before?.nowSeconds ?? 0)).toBeCloseTo(VR_SESSION_RESUME_STEP_SECONDS);
+    expect(next?.deltaSeconds).toBeCloseTo(1 / 72);
+    expect(vrBreadcrumbs.read().join('\n')).toMatch(
+      /headset inactive \(session hidden\)[\s\S]*headset active again after \d+\.\d s/,
+    );
+    system.stop();
+    await settle();
+  });
+
+  it('returns to the desktop when the session ends while the headset is inactive, ready to start again', async () => {
+    const { system, desktop } = systemBuild();
+    const backend = new VrTestBackend();
+    await sessionStart(system, backend);
+    backend.visibility?.(false, true);
+    backend.headsetEnd();
+    await settle();
+    expect(system.getState()).toBe('idle');
+    expect(desktop.status).toHaveBeenLastCalledWith(VR_SYSTEM_ENDED_PAUSED);
+    expect(vrBreadcrumbs.last()).toMatch(/session ended while the headset was inactive/);
+    const again = new VrTestBackend();
+    await sessionStart(system, again);
+    expect(system.getState()).toBe('running');
     system.stop();
     await settle();
   });

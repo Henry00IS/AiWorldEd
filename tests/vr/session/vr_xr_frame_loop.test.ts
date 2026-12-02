@@ -68,7 +68,7 @@ function loopBuild(session = {} as XRSession) {
   );
   const loop = new VrXrFrameLoop(
     () => fake.renderer,
-    session,
+    Object.assign(new EventTarget(), session) as XRSession,
     () => 0x202020,
     onStall,
     crumbs,
@@ -150,6 +150,21 @@ describe('VrXrFrameLoop', () => {
     expect(crumbs.read()[0]).toBe('+0 ms first headset frame (WebGL layer, no head pose yet)');
     clock.fire();
     expect(onStall).not.toHaveBeenCalled();
+  });
+
+  it('counts watchdog time only while the session is shown', () => {
+    const session = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    const { loop, clock, onStall } = loopBuild(session as unknown as XRSession);
+    const target = (loop as unknown as { session: EventTarget & { visibilityState: string } }).session;
+    loop.start(vi.fn());
+    target.visibilityState = 'hidden';
+    target.dispatchEvent(new Event('visibilitychange'));
+    expect(clock.pending()).toBe(0);
+    target.visibilityState = 'visible-blurred';
+    target.dispatchEvent(new Event('visibilitychange'));
+    expect(clock.pending()).toBe(1);
+    clock.fire();
+    expect(onStall).toHaveBeenCalledOnce();
   });
 
   it('stops the watchdog when stopped', () => {

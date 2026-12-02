@@ -123,6 +123,24 @@ export class VrHandSlots {
   }
 
   /**
+   * Unbinds hands whose input source the session no longer has (the runtime may
+   * drop and re-add controllers while the headset was inactive; re-added ones
+   * arrive through the renderer's connect events).
+   *
+   * @param live The session's input sources now.
+   * @returns How many hands were unbound.
+   */
+  sourcesPrune(live: readonly XRInputSource[]): number {
+    let count = 0;
+    for (const slot of this.both()) {
+      if (!slot.source || live.includes(slot.source)) continue;
+      slot.bind(null, null);
+      count++;
+    }
+    return count;
+  }
+
+  /**
    * Blocks or unblocks both hands' input (see {@link VrHandSlot.blurSet}).
    *
    * @param isBlurred True while the session is not focused.

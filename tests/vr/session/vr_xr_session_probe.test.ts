@@ -85,7 +85,7 @@ describe('VrXrSessionProbe', () => {
     const probe = new VrXrSessionProbe(fake.session, crumbs);
     (fake.session as unknown as { visibilityState: string }).visibilityState = 'hidden';
     fake.session.dispatchEvent(new Event('visibilitychange'));
-    expect(crumbs.last()).toBe('+0 ms session visibility: hidden');
+    expect(crumbs.last()).toMatch(/^\+0 ms session visibility: hidden \(page \w+, window (not )?focused\)$/);
     fake.session.dispatchEvent(new Event('end'));
     expect(crumbs.last()).toMatch(/session end event by the browser or the VR runtime/);
     probe.endRequested();

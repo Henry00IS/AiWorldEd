@@ -16,6 +16,7 @@ import { VrViewportCameraLease } from '@/vr/rig/vr_viewport_camera_lease.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import type { VrSessionBackend } from './vr_session_backend.js';
+import { VrSessionPause } from './vr_session_pause.js';
 import { VrSessionWarm } from './vr_session_warm.js';
 
 /**
@@ -23,9 +24,6 @@ import { VrSessionWarm } from './vr_session_warm.js';
  * work back past 4 ms).
  */
 export const VR_LIVE_CSG_BUDGET_MS = 3;
-
-/** Longest frame step fed to the simulation (a hitch is not a teleport). */
-const VR_SESSION_MAX_STEP_SECONDS = 0.05;
 
 /**
  * One running VR session: the play space, the hands, the body and every VR
@@ -49,7 +47,7 @@ export class VrSessionRuntime {
   private readonly external: LayoutRenderLoopExternalRender;
   private readonly headPosition = new THREE.Vector3();
   private readonly headQuaternion = new THREE.Quaternion();
-  private lastTime: number | null = null;
+  readonly pause = new VrSessionPause();
   private context = {} as VrFrameContext;
   private isEnded = false;
   private isDesktopTaken = false;
@@ -94,7 +92,7 @@ export class VrSessionRuntime {
     const slots = await this.backend.start(this.rig, (time) => this.frame(time));
     if (this.isEnded) return slots.dispose();
     this.slots = slots;
-    this.backend.onVisibility((isVisible) => slots.blurSet(!isVisible));
+    this.backend.onVisibility((isVisible, isHidden) => this.visibilityChanged(slots, isVisible, isHidden));
     this.hands = new VrHands(slots, this.layer);
     this.isDesktopTaken = true;
     this.player.setExternalPlay(this.locomotion.body);
@@ -127,6 +125,36 @@ export class VrSessionRuntime {
     this.features.push(feature);
   }
 
+  /**
+   * Follows the session's visibility: input is blocked while not focused, and
+   * the session clock holds while hidden (the headset put down). The headset
+   * frame loop keeps its frame request open, so frames resume by themselves.
+   *
+   * @param slots Hand input slots.
+   * @param isVisible True when focused.
+   * @param isHidden True when hidden.
+   */
+  private visibilityChanged(slots: VrHandSlots, isVisible: boolean, isHidden: boolean): void {
+    slots.blurSet(!isVisible);
+    if (isHidden) this.pause.hide();
+    else this.pause.show();
+  }
+
+  /**
+   * Starts the first frame after the headset was inactive afresh: hands and
+   * controllers are matched to the session's input again, and smoothing and
+   * hand velocities are forgotten so nothing is flung by the jump in pose.
+   *
+   * @param slots Hand input slots.
+   * @param hands Hands.
+   */
+  private resumeApply(slots: VrHandSlots, hands: VrHands): void {
+    const live = this.backend.inputSourcesLive?.();
+    if (live) slots.sourcesPrune(live);
+    hands.resume();
+    for (let index = 0; index < this.features.length; index++) this.features[index]?.resume?.();
+  }
+
   /** Puts the body on the ground under the viewport camera, facing its way. */
   private spawnPlace(): void {
     const camera = this.lease.camera();
@@ -152,6 +180,7 @@ export class VrSessionRuntime {
     if (this.isEnded || !this.slots || !this.hands) return;
     const started = performance.now();
     const context = this.frameContext(time, this.slots, this.hands);
+    if (this.pause.takeResumed()) this.resumeApply(this.slots, this.hands);
     this.backend.posesUpdate(this.rig, context.deltaSeconds);
     this.slots.sample();
     this.locomotion.update(this.rig, this.slots, context.world, context.deltaSeconds);
@@ -173,9 +202,7 @@ export class VrSessionRuntime {
    * @returns Context.
    */
   private frameContext(time: number, slots: VrHandSlots, hands: VrHands): VrFrameContext {
-    const step = this.lastTime === null ? 0 : (time - this.lastTime) / 1000;
-    this.lastTime = time;
-    const deltaSeconds = Math.min(VR_SESSION_MAX_STEP_SECONDS, Math.max(0, step));
+    const deltaSeconds = this.pause.step(time);
     const world = this.player.getCollisionWorld();
     const context = this.context;
     context.rig = this.rig;
@@ -183,7 +210,7 @@ export class VrSessionRuntime {
     context.hands = hands;
     context.world = world;
     context.deltaSeconds = deltaSeconds;
-    context.nowSeconds = time / 1000;
+    context.nowSeconds = this.pause.nowSeconds(time);
     return context;
   }
 

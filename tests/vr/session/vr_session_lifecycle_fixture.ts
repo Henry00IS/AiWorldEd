@@ -6,7 +6,7 @@ import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
 import { VrHandSlots } from '@/vr/input/vr_hand_slots.js';
 import type { VrRig } from '@/vr/rig/vr_rig.js';
 import type { VrSessionBackend } from '@/vr/session/vr_session_backend.js';
-import type { VrFeature } from '@/vr/vr_feature.js';
+import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import { playerBallFakeLevel } from '../../player/ball/player_ball_fake_room.js';
 import { vrTestTrackedSlot } from '../vr_tracked_hand_fixture.js';
@@ -17,7 +17,7 @@ export class VrTestBackend implements VrSessionBackend {
   readonly left = vrTestTrackedSlot('left');
   readonly right = vrTestTrackedSlot('right');
   frame: ((time: number) => void) | null = null;
-  visibility: ((isVisible: boolean) => void) | null = null;
+  visibility: ((isVisible: boolean, isHidden: boolean) => void) | null = null;
   stalled: ((reason: string) => void) | null = null;
   isEndHanging = false;
   stopCount = 0;
@@ -66,7 +66,7 @@ export class VrTestBackend implements VrSessionBackend {
   }
 
   /** @inheritdoc */
-  onVisibility(listener: (isVisible: boolean) => void): void {
+  onVisibility(listener: (isVisible: boolean, isHidden: boolean) => void): void {
     this.visibility = listener;
   }
 
@@ -80,6 +80,15 @@ export class VrTestBackend implements VrSessionBackend {
   /** Ends the session from the headset side (the session's end event). */
   headsetEnd(): void {
     this.ended.splice(0).forEach((listener) => listener());
+  }
+
+  /**
+   * Lets wall time pass without frames (a hidden session gets none).
+   *
+   * @param milliseconds Time passed.
+   */
+  idle(milliseconds: number): void {
+    this.time += milliseconds;
   }
 
   /**
@@ -253,7 +262,9 @@ function vrTestViewport(desktop: VrTestDesktop): Viewport3D {
 export class VrTestFeature implements VrFeature {
   readonly mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
   updates = 0;
+  resumes = 0;
   isDisposed = false;
+  readonly steps: { deltaSeconds: number; nowSeconds: number }[] = [];
 
   /**
    * Adds the mesh to the session's helpers.
@@ -269,8 +280,14 @@ export class VrTestFeature implements VrFeature {
   }
 
   /** @inheritdoc */
-  update(): void {
+  update(context: VrFrameContext): void {
     this.updates++;
+    this.steps.push({ deltaSeconds: context.deltaSeconds, nowSeconds: context.nowSeconds });
+  }
+
+  /** @inheritdoc */
+  resume(): void {
+    this.resumes++;
   }
 
   /** @inheritdoc */
