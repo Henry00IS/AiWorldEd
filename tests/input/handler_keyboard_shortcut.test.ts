@@ -334,3 +334,21 @@ describe('KeyboardShortcutHandler', () => {
     expect(onMode).not.toHaveBeenCalled();
   });
 });
+
+describe('KeyboardShortcutHandler.runAction', () => {
+  it('runs undo, duplicate and transform shortcuts without a keyboard', () => {
+    const handler = new HandlerKeyboardShortcut(new ManagerInput());
+    const onUndo = vi.fn();
+    const onDuplicate = vi.fn();
+    const onMode = vi.fn();
+    handler.setOnUndo(onUndo);
+    handler.setOnDuplicateSelected(onDuplicate);
+    handler.setOnTransformMode(onMode);
+    expect(handler.runAction('undo')).toBe(true);
+    handler.runAction('duplicate');
+    handler.runAction('move');
+    expect(onUndo).toHaveBeenCalledOnce();
+    expect(onDuplicate).toHaveBeenCalledOnce();
+    expect(onMode).toHaveBeenCalledWith(TransformMode.TRANSLATE);
+  });
+});

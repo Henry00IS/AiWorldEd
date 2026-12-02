@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { VrWorkbenchEditHost } from './workbench/vr_workbench_catalog_edit.js';
 import type { EditorWindow } from '@/editor/window/editor_window.js';
 import type { LayoutRenderLoopExternalRender } from '@/layout/setup/layout_render_loop.js';
 import type { PlayerSystem } from '@/player/player_system.js';
@@ -15,7 +16,7 @@ export interface VrSystemFrameLoop {
 }
 
 /** What the editor layout hands the VR system. */
-export interface VrSystemHost {
+export interface VrSystemHost extends VrWorkbenchEditHost {
   /** Window the editor runs in. */
   targetWindow: Window;
   /** Shared WebGL renderer of the editor canvas. */

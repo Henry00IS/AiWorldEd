@@ -162,3 +162,31 @@ function keyboardEventDigit(event: KeyboardEvent): string | null {
   }
   return event.key;
 }
+
+/**
+ * Builds the key down event a configured shortcut would produce (for running
+ * a shortcut without a keyboard, such as from VR).
+ *
+ * @param shortcut Configured code and modifiers.
+ * @returns Cancelable key down event, not dispatched anywhere.
+ */
+export function keyboardShortcutEventCreate(shortcut: {
+  code: string;
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  meta: boolean;
+}): KeyboardEvent {
+  const letter = keyboardCodeToLogicalLetter(shortcut.code);
+  const digit = keyboardCodeToLogicalDigit(shortcut.code);
+  const key = letter !== null ? (shortcut.shift ? letter.toUpperCase() : letter) : (digit ?? shortcut.code);
+  return new KeyboardEvent('keydown', {
+    code: shortcut.code,
+    key,
+    ctrlKey: shortcut.ctrl,
+    shiftKey: shortcut.shift,
+    altKey: shortcut.alt,
+    metaKey: shortcut.meta,
+    cancelable: true,
+  });
+}

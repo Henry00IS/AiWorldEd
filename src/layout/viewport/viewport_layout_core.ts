@@ -1,4 +1,5 @@
 import { solidScriptSystemHostInstall } from '@/solid_script/ui/solid_script_system_host.js';
+import type { VrWorkbenchEditHost } from '@/vr/workbench/vr_workbench_catalog_edit.js';
 import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
 import { resolveViewportCreationTarget } from '@/navigation/placement/viewport_creation_target.js';
 import { faceSelectionClaimAdmission } from '@/selection/face/face_selection_claim.js';
@@ -1349,9 +1350,28 @@ export abstract class ViewportLayoutCore {
         desktopOverlaysShow: (isShown) => this.cadRulerSystem.setSuspended(!isShown),
         liveCsgBudgetSet: (budgetMs) => this.solidModelController?.setLiveBudget(budgetMs),
         desktopModalCancel: () => this.vrDesktopModalCancel(),
+        ...this.vrEditHost(),
       },
       this.aiCaptureDebugPanel,
     );
+  }
+
+  /**
+   * Gives the VR workbench the editor's shortcuts, solid model shapes and
+   * texture library.
+   *
+   * @returns Editing host for the bench.
+   */
+  protected vrEditHost(): VrWorkbenchEditHost {
+    return {
+      shortcutRun: (action) => this.keyboardShortcutHandler.runAction(action),
+      brushAdd: (shape) => this.solidModelController?.addBrush(shape),
+      generatorAdd: (kind) => this.solidModelController?.addGenerator(kind),
+      textures: () =>
+        this.textureBrowserController?.getLibrary().getEntries().map((entry) => ({ id: entry.id, name: entry.displayName })) ?? [],
+      textureApply: (id) => this.textureBrowserController?.selectTexture(id),
+      textureCurrent: () => this.textureBrowserController?.getLibrary().getSelectedId() ?? '',
+    };
   }
 
   /**

@@ -21,7 +21,7 @@ import {
   handlerKeyboardShortcutHandleUndoRedoKeys,
   type HandlerKeyboardShortcutActionHost,
 } from './handler_keyboard_shortcut_actions.js';
-import { keyboardEventMatchesCode } from './keyboard_event_match.js';
+import { keyboardEventMatchesCode, keyboardShortcutEventCreate } from './keyboard_event_match.js';
 
 export type {
   ActionCallback,
@@ -560,6 +560,20 @@ export class HandlerKeyboardShortcut {
       return;
     }
     this.handleGlobalKeyDown(event);
+  }
+
+  /**
+   * Runs a configured shortcut as if its keys were pressed in the viewport
+   * (through the active tool first, then the global shortcuts), without a
+   * keyboard: used by VR.
+   *
+   * @param action Shortcut action.
+   * @returns True when something handled it.
+   */
+  runAction(action: keyof KeyboardShortcutSettings): boolean {
+    const event = keyboardShortcutEventCreate(this.getKeyboardShortcuts()[action]);
+    this.handleKeyDown(event);
+    return event.defaultPrevented;
   }
 
   /**

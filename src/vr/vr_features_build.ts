@@ -55,6 +55,12 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
   const bench = new VrWorkbenchFeature({
     editor: () => host.editorWindow(),
     toolbarClick: (title) => host.toolbarClick(title),
+    shortcutRun: (action) => host.shortcutRun?.(action) ?? false,
+    brushAdd: (shape) => host.brushAdd?.(shape),
+    generatorAdd: (kind) => host.generatorAdd?.(kind),
+    textures: () => host.textures?.() ?? [],
+    textureApply: (id) => host.textureApply?.(id),
+    textureCurrent: () => host.textureCurrent?.() ?? '',
     toolbarIsOn: (title) => host.toolbarIsOn?.(title) ?? false,
     editModeEnter: () => host.editModeEnter?.(),
     componentModeSet: (mode) => host.componentModeSet?.(mode),
