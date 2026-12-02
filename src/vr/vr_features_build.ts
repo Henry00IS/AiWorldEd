@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { NotificationGlobal } from '@/audio/notification/notification_global.js';
 import { VrNumpadFeature } from '@/vr/numpad/vr_numpad_feature.js';
+import { VrTextpadFeature } from '@/vr/textpad/vr_textpad_feature.js';
 import { vrPlaySpawnPlace } from '@/vr/edit/vr_play_spawn.js';
 import { VrEditStickFeature } from './edit/vr_edit_stick_feature.js';
 import { PlayerKeyboardSynth } from '@/player/keyboard/player_keyboard_synth.js';
@@ -63,6 +64,12 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     typing: () => bench.getPressHandedness(),
     defer,
   });
+  const textpad = new VrTextpadFeature({
+    layer: runtime.layer,
+    bench: () => benchAnchor,
+    typing: () => bench.getPressHandedness(),
+    defer,
+  });
   const bench = new VrWorkbenchFeature({
     editor: () => host.editorWindow(),
     toolbarClick: (title) => host.toolbarClick(title),
@@ -87,6 +94,10 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     snapSteps: () => host.snapSteps?.() ?? { move: 0.25, rotate: 15, scale: 0.25 },
     numpadOpen: (field) => numpad.open(field),
     numpadFieldKey: () => numpad.getFieldKey(),
+    objectNameRead: () => host.objectNameRead?.() ?? null,
+    objectRename: (name) => host.objectRename?.(name),
+    textpadOpen: (field) => textpad.open(field),
+    textpadFieldKey: () => textpad.getFieldKey(),
     overlayToggle: (overlay) => host.overlayToggle?.(overlay),
     overlayIsOn: (overlay) => host.overlayIsOn?.(overlay) ?? false,
     toolbarIsOn: (title) => host.toolbarIsOn?.(title) ?? false,
@@ -109,13 +120,14 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     defer,
   });
   benchAnchor.root = bench.model.root;
-  pointer.panels = [numpad, bench];
+  pointer.panels = [numpad, textpad, bench];
   return [
     new VrLocomotionHandTeleport(runtime.locomotion, runtime.layer),
     new VrLocomotionHandTurn(runtime.locomotion),
     keyboard,
     bench,
     numpad,
+    textpad,
     new VrToolgunFeature(
       bench,
       pointer,

@@ -3,14 +3,37 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { VrLabelCanvas } from '@/vr/ui/vr_label_canvas.js';
 import { VR_THEME } from '@/vr/vr_theme.js';
 import { VR_WORKBENCH_KEY_STYLES, type VrWorkbenchButtonLook } from '@/vr/workbench/vr_workbench_model.js';
+import type { VrPointerPanelRect } from '@/vr/pointer/vr_pointer_panel.js';
 import {
   VR_NUMPAD_DEPTH,
   VR_NUMPAD_DISPLAY_DEPTH,
   VR_NUMPAD_DISPLAY_Z,
   VR_NUMPAD_KEY_HEIGHT,
   VR_NUMPAD_WIDTH,
-  type VrNumpadButton,
 } from './vr_numpad_layout.js';
+
+/** A floating pad's plate and display strip (meters, keys face +Y). */
+export interface VrPadSize {
+  /** Object name. */
+  name: string;
+  /** Plate width. */
+  width: number;
+  /** Plate depth. */
+  depth: number;
+  /** Display strip center Z. */
+  displayZ: number;
+  /** Display strip depth. */
+  displayDepth: number;
+}
+
+/** The number pad's size. */
+export const VR_NUMPAD_SIZE: VrPadSize = {
+  name: 'VR Number Pad',
+  width: VR_NUMPAD_WIDTH,
+  depth: VR_NUMPAD_DEPTH,
+  displayZ: VR_NUMPAD_DISPLAY_Z,
+  displayDepth: VR_NUMPAD_DISPLAY_DEPTH,
+};
 
 /** Label pixels per meter of key width (as sharp as the bench tiles). */
 const VR_NUMPAD_LABEL_PIXELS_PER_METER = 2400;
@@ -34,22 +57,29 @@ interface VrNumpadKeyMesh {
 }
 
 /**
- * The number pad: a slate plate with the bench's keys and a display strip along
- * the far edge. Keys face +Y; the feature tilts the plate toward the player.
+ * A floating pad (the number pad, the text keyboard): a slate plate with the
+ * bench's keys and a display strip along the far edge. Keys face +Y; the
+ * feature turns the plate toward the player.
  */
 export class VrNumpadModel {
   readonly root = new THREE.Group();
-  readonly display = new VrLabelCanvas(1024, Math.round((1024 * VR_NUMPAD_DISPLAY_DEPTH) / (VR_NUMPAD_WIDTH - 0.03)));
+  readonly display: VrLabelCanvas;
   private readonly keys: VrNumpadKeyMesh[] = [];
-  private readonly disposables: { dispose(): void }[] = [this.display];
+  private readonly disposables: { dispose(): void }[] = [];
 
   /**
    * Builds the pad.
    *
    * @param layout Keys.
+   * @param size Plate and display size.
    */
-  constructor(layout: readonly VrNumpadButton[]) {
-    this.root.name = 'VR Number Pad';
+  constructor(
+    layout: readonly VrPointerPanelRect[],
+    private readonly size: VrPadSize = VR_NUMPAD_SIZE,
+  ) {
+    this.display = new VrLabelCanvas(1024, Math.round((1024 * size.displayDepth) / (size.width - 0.03)));
+    this.disposables.push(this.display);
+    this.root.name = size.name;
     this.plateBuild();
     this.displayBuild();
     layout.forEach((button) => this.keyBuild(button));
@@ -87,15 +117,15 @@ export class VrNumpadModel {
   private plateBuild(): void {
     const plate = this.material(VR_THEME.benchTop, 0.78);
     const slab = new THREE.Mesh(
-      this.keep(new RoundedBoxGeometry(VR_NUMPAD_WIDTH, 0.016, VR_NUMPAD_DEPTH, 3, 0.008)),
+      this.keep(new RoundedBoxGeometry(this.size.width, 0.016, this.size.depth, 3, 0.008)),
       plate,
     );
     slab.position.y = -0.008;
     const lip = new THREE.Mesh(
-      this.keep(new THREE.BoxGeometry(VR_NUMPAD_WIDTH - 0.02, 0.008, 0.005)),
+      this.keep(new THREE.BoxGeometry(this.size.width - 0.02, 0.008, 0.005)),
       this.material(VR_THEME.benchTrim, 0.4),
     );
-    lip.position.set(0, -0.008, VR_NUMPAD_DEPTH / 2 + 0.002);
+    lip.position.set(0, -0.008, this.size.depth / 2 + 0.002);
     this.root.add(slab, lip);
   }
 
@@ -104,11 +134,11 @@ export class VrNumpadModel {
     const material = new THREE.MeshBasicMaterial({ map: this.display.texture });
     this.disposables.push(material);
     const panel = new THREE.Mesh(
-      this.keep(new THREE.PlaneGeometry(VR_NUMPAD_WIDTH - 0.03, VR_NUMPAD_DISPLAY_DEPTH)),
+      this.keep(new THREE.PlaneGeometry(this.size.width - 0.03, this.size.displayDepth)),
       material,
     );
     panel.rotation.x = -Math.PI / 2;
-    panel.position.set(0, 0.001, VR_NUMPAD_DISPLAY_Z);
+    panel.position.set(0, 0.001, this.size.displayZ);
     this.root.add(panel);
   }
 
@@ -117,7 +147,7 @@ export class VrNumpadModel {
    *
    * @param button Layout.
    */
-  private keyBuild(button: VrNumpadButton): void {
+  private keyBuild(button: VrPointerPanelRect): void {
     const material = this.material(VR_NUMPAD_KEY_COLORS.idle, 0.55);
     const mesh = new THREE.Mesh(
       this.keep(new THREE.BoxGeometry(button.width - 0.004, VR_NUMPAD_KEY_HEIGHT, button.depth - 0.004)),

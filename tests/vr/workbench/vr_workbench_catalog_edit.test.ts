@@ -41,6 +41,10 @@ function editHost(): Required<VrWorkbenchEditHost> {
     snapSteps: () => ({ move: 0.25, rotate: 15, scale: 0.1 }),
     numpadOpen: vi.fn(),
     numpadFieldKey: () => null,
+    objectNameRead: () => 'Brush.424',
+    objectRename: vi.fn(),
+    textpadOpen: vi.fn(),
+    textpadFieldKey: () => null,
     overlayToggle: vi.fn(),
     overlayIsOn: () => true,
   };

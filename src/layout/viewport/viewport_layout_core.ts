@@ -20,6 +20,8 @@ import {
   type VrTransformAction,
 } from '@/vr/workbench/vr_workbench_transform.js';
 import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
+import { applyOutlinerRename } from '@/outliner/hierarchy/helpers_outliner_action.js';
+import { isObjectOrAncestorLocked } from '@/utils/object_lock.js';
 import { CommandModifierVolumeBake } from '@/modifier/stack/bake/command_modifier_volume_bake.js';
 import { modifierStackHelpersSync } from '@/modifier/stack/helpers/modifier_stack_helpers.js';
 import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
@@ -1409,6 +1411,11 @@ export abstract class ViewportLayoutCore {
         const target = vrModifierTarget(this.selectionManager.getAllSelectedObjectsAsArray());
         return target ? ModifierVolume.read(target) : null;
       },
+      objectNameRead: () => {
+        const objects = this.selectionManager.getAllSelectedObjectsAsArray();
+        return objects.length === 1 ? (objects[0]?.name ?? null) : null;
+      },
+      objectRename: (name) => this.vrObjectRename(name),
       transformFieldRead: (field) => {
         const first = this.selectionManager.getFirstSelectedObject();
         return first ? vrTransformFieldRead(first, field) : null;
@@ -1485,6 +1492,22 @@ export abstract class ViewportLayoutCore {
     this.refreshOutliner();
     this.refreshAfterWorldMutation();
     this.showStatusMessage(`Converted ${volumes.length} shape(s) to brushes`);
+  }
+
+  /**
+   * Renames the only selected object from the VR keyboard, exactly as the
+   * outliner's inline rename does (one undo step; an empty name or a locked
+   * object changes nothing).
+   *
+   * @param name New name.
+   */
+  protected vrObjectRename(name: string): void {
+    const objects = this.selectionManager.getAllSelectedObjectsAsArray();
+    const object = objects.length === 1 ? objects[0] : undefined;
+    if (!object) return;
+    if (isObjectOrAncestorLocked(object)) return this.showStatusMessage(`${object.name} is locked`);
+    applyOutlinerRename(this.commandStack, object, name, () => this.refreshOutliner());
+    this.showStatusMessage(`Renamed to ${object.name}`);
   }
 
   /**

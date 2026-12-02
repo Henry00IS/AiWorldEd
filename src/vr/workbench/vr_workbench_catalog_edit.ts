@@ -1,5 +1,10 @@
 import { MODIFIER_GENERATOR_NODE_KINDS } from '@/modifier/stack/modifier_generator_node.js';
-import { vrWorkbenchCatalogInspector, type VrWorkbenchInspectorHost } from './vr_workbench_inspector.js';
+import {
+  VR_WORKBENCH_INSPECTOR,
+  vrWorkbenchCatalogInspector,
+  type VrWorkbenchInspectorHost,
+} from './vr_workbench_inspector.js';
+import { vrWorkbenchNameTools, type VrWorkbenchNameHost } from './vr_workbench_name.js';
 import { vrWorkbenchCatalogModifiers, type VrWorkbenchModifierHost } from './vr_workbench_modifiers.js';
 import { modifierStackKindFind } from '@/modifier/stack/modifier_stack_catalog.js';
 import type { KeyboardShortcutAction } from '@/settings/store/settings_types.js';
@@ -60,7 +65,8 @@ export interface VrWorkbenchEditHost
     VrWorkbenchSolidHost,
     VrWorkbenchTransformHost,
     VrWorkbenchModifierHost,
-    VrWorkbenchInspectorHost {
+    VrWorkbenchInspectorHost,
+    VrWorkbenchNameHost {
   /** Runs a configured keyboard shortcut as if pressed. */
   shortcutRun?: (action: KeyboardShortcutAction) => boolean;
   /** Adds a solid model brush in front of the camera. */
@@ -225,7 +231,10 @@ function vrWorkbenchViewTools(host: VrWorkbenchEditHost): VrWorkbenchTool[] {
  * @returns Tools.
  */
 export function vrWorkbenchCatalogQuick(host: VrWorkbenchEditHost): VrWorkbenchTool[] {
-  return vrWorkbenchShortcutTools(host, VR_WORKBENCH_QUICK, VR_WORKBENCH_QUICK_ACTIONS);
+  return [
+    ...vrWorkbenchShortcutTools(host, VR_WORKBENCH_QUICK, VR_WORKBENCH_QUICK_ACTIONS),
+    ...vrWorkbenchNameTools(host, VR_WORKBENCH_QUICK, 'Rename'),
+  ];
 }
 
 /**
@@ -237,6 +246,7 @@ export function vrWorkbenchCatalogQuick(host: VrWorkbenchEditHost): VrWorkbenchT
 export function vrWorkbenchCatalogEdit(host: VrWorkbenchEditHost): VrWorkbenchTool[] {
   return [
     ...vrWorkbenchCatalogInspector(host),
+    ...vrWorkbenchNameTools(host, VR_WORKBENCH_INSPECTOR),
     ...vrWorkbenchCatalogTransform(host),
     ...vrWorkbenchShapeTools(host),
     ...vrWorkbenchCatalogModifiers(host),
