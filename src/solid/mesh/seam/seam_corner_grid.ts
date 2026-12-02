@@ -16,7 +16,7 @@ const SEAM_CORNER_NO_ENTRIES: readonly number[] = [];
  */
 export class SeamCornerGrid {
   private readonly buckets = new Map<number, number[]>();
-  private readonly cellSize: number;
+  private cellSize: number;
   private readonly reach: number;
 
   /**
@@ -33,6 +33,37 @@ export class SeamCornerGrid {
   /** Removes every corner. */
   clear(): void {
     this.buckets.clear();
+  }
+
+  /**
+   * Whether no corner is filed.
+   *
+   * @returns True when the grid holds nothing.
+   */
+  isEmpty(): boolean {
+    return this.buckets.size === 0;
+  }
+
+  /**
+   * Returns the current cell edge length.
+   *
+   * @returns Cell size in model units.
+   */
+  getCellSize(): number {
+    return this.cellSize;
+  }
+
+  /**
+   * Changes the cell edge length. Only allowed while the grid is empty, since
+   * filed corners belong to cells of the old size. Query results do not depend
+   * on the cell size: every corner within the reach of a point is always
+   * found.
+   *
+   * @param cellSize New cell edge length, not below twice the reach.
+   */
+  setCellSize(cellSize: number): void {
+    if (!this.isEmpty()) throw new Error('SeamCornerGrid cell size can only change while empty');
+    this.cellSize = Math.max(cellSize, this.reach * 2);
   }
 
   /**

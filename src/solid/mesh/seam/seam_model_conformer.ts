@@ -8,6 +8,7 @@ import { SeamConformedOutline, SeamPolygonConformer, seamOutlinesEqual } from '.
 import { SeamChangedCornerRegion } from './seam_changed_corner_region.js';
 import { SeamBrushBoundsIndex } from './seam_brush_bounds_index.js';
 import { seamPolygonFingerprint, seamVerticesEqual } from './seam_polygon_fingerprint.js';
+import { seamCornerGridCellSizeFor } from './seam_corner_grid_sizing.js';
 
 /** What the model conformer remembers about one brush. */
 interface SeamBrushEntry {
@@ -85,11 +86,24 @@ export class SeamModelConformer {
     const sameBrushes = seamSameOrder(this.lastOrder, brushOrder);
     if (!sameBrushes) this.dropBrushesNotIn(new Set(brushOrder));
     const candidates = sameBrushes ? recompiledIds.filter((brushId) => this.entries.has(brushId)) : brushOrder;
+    if (this.entries.size === 0 && this.grid.isEmpty()) this.tuneGridCellSize(candidates, lookup);
     const refiled = this.refileChangedBrushes(candidates, recompiledIds, lookup);
     this.lastOrder = brushOrder.slice();
     for (const brush of refiled.values()) this.conformRefiled(brush);
     if (this.changedCorners.isEmpty()) return [];
     return this.reconformNeighbours(refiled);
+  }
+
+  /**
+   * Sizes the empty corner grid for the model about to be filed, so a dense
+   * model does not pile hundreds of corners into one cell.
+   *
+   * @param brushIds Brushes about to be filed.
+   * @param lookup Current polygons of a brush.
+   */
+  private tuneGridCellSize(brushIds: readonly string[], lookup: SeamPolygonLookup): void {
+    const lists = brushIds.map((brushId) => lookup(brushId) ?? []);
+    this.grid.setCellSize(seamCornerGridCellSizeFor(lists));
   }
 
   /**
