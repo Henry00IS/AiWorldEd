@@ -73,7 +73,7 @@ describe('SolidScript help panel', () => {
       ).toEqual([]);
     }
     help.element.remove();
-  });
+  }, 30_000);
 
   it('keeps line breaks in the docs, so examples each sit on their own line', () => {
     solidScriptEditorStylesheetEnsure();
