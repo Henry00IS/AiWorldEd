@@ -16,12 +16,16 @@ import {
   type VrRenderSettings,
 } from '@/vr/session/vr_render_settings.js';
 import { vrBreadcrumbs, type VrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.js';
+import { vrRawInputLog } from '@/vr/input/vr_raw_input_log.js';
 import type { VrSafeStartMode } from '@/vr/session/vr_safe_start.js';
 import { webglXrReadyIsOn, webglXrReadySet } from '@/viewports/webgl/webgl_xr_ready.js';
 import type { VrSystem } from '@/vr/vr_system.js';
 import { vrInputSettings, type VrInputSettings } from '@/vr/input/vr_input_settings.js';
 import { VR_CONTROLS_HELP, VR_SIM_CONTROLS_HELP, type VrControlsHelpLine } from './vr_controls_help.js';
 import { VR_INPUT_TEST_MILLISECONDS, vrInputTestLines } from './vr_input_test.js';
+
+/** Raw input lines shown in the menu (Copy takes them all). */
+const VR_DEBUG_MENU_RAW_LINES = 40;
 
 /** Numeric column of the figure tables. */
 const VR_TAB_NUMERIC = new Set([1]);
@@ -167,6 +171,17 @@ export class VrDebugMenuTab implements DebugMenuTab {
     'Let pinch and fist act on finger-tracking controllers (Index Knuckles) too; off: only buttons act, fingers just move the hand',
     () => this.input.controllerGesturesSet(!this.input.isControllerGesturesOn()),
   );
+  private readonly rawLog = document.createElement('pre');
+  private readonly rawLogButton = vrDebugMenuButton(
+    'Raw Input Log: Off',
+    'Record every change of every controller button, touch and axis, and where the editor sent it (a new recording clears the old one)',
+    () => vrRawInputLog.recordingSet(!vrRawInputLog.isRecording()),
+  );
+  private readonly rawCopyButton = vrDebugMenuButton(
+    'Copy Raw Input Log',
+    'Copy the whole raw input log and the VR steps to the clipboard',
+    () => void this.rawCopy(),
+  );
   private readonly toolgunGripButton = vrDebugMenuButton(
     'Toolgun Grip: Toggle',
     'Toggle: a squeeze takes the toolgun, it stays in the hand, the next squeeze puts it back; hold: it stays only while the grip is held',
@@ -285,7 +300,8 @@ export class VrDebugMenuTab implements DebugMenuTab {
       const stopComfort = this.comfort.subscribe(() => this.refresh());
       const stopRender = this.render.subscribe(() => this.refresh());
       const stopInput = this.input.subscribe(() => this.refresh());
-      this.unsubscribe = () => (stopSystem(), stopComfort(), stopRender(), stopInput());
+      const stopRaw = vrRawInputLog.subscribe(() => this.refresh());
+      this.unsubscribe = () => (stopSystem(), stopComfort(), stopRender(), stopInput(), stopRaw());
     }
     this.inputTestStart();
     this.scroll.bind();
@@ -308,6 +324,39 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.dominantButton.textContent = `Dominant Hand: ${this.input.getDominant() === 'left' ? 'Left' : 'Right'}`;
     this.gesturesButton.textContent = `Finger Gestures On Controllers: ${this.input.isControllerGesturesOn() ? 'On' : 'Off'}`;
     this.toolgunGripButton.textContent = `Toolgun Grip: ${this.input.getToolgunGrip() === 'hold' ? 'Hold' : 'Toggle'}`;
+    this.rawLogButton.textContent = `Raw Input Log: ${vrRawInputLog.isRecording() ? 'Recording' : 'Off'}`;
+  }
+
+  /** Copies the raw input log and the VR steps to the clipboard. */
+  private async rawCopy(): Promise<void> {
+    const text = [...vrRawInputLog.read(), '', ...this.crumbs.read()].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      this.rawCopyButton.textContent = 'Copied';
+    } catch {
+      this.rawCopyButton.textContent = 'Copy Failed: Select The Text Instead';
+    }
+  }
+
+  /**
+   * Builds the Raw Input Log section.
+   *
+   * @returns Title, buttons and the newest lines.
+   */
+  private rawLogBuild(): HTMLElement[] {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:2px 0 4px';
+    this.rawCopyButton.textContent = 'Copy Raw Input Log';
+    row.append(this.rawLogButton, this.rawCopyButton);
+    this.rawLogUpdate();
+    return [vrDebugMenuTitle('Raw Input Log (Every Button Change And Where It Went)'), row, this.rawLog];
+  }
+
+  /** Writes the newest raw input lines into the readout. */
+  private rawLogUpdate(): void {
+    const lines = vrRawInputLog.read();
+    const hint = vrRawInputLog.isRecording() ? 'Recording: press buttons in the headset.' : 'Off.';
+    this.rawLog.textContent = lines.length === 0 ? hint : lines.slice(-VR_DEBUG_MENU_RAW_LINES).join('\n');
   }
 
   /** Rebuilds the contents. */
@@ -394,7 +443,13 @@ export class VrDebugMenuTab implements DebugMenuTab {
     ];
     const error = this.system.getLastError();
     if (error) nodes.push(debugMenuNote(error));
-    nodes.push(...this.statsBuild(), ...this.inputTestBuild(), ...this.crumbsBuild(), ...this.controlsBuild());
+    nodes.push(
+      ...this.statsBuild(),
+      ...this.inputTestBuild(),
+      ...this.rawLogBuild(),
+      ...this.crumbsBuild(),
+      ...this.controlsBuild(),
+    );
     return nodes;
   }
 
@@ -465,6 +520,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
     if (this.inputTestTimer !== null) return;
     this.inputTest.style.cssText = 'margin:0;padding:4px 6px;font-size:11px;white-space:pre-wrap;user-select:text';
     this.inputTest.style.color = ThemeCss.textColor;
+    this.rawLog.style.cssText = this.inputTest.style.cssText;
     this.inputTestTimer = setInterval(() => this.inputTestUpdate(), VR_INPUT_TEST_MILLISECONDS);
   }
 
@@ -475,6 +531,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
     if (!slots) return void (this.inputTest.textContent = 'Start VR, then press buttons to see them here.');
     const lines = slots.both().flatMap((slot) => vrInputTestLines(slot, runtime.hands?.get(slot.handedness) ?? null));
     this.inputTest.textContent = lines.join('\n');
+    this.rawLogUpdate();
   }
 
   /**

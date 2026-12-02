@@ -8,6 +8,7 @@ import {
   VR_HAPTIC_TICK,
   vrHapticPulse,
 } from '@/vr/input/vr_haptics.js';
+import { vrRawInputLog } from '@/vr/input/vr_raw_input_log.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
 import { VrPointerDriver, type VrPointerSurface } from './vr_pointer_driver.js';
 import { VR_POINTER_NO_MODIFIERS, type VrPointerButton, type VrPointerModifiers } from './vr_pointer_events.js';
@@ -132,6 +133,7 @@ export class VrPointerFeature implements VrFeature {
     this.aimClick(context, hit);
     const pressed = this.pressedButton(hand);
     if (pressed === null && !this.driver.getIsPressed()) this.widgetHover(hand, origin, direction);
+    this.pressLog(hand, pressed, hit);
     const isLeftRelease = this.isLeftRelease(pressed, hit);
     if (this.driver.update(origin, direction, pressed, hit, context.nowSeconds, this.modifiers))
       this.host.claimCamera();
@@ -227,6 +229,34 @@ export class VrPointerFeature implements VrFeature {
   }
 
   /**
+   * Logs where a trigger or A press of the laser hand went (Raw Input Log).
+   *
+   * @param hand Laser hand.
+   * @param pressed Button the laser holds this frame.
+   * @param hit Hit distance, or null.
+   */
+  private pressLog(hand: VrHand, pressed: VrPointerButton | null, hit: number | null): void {
+    if (!vrRawInputLog.isRecording()) return;
+    const at = hit === null ? 'at nothing' : `at ${hit.toFixed(2)} m`;
+    if (hand.select.wasPressed())
+      vrRawInputLog.add(`trigger -> ${pressed === 0 ? `laser click ${at}` : 'toolgun fire (no laser click)'}`);
+    if (hand.slot.input.wasPressed('primary'))
+      vrRawInputLog.add(`A -> ${pressed === 2 ? `laser right click ${at}` : 'held back (toolgun or trigger)'}`);
+  }
+
+  /**
+   * Names why the laser is off for a hand.
+   *
+   * @param hand Laser hand.
+   * @returns Reason.
+   */
+  private offReason(hand: VrHand): string {
+    if (!hand.slot.isConnected()) return 'hand not tracked';
+    if (this.host.isTeleportAiming()) return 'aiming a teleport';
+    return `hand busy: ${hand.owner ?? 'unknown'}`;
+  }
+
+  /**
    * Notes where a left press began and tells whether this frame lets one go.
    *
    * @param pressed Button held this frame.
@@ -267,6 +297,8 @@ export class VrPointerFeature implements VrFeature {
     const { origin, direction } = this.smoothing;
     const found = vrPointerPanelNearest(this.panels, origin, direction, sceneHit);
     if (!found) return false;
+    if (hand.select.wasPressed())
+      vrRawInputLog.add(`trigger -> ${this.suppressClicks ? 'toolgun fire' : 'bench or pad key'}`);
     if (hand.select.wasPressed() && !this.suppressClicks) {
       this.isPanelPress = true;
       found.panel.rayPress(origin, direction, hand);
@@ -378,6 +410,7 @@ export class VrPointerFeature implements VrFeature {
    * @param hand Right hand.
    */
   private off(hand: VrHand): void {
+    if (hand.select.wasPressed()) vrRawInputLog.add(`trigger -> no laser (${this.offReason(hand)})`);
     this.aimAnswer(null, false);
     this.driver.cancel(this.modifiers);
     if (hand.owner === VR_POINTER_OWNER) hand.owner = null;

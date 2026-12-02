@@ -1,3 +1,5 @@
+import { vrInputSettings } from './vr_input_settings.js';
+import { vrRawInputLog } from './vr_raw_input_log.js';
 import * as THREE from 'three';
 import {
   VR_INPUT_ANALOG,
@@ -137,11 +139,21 @@ export class VrHandSlot {
    * session is not focused.
    */
   sampleFromSource(): void {
+    const gamepad = this.isSimulated ? undefined : this.source?.gamepad;
+    if (gamepad) vrRawInputLog.record(this.handedness, this.isDominant(), gamepad, this.isBlurred);
     if (this.isBlurred) return this.input.sample(VR_HAND_SLOT_IDLE);
     if (this.isSimulated) return this.input.sample(this.values);
-    const gamepad = this.source?.gamepad;
     if (gamepad) this.input.sample(vrInputValuesFromGamepad(gamepad, this.values));
     else this.input.sample(Object.assign(this.values, VR_HAND_SLOT_IDLE));
+  }
+
+  /**
+   * Tells whether this is the dominant hand (Debug Menu > VR > Dominant Hand).
+   *
+   * @returns True for the dominant hand.
+   */
+  isDominant(): boolean {
+    return vrInputSettings.getDominant() === this.handedness;
   }
 
   /**
