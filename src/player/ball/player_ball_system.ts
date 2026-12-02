@@ -111,6 +111,7 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
   /** Whether the grapple gun is in hand instead of a toy (the others see it). */
   private grappling = false;
   private lastFrame: number | null;
+  private isFrozen = false;
   private scheduled: boolean;
   private disposed: boolean;
 
@@ -168,6 +169,25 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
     this.link = link;
     this.clear();
     link?.listen(this);
+  }
+
+  /**
+   * Tells whether the toys are shared with a collaboration room.
+   *
+   * @returns True while linked to a room.
+   */
+  isLinked(): boolean {
+    return this.link !== null;
+  }
+
+  /**
+   * Holds the own toys where they are (a local VR session whose headset was put
+   * down); others' toys and publishing keep running.
+   *
+   * @param isFrozen True to hold, false to carry on.
+   */
+  setFrozen(isFrozen: boolean): void {
+    this.isFrozen = isFrozen;
   }
 
   /**
@@ -564,7 +584,7 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
    * @returns True while there is still something to animate or send.
    */
   update(now: number = this.options.now()): boolean {
-    const seconds = this.lastFrame === null ? 0 : (now - this.lastFrame) / 1000;
+    const seconds = this.lastFrame === null || this.isFrozen ? 0 : (now - this.lastFrame) / 1000;
     this.lastFrame = now;
     const players = this.link?.players() ?? [];
     this.receiver.keepMembers((member) => players.some((player) => player.member === member));

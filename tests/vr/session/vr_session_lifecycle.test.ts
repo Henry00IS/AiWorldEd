@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
 import { vrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.js';
 import { VR_SESSION_RESUME_STEP_SECONDS } from '@/vr/session/vr_session_pause.js';
@@ -207,8 +207,44 @@ describe('VR session focus and hands', () => {
     expect((back?.nowSeconds ?? 0) - (before?.nowSeconds ?? 0)).toBeCloseTo(VR_SESSION_RESUME_STEP_SECONDS);
     expect(next?.deltaSeconds).toBeCloseTo(1 / 72);
     expect(vrBreadcrumbs.read().join('\n')).toMatch(
-      /headset inactive \(session hidden\)[\s\S]*headset active again after \d+\.\d s/,
+      /headset inactive \(session hidden, world held\)[\s\S]*headset active again after \d+\.\d s/,
     );
+    system.stop();
+    await settle();
+  });
+
+  it('holds the own toys while the headset is inactive in a local session', async () => {
+    const { system } = systemBuild();
+    const backend = new VrTestBackend();
+    await sessionStart(system, backend);
+    const balls = system.getRuntime()?.player.getBallSystem();
+    const frozen = vi.spyOn(balls as NonNullable<typeof balls>, 'setFrozen');
+    backend.visibility?.(false, true);
+    expect(frozen).toHaveBeenLastCalledWith(true);
+    expect(vrBreadcrumbs.last()).toMatch(/headset inactive \(session hidden, world held\)/);
+    backend.visibility?.(true, false);
+    expect(frozen).toHaveBeenLastCalledWith(false);
+    system.stop();
+    await settle();
+  });
+
+  it('keeps the shared toys running in a collaboration room and only pauses the headset', async () => {
+    const { system, features } = systemBuild();
+    const backend = new VrTestBackend();
+    await sessionStart(system, backend);
+    const runtime = system.getRuntime();
+    vi.spyOn(runtime?.player as NonNullable<typeof runtime>['player'], 'isNetworked').mockReturnValue(true);
+    const balls = runtime?.player.getBallSystem();
+    const frozen = vi.spyOn(balls as NonNullable<typeof balls>, 'setFrozen');
+    backend.frames(1);
+    backend.visibility?.(false, true);
+    expect(frozen).not.toHaveBeenCalledWith(true);
+    expect(vrBreadcrumbs.last()).toMatch(/headset inactive \(session hidden, room keeps running\)/);
+    backend.idle(20_000);
+    backend.visibility?.(true, false);
+    backend.frames(1);
+    expect(features[0]?.resumes).toBe(1);
+    expect(features[0]?.steps.at(-1)?.deltaSeconds).toBeCloseTo(VR_SESSION_RESUME_STEP_SECONDS);
     system.stop();
     await settle();
   });

@@ -204,10 +204,13 @@ function vrTestHost(desktop: VrTestDesktop, world: PlayerCollisionWorld): VrSyst
  * @returns Player system.
  */
 function vrTestPlayer(desktop: VrTestDesktop, world: PlayerCollisionWorld): PlayerSystem {
+  const balls = { setFrozen: (isFrozen: boolean): boolean => isFrozen };
   return {
     getIsPlaying: () => false,
     getCollisionWorld: () => world,
     setExternalPlay: (play: unknown) => desktop.external.push(play),
+    isNetworked: () => false,
+    getBallSystem: () => balls,
   } as unknown as PlayerSystem;
 }
 

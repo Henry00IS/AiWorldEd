@@ -136,8 +136,29 @@ export class VrSessionRuntime {
    */
   private visibilityChanged(slots: VrHandSlots, isVisible: boolean, isHidden: boolean): void {
     slots.blurSet(!isVisible);
-    if (isHidden) this.pause.hide();
-    else this.pause.show();
+    if (isHidden && !this.pause.isPaused()) this.hiddenBegin();
+    else if (!isHidden) this.worldFreeze(false);
+    if (!isHidden) this.pause.show();
+  }
+
+  /**
+   * Pauses for a hidden session. A local session holds its toys too; in a
+   * collaboration room (owner or guest) the shared toys and the connection keep
+   * running and only this headset's drawing and input pause.
+   */
+  private hiddenBegin(): void {
+    const isNetworked = this.player.isNetworked();
+    this.pause.hide(isNetworked ? 'room keeps running' : 'world held');
+    this.worldFreeze(!isNetworked);
+  }
+
+  /**
+   * Holds or releases the own toys.
+   *
+   * @param isFrozen True to hold.
+   */
+  private worldFreeze(isFrozen: boolean): void {
+    this.player.getBallSystem().setFrozen(isFrozen);
   }
 
   /**
@@ -259,6 +280,7 @@ export class VrSessionRuntime {
     if (this.isEnded) return;
     this.isEnded = true;
     this.warmer.done();
+    this.worldFreeze(false);
     this.backend.stop();
     this.features.forEach((feature) => feature.dispose());
     this.features.length = 0;

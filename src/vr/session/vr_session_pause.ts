@@ -30,11 +30,15 @@ export class VrSessionPause {
     private readonly now: () => number = () => performance.now(),
   ) {}
 
-  /** Marks the session hidden (the headset went inactive). */
-  hide(): void {
+  /**
+   * Marks the session hidden (the headset went inactive).
+   *
+   * @param detail What keeps running meanwhile, for the breadcrumbs.
+   */
+  hide(detail?: string): void {
     if (this.hiddenAt !== null) return;
     this.hiddenAt = this.now();
-    this.crumbs.add('headset inactive (session hidden)');
+    this.crumbs.add(`headset inactive (session hidden${detail ? `, ${detail}` : ''})`);
   }
 
   /** Marks the session shown again; the next frame resumes. */

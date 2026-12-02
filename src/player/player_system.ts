@@ -208,6 +208,15 @@ export class PlayerSystem {
   }
 
   /**
+   * Tells whether play is shared with a collaboration room (as owner or guest).
+   *
+   * @returns True in a room.
+   */
+  isNetworked(): boolean {
+    return this.ballSystem.isLinked();
+  }
+
+  /**
    * Connects thrown balls to the collaboration room.
    *
    * @param link Room link, or null outside rooms with toy support.
