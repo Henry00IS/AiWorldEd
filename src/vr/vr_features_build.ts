@@ -18,6 +18,7 @@ import { VrToyFeature } from '@/vr/toys/vr_toy_feature.js';
 import type { VrFeature } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import { VrToolgunFeature } from '@/vr/workbench/vr_toolgun_feature.js';
+import { VrLookFeature } from '@/vr/look/vr_look_feature.js';
 import { VrContactShadowFeature, type VrContactPlate } from '@/vr/look/vr_contact_shadows.js';
 import {
   VR_WORKBENCH_BUTTON_HEIGHT,
@@ -139,6 +140,7 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     () => host.isEditorWorking?.() ?? false,
   );
   return [
+    new VrLookFeature(),
     new VrLocomotionHandTeleport(runtime.locomotion, runtime.layer),
     new VrLocomotionHandTurn(runtime.locomotion),
     keyboard,

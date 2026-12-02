@@ -7,7 +7,7 @@ import type { VrHandShaderSource } from '@/vr/hands/vr_hand_materials.js';
  * hands and the toolgun flat; this adds, per pixel and with no extra lights or
  * textures: a sky / ground hemisphere, a wrapped key from the same direction as
  * the editor's shared directional light, a warm under-skin tint at grazing
- * edges and a faint sky rim. About 20 ALU ops, no texture reads.
+ * edges and a faint sky rim. About a dozen ALU ops, no texture reads.
  */
 export interface VrLookShade {
   /** Cache key, unique per setting. */
@@ -31,6 +31,31 @@ export interface VrLookShade {
  * 10, 5).
  */
 export const VR_LOOK_KEY_DIRECTION = new THREE.Vector3(5, 10, 5).normalize();
+
+/**
+ * View-space up and key directions, shared by every look-shaded material and
+ * set once a frame from the headset camera (both eyes share its rotation), so
+ * no pixel transforms a direction.
+ */
+export const VR_LOOK_UNIFORMS = {
+  vrLookUp: { value: new THREE.Vector3(0, 1, 0) },
+  vrLookKey: { value: VR_LOOK_KEY_DIRECTION.clone() },
+};
+
+/** Inverse camera matrix scratch. */
+const lookInverse = new THREE.Matrix4();
+
+/**
+ * Turns the shared directions into the camera's view space for this frame.
+ *
+ * @param camera Headset camera.
+ */
+export function vrLookViewSet(camera: THREE.Camera): void {
+  camera.updateMatrixWorld();
+  lookInverse.copy(camera.matrixWorld).invert();
+  VR_LOOK_UNIFORMS.vrLookUp.value.set(0, 1, 0).transformDirection(lookInverse);
+  VR_LOOK_UNIFORMS.vrLookKey.value.copy(VR_LOOK_KEY_DIRECTION).transformDirection(lookInverse);
+}
 
 /**
  * How far the key light wraps around past the terminator (0 hard, 1
@@ -81,19 +106,22 @@ function glslColor(color: THREE.ColorRepresentation): string {
  * @returns GLSL lines.
  */
 export function vrLookShadeGlsl(shade: VrLookShade): string {
-  const key = VR_LOOK_KEY_DIRECTION;
   const wrap = VR_LOOK_KEY_WRAP.toFixed(3);
   return [
-    'vec3 lookUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);',
-    `vec3 lookKey = normalize((viewMatrix * vec4(${key.x.toFixed(3)}, ${key.y.toFixed(3)}, ${key.z.toFixed(3)}, 0.0)).xyz);`,
     'float lookFacing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);',
-    'float lookSky = smoothstep(0.0, 1.0, dot(normal, lookUp) * 0.5 + 0.5);',
-    `float lookWrap = clamp((dot(normal, lookKey) + ${wrap}) / ${(1 + VR_LOOK_KEY_WRAP).toFixed(3)}, 0.0, 1.0);`,
+    'float lookSky = smoothstep(0.0, 1.0, dot(normal, vrLookUp) * 0.5 + 0.5);',
+    `float lookWrap = clamp((dot(normal, vrLookKey) + ${wrap}) / ${(1 + VR_LOOK_KEY_WRAP).toFixed(3)}, 0.0, 1.0);`,
     `outgoingLight *= mix(${glslColor(shade.ground)}, ${glslColor(shade.sky)}, lookSky);`,
     `outgoingLight *= mix(1.0, 0.4 + 0.9 * lookWrap, ${shade.keyAmount.toFixed(3)});`,
     `outgoingLight = mix(outgoingLight, outgoingLight * ${glslColor(shade.edgeTint)}, ${shade.edge.toFixed(3)} * pow(1.0 - lookFacing, 2.0));`,
     `outgoingLight += vec3(${shade.rim.toFixed(3)}) * pow(1.0 - lookFacing, 4.0) * lookSky;`,
   ].join('\n');
+}
+
+/** A shader about to compile, with its uniforms when three passes them. */
+export interface VrLookShaderSource extends VrHandShaderSource {
+  /** Uniforms. */
+  uniforms?: Record<string, THREE.IUniform>;
 }
 
 /**
@@ -102,8 +130,9 @@ export function vrLookShadeGlsl(shade: VrLookShade): string {
  * @param shader Shader about to compile.
  * @param shade Settings.
  */
-export function vrLookShadePatch(shader: VrHandShaderSource, shade: VrLookShade): void {
-  shader.fragmentShader = shader.fragmentShader.replace(
+export function vrLookShadePatch(shader: VrLookShaderSource, shade: VrLookShade): void {
+  Object.assign(shader.uniforms ?? {}, VR_LOOK_UNIFORMS);
+  shader.fragmentShader = `uniform vec3 vrLookUp;\nuniform vec3 vrLookKey;\n${shader.fragmentShader}`.replace(
     '#include <opaque_fragment>',
     `${vrLookShadeGlsl(shade)}\n#include <opaque_fragment>`,
   );
