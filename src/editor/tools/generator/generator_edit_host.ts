@@ -190,4 +190,13 @@ export interface GeneratorEditHost {
 
   /** Takes back everything the change wrote. */
   changeCancel(): void;
+
+  /**
+   * Returns whether a change such as a drag has written live steps that are not
+   * yet kept or taken back. Online, such a change holds the object for the
+   * user, as a gizmo drag does.
+   *
+   * @returns True while a change runs.
+   */
+  changing(): boolean;
 }

@@ -1,17 +1,41 @@
 import * as THREE from 'three';
 import type { WidgetScreenElements } from '@/editor/widgets/screen_button/widget_screen_elements.js';
+import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
+import type { GeneratorPathCoilLayer } from './generator_path_coil_layer.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
 import { pathEditSelected } from '@/path/edit/path_edit_selection.js';
 import {
   pathAssetTwistSize,
   pathAssetTwistView,
+  type PathAssetTwistCoil,
   type PathAssetTwistUp,
   type PathAssetTwistView,
 } from '@/path/model/path_asset_twist_view.js';
 
-/** Colour of twist lines, coils and handles. */
-export const GENERATOR_PATH_TWIST_COLOR = '#e8a33d';
+/**
+ * Colour of twist lines, coils and handles: apart from the path's own colour
+ * and from the axis colours, in light and dark themes.
+ */
+export const GENERATOR_PATH_TWIST_COLOR = '#a77bff';
+
+/** Fewest turns a coil makes before it is labelled with its turns. */
+export const GENERATOR_PATH_TWIST_LABEL_TURNS = 1;
+
+/** How far past its coil a label sits, as a part of the coil's radius. */
+const GENERATOR_PATH_TWIST_LABEL_OUT = 1.9;
+
+/** Elements a path's twist is drawn with. */
+export interface GeneratorPathTwistLayers {
+  /** Handle dots. */
+  dots: WidgetScreenElements;
+  /** Up lines. */
+  lines: WidgetScreenElements;
+  /** Turn labels. */
+  labels: WidgetScreenElements;
+  /** Coils. */
+  coils: GeneratorPathCoilLayer;
+}
 
 /** The up line of one point, in the world. */
 export interface GeneratorPathTwistLine {
@@ -65,37 +89,117 @@ export function generatorPathTwistHandles(path: ModifierStackPath): GeneratorPat
 }
 
 /**
- * Draws a path's twist: up lines, a handle on the tip of each selected point's
- * line, and a coil round each stretch whose twist changes.
+ * Draws a path's twist: up lines, a diamond handle on the tip of each selected
+ * point's line, and a coil round each stretch whose twist changes, labelled
+ * with its turns from one turn on.
  *
- * @param dots Dot elements.
- * @param lines Line elements.
+ * @param layers Elements to draw with.
  * @param pane Pane.
  * @param path Path input.
  * @param shown Elements shown this frame.
  */
 export function generatorPathTwistDraw(
-  dots: WidgetScreenElements,
-  lines: WidgetScreenElements,
+  layers: GeneratorPathTwistLayers,
   pane: EditorViewportPickContext,
   path: ModifierStackPath,
   shown: Set<HTMLElement>,
 ): void {
   for (const line of generatorPathTwistLines(path))
-    shown.add(generatorPathTwistPaint(lines.line(pane, `${path.key}:t${line.point}`, line.from, line.to)));
+    shown.add(generatorPathTwistPaint(layers.lines.line(pane, `${path.key}:t${line.point}`, line.from, line.to)));
   for (const handle of generatorPathTwistHandles(path)) {
-    const dot = generatorPathTwistPaint(dots.place(pane, `${path.key}:tw${handle.point}`, handle.to));
+    const dot = layers.dots.place(pane, `${path.key}:tw${handle.point}`, handle.to);
     dot.dataset['pathTwist'] = String(handle.point);
-    dot.style.background = GENERATOR_PATH_TWIST_COLOR;
+    Object.assign(dot.style, GENERATOR_PATH_TWIST_HANDLE_STYLE);
     shown.add(dot);
   }
-  for (const coil of path.path.tilts ? generatorPathTwistView(path).coils : []) {
-    const world = coil.points.map((point) => point.clone().applyMatrix4(path.frame));
-    world.slice(1).forEach((to, index) => {
-      const key = `${path.key}:c${coil.stretch}:${index}`;
-      shown.add(generatorPathTwistPaint(lines.line(pane, key, world[index]!, to)));
-    });
+  for (const coil of path.path.tilts ? generatorPathTwistView(path).coils : [])
+    generatorPathTwistCoilDraw(layers, pane, path, coil, shown);
+}
+
+/**
+ * Draws one coil and, from a whole turn on, its label.
+ *
+ * @param layers Elements to draw with.
+ * @param pane Pane.
+ * @param path Path input.
+ * @param coil Coil in the path's own coordinates.
+ * @param shown Elements shown this frame.
+ */
+function generatorPathTwistCoilDraw(
+  layers: GeneratorPathTwistLayers,
+  pane: EditorViewportPickContext,
+  path: ModifierStackPath,
+  coil: PathAssetTwistCoil,
+  shown: Set<HTMLElement>,
+): void {
+  const points = coil.points.map((point) => point.clone().applyMatrix4(path.frame));
+  const centres = coil.centres.map((centre) => centre.clone().applyMatrix4(path.frame));
+  layers.coils.draw(pane, `${path.key}:c${coil.stretch}`, { points, centres }, GENERATOR_PATH_TWIST_COLOR);
+  if (Math.abs(coil.turns) < GENERATOR_PATH_TWIST_LABEL_TURNS) return;
+  const middle = Math.floor(points.length / 2);
+  const at = points[middle]!.clone().sub(centres[middle]!).multiplyScalar(GENERATOR_PATH_TWIST_LABEL_OUT);
+  const label = layers.labels.place(pane, `${path.key}:l${coil.stretch}`, at.add(centres[middle]!));
+  label.textContent = generatorPathTwistTurnsText(coil.turns);
+  shown.add(label);
+}
+
+/**
+ * Returns how many turns a coil makes, to one decimal, such as 1 turn or 2.5
+ * turns.
+ *
+ * @param turns Turns, either way.
+ * @returns Text.
+ */
+export function generatorPathTwistTurnsText(turns: number): string {
+  const count = Math.round(Math.abs(turns) * 10) / 10;
+  return `${count} ${count === 1 ? 'turn' : 'turns'}`;
+}
+
+/**
+ * Hides each shown turn label that would cover one shown before it, as where
+ * coils seen end on lie one inside another.
+ *
+ * @param shown Elements shown this frame; covered labels are taken out.
+ */
+export function generatorPathTwistLabelsSpread(shown: Set<HTMLElement>): void {
+  const kept: { x: number; y: number; half: number }[] = [];
+  for (const label of shown) {
+    if (label.dataset['pathTwistTurns'] !== 'true' || label.hidden) continue;
+    const box = {
+      x: parseFloat(label.style.left),
+      y: parseFloat(label.style.top),
+      half: generatorPathTwistLabelHalf(label),
+    };
+    const covers = kept.some(
+      (other) => Math.abs(other.x - box.x) < other.half + box.half && Math.abs(other.y - box.y) < 16,
+    );
+    if (covers) shown.delete(label);
+    else kept.push(box);
   }
+}
+
+/**
+ * Returns about half the width of a turn label in pixels, from its text.
+ *
+ * @param label Label element.
+ * @returns Half width.
+ */
+function generatorPathTwistLabelHalf(label: HTMLElement): number {
+  return ((label.textContent ?? '').length * 7 + 12) / 2;
+}
+
+/**
+ * Creates a turn label in a document.
+ *
+ * @param doc Document.
+ * @returns Label element, in the body.
+ */
+export function generatorPathTwistLabelCreate(doc: Document): HTMLElement {
+  const label = doc.createElement('div');
+  label.dataset['pathTwistTurns'] = 'true';
+  Object.assign(label.style, GENERATOR_PATH_TWIST_LABEL_STYLE);
+  doc.body.append(label);
+  return label;
 }
 
 /**
@@ -124,3 +228,28 @@ function generatorPathTwistWorld(path: ModifierStackPath, up: PathAssetTwistUp):
     axis: up.axis.clone().transformDirection(path.frame),
   };
 }
+
+/** Inline style of a twist handle: a diamond, apart from the round points. */
+const GENERATOR_PATH_TWIST_HANDLE_STYLE: Partial<CSSStyleDeclaration> = {
+  width: '11px',
+  height: '11px',
+  borderRadius: '2px',
+  borderColor: GENERATOR_PATH_TWIST_COLOR,
+  background: GENERATOR_PATH_TWIST_COLOR,
+  transform: 'translate(-50%, -50%) rotate(45deg)',
+};
+
+/** Inline style of a turn label, like the ruler labels. */
+const GENERATOR_PATH_TWIST_LABEL_STYLE: Partial<CSSStyleDeclaration> = {
+  position: 'fixed',
+  transform: 'translate(-50%, -50%)',
+  padding: '1px 5px',
+  borderRadius: '3px',
+  font: '600 11px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  whiteSpace: 'nowrap',
+  color: GENERATOR_PATH_TWIST_COLOR,
+  background: ThemeCss.rulerLabelBackground,
+  border: `1px solid ${ThemeCss.rulerLabelBorder}`,
+  pointerEvents: 'none',
+  zIndex: '5',
+};

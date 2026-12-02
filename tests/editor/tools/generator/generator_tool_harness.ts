@@ -81,6 +81,7 @@ export function setup(selected: THREE.Object3D | null) {
     }),
     changeEnd: vi.fn(),
     changeCancel: vi.fn(),
+    changing: vi.fn(() => false),
   };
   const applyClick = vi.fn();
   const known: Partial<EditorServices> = {

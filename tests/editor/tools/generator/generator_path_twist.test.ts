@@ -3,7 +3,12 @@ import * as THREE from 'three';
 import type { EditorWindow } from '@/editor/window/editor_window.js';
 import { pathEditSelect } from '@/path/edit/path_edit_selection.js';
 import { managerMouseCursor } from '@/input/manager_mouse_cursor.js';
-import { GENERATOR_PATH_TWIST_COLOR } from '@/editor/tools/generator/generator_path_twist.js';
+import {
+  GENERATOR_PATH_TWIST_COLOR,
+  generatorPathTwistLabelCreate,
+  generatorPathTwistLabelsSpread,
+  generatorPathTwistTurnsText,
+} from '@/editor/tools/generator/generator_path_twist.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
 import { click, drag, railPath, setup } from './generator_tool_harness.js';
 
@@ -39,12 +44,23 @@ function pick(editor: EditorWindow, points: number[]): void {
  */
 function twistShown(): { lines: HTMLElement[]; handles: HTMLElement[] } {
   const shown = [...document.querySelectorAll<HTMLElement>('body > div')].filter(
-    (each) => !each.hidden && each.style.borderColor === 'rgb(232, 163, 61)',
+    (each) => !each.hidden && each.style.borderColor === 'rgb(167, 123, 255)',
   );
   return {
     lines: shown.filter((each) => each.dataset['pathLine'] === 'true'),
     handles: shown.filter((each) => each.dataset['pathTwist'] !== undefined),
   };
+}
+
+/**
+ * Returns the texts of the shown turn labels.
+ *
+ * @returns Label texts.
+ */
+function coilLabels(): string[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-path-twist-turns]')]
+    .filter((each) => !each.hidden)
+    .map((each) => each.textContent ?? '');
 }
 
 /**
@@ -94,15 +110,36 @@ describe('Twist in the scene', () => {
     pick(editor, [1]);
     expect(twistShown().lines).toHaveLength(1);
     expect(twistShown().handles).toHaveLength(1);
-    expect(GENERATOR_PATH_TWIST_COLOR).toBe('#e8a33d');
+    expect(GENERATOR_PATH_TWIST_COLOR).toBe('#a77bff');
   });
 
-  it('shows the up line of every point and a coil on a twisted path', async () => {
+  it('shows the up line of every point and a coil on a twisted path, labelled with its turns', async () => {
     const rail = railPath();
     await pathSetup({ ...rail, path: { ...rail.path, tilts: [0, 720] } });
     const { lines, handles } = twistShown();
     expect(handles).toEqual([]);
-    expect(lines.length).toBe(2 + 720 / 15);
+    expect(lines).toHaveLength(2);
+    const strokes = [...document.querySelectorAll<SVGPathElement>('path[data-path-coil]')];
+    expect(strokes.map((each) => each.dataset['pathCoil']).sort()).toEqual(['back', 'front']);
+    expect(
+      strokes.every((each) => each.style.display !== 'none' && /^M[\d.-]+ [\d.-]+L/.test(each.getAttribute('d')!)),
+    ).toBe(true);
+    expect(coilLabels()).toEqual(['2 turns']);
+  });
+
+  it('labels no coil under a whole turn, and hides coils and labels once the twist is gone', async () => {
+    const rail = railPath();
+    const { editor, state } = await pathSetup({ ...rail, path: { ...rail.path, tilts: [0, 90] } });
+    expect(document.querySelectorAll('path[data-path-coil]')).toHaveLength(2);
+    expect(coilLabels()).toEqual([]);
+    state.paths = [{ ...rail, path: { ...rail.path, tilts: [0, 3600] } }];
+    editor.onRepaint();
+    expect(coilLabels()).toEqual(['10 turns']);
+    state.paths = [rail];
+    editor.onRepaint();
+    expect(coilLabels()).toEqual([]);
+    const strokes = [...document.querySelectorAll<SVGPathElement>('path[data-path-coil]')];
+    expect(strokes.every((each) => each.style.display === 'none')).toBe(true);
   });
 
   it('twists the selected point by pushing the tip of its up line, snapped, as one undo step', async () => {
@@ -151,5 +188,33 @@ describe('Twist in the scene', () => {
     pick(editor, [0, 1]);
     drag(editor, [150, 37.5], [150, 37.5 - 20 * (Math.PI / 4)]);
     expect(state.paths[0]?.path.tilts).toEqual([45, 45]);
+  });
+});
+
+describe('Turn labels', () => {
+  it('reads whole and part turns, either way', () => {
+    expect(generatorPathTwistTurnsText(1)).toBe('1 turn');
+    expect(generatorPathTwistTurnsText(-2.5)).toBe('2.5 turns');
+    expect(generatorPathTwistTurnsText(10)).toBe('10 turns');
+    expect(generatorPathTwistTurnsText(1.04)).toBe('1 turn');
+  });
+
+  it('hides a label that would cover one shown before it, and keeps labels apart', () => {
+    const at = (x: number, y: number, text: string): HTMLElement => {
+      const label = generatorPathTwistLabelCreate(document);
+      Object.assign(label.style, { left: `${x}px`, top: `${y}px` });
+      label.textContent = text;
+      return label;
+    };
+    const [first, covering, apart, below] = [
+      at(100, 100, '2 turns'),
+      at(110, 104, '6 turns'),
+      at(200, 100, '1 turn'),
+      at(100, 130, '3 turns'),
+    ];
+    const other = document.createElement('div');
+    const shown = new Set([first, covering, apart, below, other]);
+    generatorPathTwistLabelsSpread(shown);
+    expect([...shown]).toEqual([first, apart, below, other]);
   });
 });

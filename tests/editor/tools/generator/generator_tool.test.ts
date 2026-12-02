@@ -384,6 +384,42 @@ describe('Generator tool paths', () => {
     expect(editor.activeTool).toBeInstanceOf(GeneratorTool);
   });
 
+  it('gives a point drag back when the room takes the object, keeping the selection and the tool', async () => {
+    const { editor, host } = await pathSetup();
+    const tool = editor.activeTool as GeneratorTool;
+    expect(tool.changing()).toBe(false);
+    expect(tool.cancelChange()).toBe(false);
+    drag(editor, [150, 50], [174, 26]);
+    let live = true;
+    host.changing = vi.fn(() => live);
+    host.changeCancel = vi.fn(() => {
+      live = false;
+    });
+    expect(tool.changing()).toBe(true);
+    expect(tool.cancelChange()).toBe(true);
+    expect(host.changeCancel).toHaveBeenCalledTimes(1);
+    const writes = vi.mocked(host.pathWrite).mock.calls.length;
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 190, clientY: 10 }));
+    editor.onGlobalMouseUp(0);
+    expect(vi.mocked(host.pathWrite).mock.calls.length).toBe(writes);
+    expect(host.changeEnd).not.toHaveBeenCalled();
+    expect(pathEditSelected()?.points).toEqual([1]);
+    expect(editor.activeTool).toBe(tool);
+  });
+
+  it('gives a slider drag back when the room takes the object', async () => {
+    const { editor, host, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+    await click(editor, [100, 50], [100, 50]);
+    state.sliders = [slider()];
+    editor.onRepaint();
+    drag(editor, [100, 50], [124, 50]);
+    host.changing = vi.fn(() => vi.mocked(host.changeCancel).mock.calls.length === 0);
+    expect((editor.activeTool as GeneratorTool).cancelChange()).toBe(true);
+    expect(host.changeCancel).toHaveBeenCalledTimes(1);
+    editor.onGlobalMouseUp(0);
+    expect(host.changeEnd).not.toHaveBeenCalled();
+  });
+
   it('adds a point after the selected one on a Ctrl click, snapped, and Delete removes it again', async () => {
     const { editor, host, state } = await pathSetup();
     await click(editor, [150, 50], [150, 50]);

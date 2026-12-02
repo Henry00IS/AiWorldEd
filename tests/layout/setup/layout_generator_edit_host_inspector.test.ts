@@ -17,6 +17,7 @@ import { pathAssetEncode, type PathAsset } from '@/path/model/path_asset.js';
 import { pathAssetPointInsert } from '@/path/model/path_asset_edit.js';
 import { pathEditSelect } from '@/path/edit/path_edit_selection.js';
 import { solidScriptDocumentCreate } from '@/solid_script/document/solid_script_document.js';
+import { generatorPathBarActionKeys, generatorPathBarRun } from '@/editor/tools/generator/generator_path_bar.js';
 
 /** Five points along X: four stretches. */
 const RAIL: PathAsset = {
@@ -170,6 +171,60 @@ describe('Path tools on the scene', () => {
       expect(host.paths()[0]?.path.tilts).toEqual([0, 90, 180, 270, 720]);
       commandStack.undo();
       expect(host.paths()[0]?.path.tilts).toBeUndefined();
+    });
+  }
+
+  for (const [label, node, input] of [
+    ['a script Own Path', () => scriptNode(), 'Rail'],
+    ['a Path object', () => nodeOf(MODIFIER_STACK_PATH_KIND, { inputs: { Path: pathAssetEncode(RAIL) } }), 'Path'],
+  ] as const) {
+    it(`undoes and redoes every path tool on ${label} as one step each`, () => {
+      const changed: string[] = [];
+      for (const key of generatorPathBarActionKeys()) {
+        const { host, commandStack, stepId } = setup(node());
+        pathEditSelect({ stepId, name: input, points: [1, 2], segments: [] });
+        const before = pathAssetEncode(host.paths()[0]!.path);
+        if (!generatorPathBarRun(host, key)) continue;
+        changed.push(key);
+        const after = pathAssetEncode(host.paths()[0]!.path);
+        expect(after, key).not.toBe(before);
+        expect(commandStack.getUndoCount(), key).toBe(1);
+        commandStack.undo();
+        expect(pathAssetEncode(host.paths()[0]!.path), key).toBe(before);
+        commandStack.redo();
+        expect(pathAssetEncode(host.paths()[0]!.path), key).toBe(after);
+      }
+      expect(changed.sort()).toEqual(
+        generatorPathBarActionKeys()
+          .filter((key) => key !== 'twist:reset')
+          .sort(),
+      );
+    });
+
+    it(`undoes taking the twist off ${label} as one step`, () => {
+      const { host, commandStack, stepId } = setup(node());
+      pathEditSelect({ stepId, name: input, points: [1, 2], segments: [] });
+      generatorPathBarRun(host, 'twist:more');
+      const twisted = pathAssetEncode(host.paths()[0]!.path);
+      expect(generatorPathBarRun(host, 'twist:reset')).toBe(true);
+      expect(host.paths()[0]?.path.tilts).toBeUndefined();
+      commandStack.undo();
+      expect(pathAssetEncode(host.paths()[0]!.path)).toBe(twisted);
+      commandStack.redo();
+      expect(host.paths()[0]?.path.tilts).toBeUndefined();
+    });
+
+    it(`undoes a twist typed into the inspector of ${label} as one step`, () => {
+      const { host, rows, commandStack, stepId } = setup(node());
+      pathEditSelect({ stepId, name: input, points: [2], segments: [] });
+      const twist = rows.getElement().querySelector<HTMLInputElement>('[aria-label="Twist"]')!;
+      twist.value = '540';
+      twist.dispatchEvent(new Event('change'));
+      expect(host.paths()[0]?.path.tilts).toEqual([0, 0, 540, 0, 0]);
+      commandStack.undo();
+      expect(host.paths()[0]?.path.tilts).toBeUndefined();
+      commandStack.redo();
+      expect(host.paths()[0]?.path.tilts).toEqual([0, 0, 540, 0, 0]);
     });
   }
 });

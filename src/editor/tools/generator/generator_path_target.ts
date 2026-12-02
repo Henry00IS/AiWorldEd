@@ -45,3 +45,14 @@ export function generatorPathOutcomeApply(
   pathEditSelect({ stepId: path.stepId, name: path.name, points: outcome.points, segments: outcome.segments });
   return true;
 }
+
+/**
+ * Selects every point of the targeted path, or nothing on it.
+ *
+ * @param target Targeted path.
+ * @param all True to select every point, false to select none.
+ */
+export function generatorPathSelectAll(target: GeneratorPathTargeted, all: boolean): void {
+  const points = all ? target.path.path.points.map((_, index) => index) : [];
+  pathEditSelect({ stepId: target.path.stepId, name: target.path.name, points, segments: [] });
+}

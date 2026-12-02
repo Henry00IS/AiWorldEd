@@ -4,6 +4,7 @@ import type { KeyboardShortcutAction, KeyboardShortcutSettings } from '@/setting
 import { createSettingsCategory, createSettingsControlRow, createSettingsTextInput } from './settings_form_controls.js';
 import { keyboardShortcutCodeFromEvent } from '@/input/keyboard_event_match.js';
 import { EDIT_MESH_SHORTCUT_REMINDERS } from '@/edit/tool/edit_mesh_shortcut.js';
+import { PATH_EDIT_SHORTCUT_REMINDERS } from '@/path/edit/path_edit_shortcut.js';
 
 /** Keyboard settings rows shown in their editor order. */
 const PRIMARY_SHORTCUT_ROWS: ReadonlyArray<readonly [KeyboardShortcutAction, string]> = [
@@ -86,11 +87,15 @@ const KEYBOARD_REMINDER_SUFFIX_ROWS: ReadonlyArray<readonly [string, string, str
   ['fly-speed-boost', '3D Fly Speed Boost (hold RMB)', 'Shift'],
 ];
 
-/** Fixed keyboard reminders for face editing and 3D fly navigation. */
+/**
+ * Fixed keyboard reminders for face editing, 3D fly navigation and the path
+ * tools.
+ */
 const KEYBOARD_REMINDER_ROWS: ReadonlyArray<readonly [string, string, string]> = [
   ...KEYBOARD_REMINDER_PREFIX_ROWS,
   ...EDIT_MESH_SHORTCUT_REMINDERS.map((row) => [row.id, row.label, row.shortcut] as const),
   ...KEYBOARD_REMINDER_SUFFIX_ROWS,
+  ...PATH_EDIT_SHORTCUT_REMINDERS,
 ];
 
 /** Keyboard tab content for rebinding primary editor actions. */

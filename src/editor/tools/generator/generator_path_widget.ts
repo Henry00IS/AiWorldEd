@@ -44,7 +44,14 @@ import {
 } from './generator_path_grab.js';
 import { GeneratorPathDoubleClick, generatorPathInsertAt, generatorPathLinePart } from './generator_path_insert.js';
 import { generatorPathOutcomeApply } from './generator_path_target.js';
-import { generatorPathTwistDraw, generatorPathTwistHandles } from './generator_path_twist.js';
+import {
+  generatorPathTwistDraw,
+  generatorPathTwistHandles,
+  generatorPathTwistLabelCreate,
+  generatorPathTwistLabelsSpread,
+  type GeneratorPathTwistLayers,
+} from './generator_path_twist.js';
+import { GeneratorPathCoilLayer } from './generator_path_coil_layer.js';
 import { GeneratorPathTwistDrag } from './generator_path_twist_drag.js';
 
 /** Pointer travel in pixels below which a press and release is a still click. */
@@ -71,6 +78,10 @@ export class GeneratorPathWidget extends Widget {
   private readonly dots = new WidgetScreenElements((doc) => generatorPathElementCreate(doc, false));
   /** Line pieces by pane and key. */
   private readonly lines = new WidgetScreenElements((doc) => generatorPathElementCreate(doc, true));
+  /** Turn labels of coils by pane and key. */
+  private readonly labels = new WidgetScreenElements(generatorPathTwistLabelCreate);
+  /** Coils round twisting stretches. */
+  private readonly coils = new GeneratorPathCoilLayer();
   /** Press in progress, or null. */
   private grab: GeneratorPathGrab | null = null;
   /** Box-select rectangle, once shown. */
@@ -93,10 +104,31 @@ export class GeneratorPathWidget extends Widget {
     for (const pane of host?.panes() ?? [])
       for (const path of host?.paths() ?? []) {
         generatorPathDraw(this.dots, this.lines, pane, path, shown);
-        generatorPathTwistDraw(this.dots, this.lines, pane, path, shown);
+        generatorPathTwistDraw(this.twistLayers(), pane, path, shown);
       }
+    generatorPathTwistLabelsSpread(shown);
+    this.hideOthers(shown);
+  }
+
+  /**
+   * Returns the elements twists are drawn with.
+   *
+   * @returns Layers.
+   */
+  private twistLayers(): GeneratorPathTwistLayers {
+    return { dots: this.dots, lines: this.lines, labels: this.labels, coils: this.coils };
+  }
+
+  /**
+   * Hides every element not shown this frame.
+   *
+   * @param shown Elements shown this frame.
+   */
+  private hideOthers(shown: ReadonlySet<HTMLElement>): void {
     this.dots.hideOthers(shown);
     this.lines.hideOthers(shown);
+    this.labels.hideOthers(shown);
+    this.coils.hideOthers();
   }
 
   /**
@@ -178,12 +210,20 @@ export class GeneratorPathWidget extends Widget {
     return (keyCode === 'Delete' || keyCode === 'Backspace') && host !== null && this.pointsRemove(host);
   }
 
+  /**
+   * Takes back a press in progress, keeping the selection.
+   *
+   * @returns True when a press was running.
+   */
+  pressCancel(): boolean {
+    return this.grab !== null && this.escape(this.host());
+  }
+
   /** Takes back a drag and hides the paths when the tool is left. */
   override onDeactivate(): void {
     this.escape(this.host());
     pathEditSelect(null);
-    this.dots.hideOthers(new Set());
-    this.lines.hideOthers(new Set());
+    this.hideOthers(new Set());
     super.onDeactivate();
   }
 

@@ -11,8 +11,11 @@ import { pathAssetScriptPath, pathAssetScriptStarts } from './path_asset_script.
 /** Smallest change of twist along a stretch, in degrees, that draws a coil. */
 const PATH_ASSET_TWIST_COIL_MIN = 0.5;
 
-/** Radius of a coil, as a part of the length of an up line. */
-const PATH_ASSET_TWIST_COIL_RADIUS = 0.6;
+/**
+ * Radius of a coil, as a part of the length of an up line, so the line reaches
+ * well past the coil and ten turns along a stretch still read as loops.
+ */
+export const PATH_ASSET_TWIST_COIL_RADIUS = 0.4;
 
 /** The up line of one point: which way its twisted up side faces. */
 export interface PathAssetTwistUp {
@@ -35,8 +38,20 @@ export interface PathAssetTwistUp {
 export interface PathAssetTwistView {
   /** Up line of each point. */
   ups: PathAssetTwistUp[];
-  /** Coil round each stretch whose twist changes, as points in order. */
-  coils: { stretch: number; points: THREE.Vector3[] }[];
+  /** Coil round each stretch whose twist changes. */
+  coils: PathAssetTwistCoil[];
+}
+
+/** The coil round one stretch whose twist changes. */
+export interface PathAssetTwistCoil {
+  /** Stretch index. */
+  stretch: number;
+  /** Points of the coil, in order along the stretch. */
+  points: THREE.Vector3[];
+  /** Point of the path each coil point winds round. */
+  centres: THREE.Vector3[];
+  /** Turns the stretch twists by: positive counterclockwise, 1 a whole turn. */
+  turns: number;
 }
 
 /** Sampled path with the twisted up side of every sample. */
@@ -117,7 +132,9 @@ function pathAssetTwistViewBuild(asset: PathAsset, size: number): PathAssetTwist
 }
 
 /**
- * Returns the coils round the stretches whose twist changes.
+ * Returns the coils round the stretches whose twist changes. A coil is as wide
+ * as the path's up lines allow, but narrower round a stretch shorter than the
+ * typical one, so its loops stay apart.
  *
  * @param asset Path asset.
  * @param samples Sampled path.
@@ -135,14 +152,27 @@ function pathAssetTwistCoils(
   const radius = size * PATH_ASSET_TWIST_COIL_RADIUS;
   return asset.segments.flatMap((_, stretch) => {
     const next = (stretch + 1) % asset.points.length;
-    if (Math.abs(pathAssetTilt(asset, next) - pathAssetTilt(asset, stretch)) < PATH_ASSET_TWIST_COIL_MIN) return [];
+    const change = pathAssetTilt(asset, next) - pathAssetTilt(asset, stretch);
+    if (Math.abs(change) < PATH_ASSET_TWIST_COIL_MIN) return [];
     const end = next === 0 ? count : at[next]!;
-    const points = Array.from({ length: end - at[stretch]! + 1 }, (_, step) => {
-      const index = (at[stretch]! + step) % count;
-      return samples.twisted[index]!.clone().multiplyScalar(radius).add(samples.points[index]!);
-    });
-    return [{ stretch, points }];
+    const indices = Array.from({ length: end - at[stretch]! + 1 }, (_, step) => (at[stretch]! + step) % count);
+    const centres = indices.map((index) => samples.points[index]!.clone());
+    const wide = size > 0 ? radius * Math.min(1, pathAssetTwistLength(centres) / 4 / size) : 0;
+    const points = indices.map((index, step) =>
+      samples.twisted[index]!.clone().multiplyScalar(wide).add(centres[step]!),
+    );
+    return [{ stretch, points, centres, turns: change / 360 }];
   });
+}
+
+/**
+ * Returns the length of a run of points.
+ *
+ * @param points Points in order.
+ * @returns Length.
+ */
+function pathAssetTwistLength(points: readonly THREE.Vector3[]): number {
+  return points.slice(1).reduce((sum, point, index) => sum + point.distanceTo(points[index]!), 0);
 }
 
 /**

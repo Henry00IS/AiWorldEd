@@ -220,6 +220,20 @@ describe('layoutGeneratorEditHostCreate', () => {
     expect(commandStack.canUndo()).toBe(false);
   });
 
+  it('reports a change as running from its first live step until it is kept or taken back', () => {
+    const { node, stepId } = scriptGenerator(true);
+    const { host, selectionManager } = setup([]);
+    selectionManager.setSelection([node]);
+    expect(host.changing()).toBe(false);
+    host.slide(heightSlider(stepId), 2);
+    expect(host.changing()).toBe(true);
+    host.changeEnd();
+    expect(host.changing()).toBe(false);
+    host.slide(heightSlider(stepId), 3);
+    host.changeCancel();
+    expect(host.changing()).toBe(false);
+  });
+
   it('snaps distances to the grid only while snapping is on, and the other way round while Shift is held', () => {
     const { host, gridSnap } = setup([]);
     gridSnap.setEnabled(true);

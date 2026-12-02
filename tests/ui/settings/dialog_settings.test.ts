@@ -217,6 +217,16 @@ describe('SettingsDialog', () => {
       { id: 'keyboard-reminder-fly-left-right', value: 'A / D', readOnly: true },
       { id: 'keyboard-reminder-fly-down-up', value: 'Q / E', readOnly: true },
       { id: 'keyboard-reminder-fly-speed-boost', value: 'Shift', readOnly: true },
+      { id: 'keyboard-reminder-path-add', value: 'E', readOnly: true },
+      { id: 'keyboard-reminder-path-subdivide', value: 'K', readOnly: true },
+      { id: 'keyboard-reminder-path-delete', value: 'Del', readOnly: true },
+      { id: 'keyboard-reminder-path-kinds', value: 'Shift+1 … Shift+4', readOnly: true },
+      { id: 'keyboard-reminder-path-closed', value: 'C', readOnly: true },
+      { id: 'keyboard-reminder-path-reverse', value: 'Shift+R', readOnly: true },
+      { id: 'keyboard-reminder-path-twist', value: '[ / ]', readOnly: true },
+      { id: 'keyboard-reminder-path-twist-fine', value: 'Shift+[ / Shift+]', readOnly: true },
+      { id: 'keyboard-reminder-path-twist-reset', value: 'Alt+T', readOnly: true },
+      { id: 'keyboard-reminder-path-select-all', value: 'Ctrl+A / Alt+A', readOnly: true },
     ]);
   });
 

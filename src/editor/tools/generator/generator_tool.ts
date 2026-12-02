@@ -94,16 +94,44 @@ export class GeneratorTool extends Tool {
   }
 
   /**
-   * Lets the paths use Escape and Delete first, then returns to the Bounds tool
-   * on Escape.
+   * Lets the paths use Escape and Delete first and the path tools their keys,
+   * then returns to the Bounds tool on Escape.
    *
    * @param keyCode Key code string.
+   * @param event Keyboard event, when one is known.
    * @returns True when the key was handled.
    */
-  override onKeyDown(keyCode: string): boolean {
+  override onKeyDown(keyCode: string, event?: KeyboardEvent): boolean {
     if (this.paths.onKeyDown(keyCode)) return true;
+    if (this.pathBar.keyed(keyCode, event)) return true;
     if (keyCode !== 'Escape' || !this.editor) return false;
     this.editor.userSwitchToBoundsTool();
+    return true;
+  }
+
+  /**
+   * Returns whether a change such as a drag runs in the edited object.
+   *
+   * @returns True while a change runs.
+   */
+  changing(): boolean {
+    return this.host()?.changing() === true;
+  }
+
+  /**
+   * Takes back a change in progress, such as a drag of a slider, aim, point,
+   * handle or twist, as when another member holds the object online. The
+   * selection and the tool stay.
+   *
+   * @returns True when a change was running.
+   */
+  cancelChange(): boolean {
+    const host = this.host();
+    if (!host?.changing()) return false;
+    this.sliders.onKeyDown('Escape');
+    this.aims.onKeyDown('Escape');
+    this.paths.pressCancel();
+    if (host.changing()) host.changeCancel();
     return true;
   }
 

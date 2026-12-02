@@ -1,18 +1,27 @@
 import { Widget } from '@/editor/widgets/widget.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
-import { applyViewportToolOptionsTextButtonMetrics } from '@/tools/chrome/options/viewport_tool_options_control_style.js';
+import { formatToolInstructionTooltip } from '@/tools/chrome/instruction/tool_instruction.js';
 import { FloatingPanelStack } from '@/ui/floating_panel/panel_floating_stack.js';
 import { UiStackLayers } from '@/ui/stack/ui_stack_layers.js';
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
+import { WIDGET_SCREEN_BAR_BUTTON_CLASS, widgetScreenBarStyleEnsure } from './widget_screen_bar_style.js';
 
 /** One button of a screen bar. */
 export interface WidgetScreenBarButton {
   /** Stable key, passed back when the button is clicked. */
   key: string;
-  /** Visible caption. */
+  /** Visible caption, or a short name for a button with an icon. */
   label: string;
-  /** Hover text and accessible name. */
+  /** Name, first line of the hover text and the accessible name. */
   title: string;
+  /** Longer hover text under the name. */
+  description?: string;
+  /** Keys that run it, shown after the name. */
+  shortcut?: string;
+  /** SVG icon shown instead of the caption. */
+  icon?: string;
+  /** Smallest width in pixels, for a caption whose text changes. */
+  minWidth?: number;
   /** Whether a toggle shows as on, or undefined for a plain button. */
   pressed?: boolean;
   /** True when the button cannot be clicked now. */
@@ -134,6 +143,7 @@ export abstract class WidgetScreenBar extends Widget {
   private fill(bar: HTMLElement, buttons: readonly WidgetScreenBarButton[]): void {
     const as = JSON.stringify(buttons);
     bar.style.display = 'flex';
+    widgetScreenBarStyleEnsure(bar.ownerDocument);
     if (as === this.shownAs && bar.childElementCount > 0) return;
     this.shownAs = as;
     bar.replaceChildren(...buttons.flatMap((button) => this.buttonElements(bar.ownerDocument, button)));
@@ -148,16 +158,7 @@ export abstract class WidgetScreenBar extends Widget {
    * @returns Elements.
    */
   private buttonElements(doc: Document, button: WidgetScreenBarButton): HTMLElement[] {
-    const element = doc.createElement('button');
-    element.type = 'button';
-    element.tabIndex = -1;
-    element.textContent = button.label;
-    element.title = button.title;
-    element.dataset['key'] = button.key;
-    element.disabled = button.disabled === true;
-    element.setAttribute('aria-label', button.title);
-    if (button.pressed !== undefined) element.setAttribute('aria-pressed', String(button.pressed));
-    widgetScreenBarButtonStyle(element, button);
+    const element = widgetScreenBarButtonCreate(doc, button);
     element.addEventListener('mousedown', (event) => event.preventDefault());
     element.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -168,19 +169,30 @@ export abstract class WidgetScreenBar extends Widget {
 }
 
 /**
- * Styles a bar button as the tool options buttons, lit while pressed and faded
- * while disabled.
+ * Creates the element of one bar button, styled as the tool options buttons: an
+ * icon or a caption, hover text naming it with its keys, lit while pressed and
+ * faded while disabled.
  *
- * @param element Button element.
+ * @param doc Document of the bar.
  * @param button Button.
+ * @returns Button element.
  */
-function widgetScreenBarButtonStyle(element: HTMLButtonElement, button: WidgetScreenBarButton): void {
-  applyViewportToolOptionsTextButtonMetrics(element);
-  if (button.pressed) element.style.background = ThemeCss.accentAlpha(0.45);
-  if (button.disabled) {
-    element.style.opacity = '0.45';
-    element.style.cursor = 'default';
-  }
+function widgetScreenBarButtonCreate(doc: Document, button: WidgetScreenBarButton): HTMLButtonElement {
+  const element = doc.createElement('button');
+  element.type = 'button';
+  element.tabIndex = -1;
+  element.className = WIDGET_SCREEN_BAR_BUTTON_CLASS;
+  if (button.icon) element.innerHTML = button.icon;
+  else element.textContent = button.label;
+  if (button.icon) element.dataset['icon'] = 'true';
+  if (button.minWidth) element.style.minWidth = `${button.minWidth}px`;
+  element.title = formatToolInstructionTooltip({ ...button, description: button.description ?? '' });
+  element.dataset['key'] = button.key;
+  element.disabled = button.disabled === true;
+  element.setAttribute('aria-label', button.title);
+  if (button.shortcut) element.setAttribute('aria-keyshortcuts', button.shortcut);
+  if (button.pressed !== undefined) element.setAttribute('aria-pressed', String(button.pressed));
+  return element;
 }
 
 /**
@@ -194,8 +206,9 @@ function widgetScreenBarDivider(doc: Document): HTMLElement {
   divider.dataset['divider'] = 'true';
   Object.assign(divider.style, {
     width: '1px',
-    alignSelf: 'stretch',
-    margin: '2px 3px',
+    height: '16px',
+    flex: '0 0 auto',
+    margin: '0 3px',
     background: ThemeCss.separatorColor,
   });
   return divider;
@@ -236,6 +249,7 @@ const WIDGET_SCREEN_BAR_STYLE: Partial<CSSStyleDeclaration> = {
   flexWrap: 'wrap',
   justifyContent: 'center',
   alignItems: 'center',
+  width: 'max-content',
   gap: '4px',
   padding: '4px 6px',
   boxSizing: 'border-box',

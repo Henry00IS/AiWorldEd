@@ -43,16 +43,50 @@ describe('pathAssetTwistView', () => {
   });
 
   it('coils round a stretch that twists twice, one loop per turn, in small steps', () => {
-    const view = pathAssetTwistView({ ...LINE, tilts: [0, 720] }, 1);
+    const view = pathAssetTwistView({ ...LINE, tilts: [0, 720] }, 0.5);
     const coil = view.coils[0]!.points;
     expect(view.coils).toHaveLength(1);
     expect(coil).toHaveLength(720 / PATH_ASSET_TWIST_STEP_DEGREES + 1);
     const side = (point: THREE.Vector3): number[] => rounded(point.clone().setX(0));
-    expect(side(coil[0]!)).toEqual([0, 0.6, 0]);
-    expect(side(coil[6]!)).toEqual([0, 0, 0.6]);
-    expect(side(coil[24]!)).toEqual([0, 0.6, 0]);
-    expect(side(coil.at(-1)!)).toEqual([0, 0.6, 0]);
-    expect(coil.every((point) => Math.abs(point.clone().setX(0).length() - 0.6) < 1e-9)).toBe(true);
+    expect(side(coil[0]!)).toEqual([0, 0.2, 0]);
+    expect(side(coil[6]!)).toEqual([0, 0, 0.2]);
+    expect(side(coil[24]!)).toEqual([0, 0.2, 0]);
+    expect(side(coil.at(-1)!)).toEqual([0, 0.2, 0]);
+    expect(coil.every((point) => Math.abs(point.clone().setX(0).length() - 0.2) < 1e-9)).toBe(true);
+    expect(view.coils[0]!.turns).toBe(2);
+    expect(view.coils[0]!.centres.map((centre) => rounded(centre.clone().setX(0)))).toEqual(coil.map(() => [0, 0, 0]));
+  });
+
+  it('counts the turns of a coil with their direction', () => {
+    const view = pathAssetTwistView({ ...LINE, tilts: [3600, 0] }, 1);
+    expect(view.coils[0]!.turns).toBe(-10);
+    expect(view.coils[0]!.points).toHaveLength(3600 / PATH_ASSET_TWIST_STEP_DEGREES + 1);
+  });
+
+  it('narrows the coil of a stretch shorter than the typical one, so its loops stay apart', () => {
+    const path: PathAsset = {
+      points: [
+        [0, 0, 0],
+        [4, 0, 0],
+        [4.4, 0, 0],
+        [8.4, 0, 0],
+      ],
+      segments: [{ kind: 'Straight' }, { kind: 'Straight' }, { kind: 'Straight' }],
+      closed: false,
+      tilts: [0, 360, 3960, 4320],
+    };
+    const view = pathAssetTwistView(path, pathAssetTwistSize(path));
+    const width = (stretch: number): number => {
+      const coil = view.coils.find((each) => each.stretch === stretch)!;
+      return coil.points[0]!.distanceTo(coil.centres[0]!);
+    };
+    expect(width(0)).toBeCloseTo(0.4, 9);
+    expect(width(1)).toBeCloseTo(0.04, 9);
+    expect(
+      pathAssetTwistView(path, 0).coils.every((coil) =>
+        coil.points.every((point, index) => point.equals(coil.centres[index]!)),
+      ),
+    ).toBe(true);
   });
 
   it('draws a coil only where the twist changes', () => {
@@ -81,10 +115,10 @@ describe('pathAssetTwistView', () => {
       closed: true,
       tilts: [0, 0, 180],
     };
-    const view = pathAssetTwistView(loop, 1);
+    const view = pathAssetTwistView(loop, 0.5);
     expect(view.ups).toHaveLength(3);
     const coil = view.coils.find((each) => each.stretch === 2)!;
-    expect(rounded(coil.points.at(-1)!.clone().sub(view.ups[0]!.from))).toEqual([0, 0.6, 0]);
+    expect(rounded(coil.points.at(-1)!.clone().sub(view.ups[0]!.from))).toEqual([0, 0.2, 0]);
   });
 
   it('puts an up line on every point of a curved path, Arcs included', () => {

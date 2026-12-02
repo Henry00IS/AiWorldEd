@@ -19,6 +19,15 @@ import { MODIFIER_STACK_PATH_LINE_KEY } from '@/modifier/stack/kinds/generator/p
 import { modifierStackParameterSet } from '@/modifier/stack/modifier_stack_operations.js';
 import type { ModifierStackValue } from '@/modifier/stack/modifier_stack_types.js';
 import { curveEncode } from '@/curve/model/curve_codec.js';
+import { pathAssetDecode, pathAssetEncode, PATH_ASSET_TILT_LIMIT, type PathAsset } from '@/path/model/path_asset.js';
+import { pathAssetClosedSet, pathAssetSegmentKindSet } from '@/path/model/path_asset_edit.js';
+import {
+  pathAssetPointAddAfter,
+  pathAssetReverse,
+  pathAssetTiltsSet,
+  pathAssetTiltsTurn,
+} from '@/path/model/path_asset_tools.js';
+import { pathAssetTwistSize, pathAssetTwistView } from '@/path/model/path_asset_twist_view.js';
 import { curvePresetBuild } from '@/curve/model/curve_preset.js';
 import { CURVE_PRESETS_TURNERY } from '@/curve/model/curve_preset_turnery.js';
 import { CURVE_PRESETS_ARCHITECTURE } from '@/curve/model/curve_preset_architecture.js';
@@ -68,6 +77,46 @@ function replicaObject(replica: ReplicaCollaborationScene, uuid: string): THREE.
  */
 function derivedCount(volume: THREE.Object3D): number {
   return modifierStackStatusRead(volume)?.derived ?? 0;
+}
+
+/**
+ * Stores a path in a Path object's input, as the path tools do.
+ *
+ * @param node Path object.
+ * @param asset Path to store.
+ */
+function pathObjectWrite(node: THREE.Object3D, asset: PathAsset): void {
+  const stack = ModifierVolume.read(node);
+  const step = stack.modifiers[0]!;
+  const parameters = { ...step.parameters, inputs: { Path: pathAssetEncode(asset) } };
+  ModifierVolume.write(node, { ...stack, modifiers: [{ ...step, parameters }] });
+}
+
+/**
+ * Returns the path a replica's copy of a Path object holds.
+ *
+ * @param node Path object.
+ * @returns Path.
+ */
+function pathObjectRead(node: THREE.Object3D): PathAsset {
+  return modifierStackPathObjectAsset(ModifierVolume.read(node).modifiers[0]!.parameters);
+}
+
+/**
+ * Runs the path tools on a path: adds a point, curves stretches, twists ten
+ * turns forward and an eighth back, closes the loop and reverses it.
+ *
+ * @param path Path to edit.
+ * @returns Edited path.
+ */
+function pathToolsRun(path: PathAsset): PathAsset {
+  const added = pathAssetPointAddAfter(path, 0);
+  if (!added) throw new Error('Expected a point to be added');
+  let edited = pathAssetSegmentKindSet(added.path, 0, 'Bezier');
+  edited = pathAssetSegmentKindSet(edited, 1, 'Arc');
+  edited = pathAssetTiltsSet(edited, [edited.points.length - 1], PATH_ASSET_TILT_LIMIT);
+  edited = pathAssetTiltsTurn(edited, [0], -45);
+  return pathAssetReverse(pathAssetClosedSet(edited, true));
 }
 
 describe('collaboration of modifier volumes', () => {
@@ -195,6 +244,48 @@ describe('collaboration of modifier volumes', () => {
     stairs.position.set(0.25, 0, -0.5);
     joiner.remoteApply(JSON.parse(JSON.stringify(tracker.commit().ops)));
     expect(replicaObject(joiner, stairs.uuid).position.toArray()).toEqual([0.25, 0, -0.5]);
+  });
+
+  it('syncs every path tool and a ten-turn twist exactly, and a joiner edit back', () => {
+    const { owner, joiner, tracker, model } = volumePair();
+    const path = modifierGeneratorNodeCreate(MODIFIER_STACK_PATH_KIND);
+    model.root.add(path);
+    model.root.updateMatrixWorld(true);
+    joiner.remoteApply(JSON.parse(JSON.stringify(tracker.commit().ops)));
+    const edited = pathToolsRun(pathObjectRead(path));
+    pathObjectWrite(path, edited);
+    joiner.remoteApply(JSON.parse(JSON.stringify(tracker.commit().ops)));
+    const remote = replicaObject(joiner, path.uuid);
+    const synced = pathObjectRead(remote);
+    expect(pathAssetEncode(synced)).toBe(pathAssetEncode(edited));
+    expect(synced.tilts).toEqual(edited.tilts);
+    expect(Math.max(...(synced.tilts ?? []).map(Math.abs))).toBe(PATH_ASSET_TILT_LIMIT);
+    const size = pathAssetTwistSize(edited);
+    expect(pathAssetTwistView(synced, size)).toEqual(pathAssetTwistView(edited, size));
+    joiner.locks.requestSet([path.uuid]);
+    const back = new TrackerCollaboration(joiner, 1 << 22);
+    const untwisted = pathAssetTiltsSet(
+      synced,
+      synced.points.map((_, index) => index),
+      0,
+    );
+    pathObjectWrite(remote, untwisted);
+    owner.remoteApply(JSON.parse(JSON.stringify(back.commit().ops)));
+    const returned = pathObjectRead(replicaObject(owner, path.uuid));
+    expect(pathAssetEncode(returned)).toBe(pathAssetEncode(untwisted));
+    expect(returned.tilts?.every((tilt) => tilt === 0) ?? true).toBe(true);
+    expect(pathAssetDecode(pathAssetEncode(returned))).toEqual(returned);
+  });
+
+  it.each([3600, -3600, 22.5, -0.5])('keeps a twist of %d degrees through a round trip', (degrees) => {
+    const { joiner, tracker, model } = volumePair();
+    const path = modifierGeneratorNodeCreate(MODIFIER_STACK_PATH_KIND);
+    model.root.add(path);
+    const twisted = pathAssetTiltsSet(pathObjectRead(path), [1], degrees);
+    pathObjectWrite(path, twisted);
+    joiner.remoteApply(JSON.parse(JSON.stringify(tracker.commit().ops)));
+    expect(twisted.tilts?.[1]).toBe(degrees);
+    expect(pathObjectRead(replicaObject(joiner, path.uuid)).tilts).toEqual(twisted.tilts);
   });
 
   it('syncs a Path object and the edits of its path, but never the line it draws', () => {

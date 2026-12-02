@@ -217,6 +217,7 @@ function layoutGeneratorEditHostWrites(
       layoutGeneratorEditChangeCancel(drag);
       deps.onChange?.();
     },
+    changing: () => drag.current !== null,
   };
 }
 

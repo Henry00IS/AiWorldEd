@@ -36,13 +36,15 @@ function bar(): HTMLElement | null {
 }
 
 /**
- * Returns a button of the shown bar by its caption.
+ * Returns a button of the shown bar by its caption or, for an icon, its name.
  *
- * @param label Caption.
+ * @param label Caption or name.
  * @returns Button.
  */
 function button(label: string): HTMLButtonElement {
-  const found = [...(bar()?.querySelectorAll('button') ?? [])].find((each) => each.textContent === label);
+  const found = [...(bar()?.querySelectorAll('button') ?? [])].find(
+    (each) => each.textContent === label || (!each.textContent && each.getAttribute('aria-label') === label),
+  );
   if (!found) throw new Error(`No ${label} button`);
   return found;
 }
@@ -93,14 +95,14 @@ describe('Path tools bar', () => {
     const shown = bar()!;
     expect(shown.style.left).toBe('100px');
     expect(shown.style.pointerEvents).toBe('auto');
-    expect(FloatingPanelStack.containsEventTarget(button('Add'))).toBe(true);
+    expect(FloatingPanelStack.containsEventTarget(button('Add Point'))).toBe(true);
   });
 
   it('adds a point after the selected one as one undo step and selects it', async () => {
     const { editor, host, state } = await pathSetup();
     await click(editor, [150, 50], [150, 50]);
     editor.onRepaint();
-    press(editor, 'Add');
+    press(editor, 'Add Point');
     expect(state.paths[0]?.path.points.at(-1)).toEqual([2, 0, 0]);
     expect(host.changeEnd).toHaveBeenCalledTimes(1);
     expect(pathEditSelected()).toMatchObject({ points: [2], segments: [] });
@@ -108,12 +110,12 @@ describe('Path tools bar', () => {
 
   it('disables Delete until a point is picked, then deletes it', async () => {
     const { editor, state } = await pathSetup(true);
-    expect(button('Delete').disabled).toBe(true);
-    press(editor, 'Add');
-    expect(button('Delete').disabled).toBe(false);
-    press(editor, 'Delete');
+    expect(button('Delete Points').disabled).toBe(true);
+    press(editor, 'Add Point');
+    expect(button('Delete Points').disabled).toBe(false);
+    press(editor, 'Delete Points');
     expect(state.paths[0]?.path.points).toHaveLength(2);
-    expect(button('Delete').disabled).toBe(true);
+    expect(button('Delete Points').disabled).toBe(true);
   });
 
   it('lights the kind every touched stretch has, and changes it', async () => {
@@ -128,7 +130,7 @@ describe('Path tools bar', () => {
   it('closes only a path of three points or more, and reverses', async () => {
     const { editor, state } = await pathSetup(true);
     expect(button('Closed').disabled).toBe(true);
-    press(editor, 'Add');
+    press(editor, 'Add Point');
     press(editor, 'Closed');
     expect(state.paths[0]?.path.closed).toBe(true);
     expect(button('Closed').getAttribute('aria-pressed')).toBe('true');
@@ -139,13 +141,13 @@ describe('Path tools bar', () => {
 
   it('twists by steps, shows the twist and takes it off', async () => {
     const { editor, state } = await pathSetup(true);
-    press(editor, '+45°');
-    press(editor, '+45°');
+    press(editor, 'Twist +45°');
+    press(editor, 'Twist +45°');
     expect(state.paths[0]?.path.tilts).toEqual([90, 90]);
     press(editor, 'Twist 90°');
     expect(state.paths[0]?.path.tilts).toBeUndefined();
     expect(button('Twist 0°')).toBeDefined();
-    press(editor, '−45°');
+    press(editor, 'Twist −45°');
     expect(state.paths[0]?.path.tilts).toEqual([-45, -45]);
   });
 
@@ -164,6 +166,69 @@ describe('Path tools bar', () => {
     editor.onRepaint();
     expect(bar()).toBeNull();
     expect(FloatingPanelStack.getPointerBlockSurfaceCount()).toBe(before - 1);
+  });
+});
+
+/**
+ * Presses a key in the editor and draws the next frame.
+ *
+ * @param editor Editor window.
+ * @param code KeyboardEvent.code.
+ * @param modifiers Modifier keys held.
+ * @returns True when the key was used.
+ */
+function key(editor: EditorWindow, code: string, modifiers: KeyboardEventInit = {}): boolean {
+  const used = editor.onKeyDown(code, new KeyboardEvent('keydown', { code, ...modifiers }));
+  editor.onRepaint();
+  return used;
+}
+
+describe('Path tools keys', () => {
+  it('runs the tools from the keyboard, each as one undo step', async () => {
+    const { editor, host, state } = await pathSetup(true);
+    expect(key(editor, 'KeyK')).toBe(true);
+    expect(state.paths[0]?.path.points).toHaveLength(3);
+    key(editor, 'Digit2', { shiftKey: true });
+    expect(state.paths[0]?.path.segments.map((each) => each.kind)).toEqual(['Smooth', 'Smooth']);
+    key(editor, 'KeyC');
+    expect(state.paths[0]?.path.closed).toBe(true);
+    key(editor, 'BracketRight');
+    key(editor, 'BracketRight', { shiftKey: true });
+    expect(state.paths[0]?.path.tilts).toEqual([0, 60, 0]);
+    key(editor, 'KeyT', { altKey: true });
+    expect(state.paths[0]?.path.tilts).toBeUndefined();
+    expect(host.changeEnd).toHaveBeenCalledTimes(6);
+  });
+
+  it('selects every point or none, and adds after the last selected point', async () => {
+    const { editor, state } = await pathSetup(true);
+    key(editor, 'KeyA', { ctrlKey: true });
+    expect(pathEditSelected()).toMatchObject({ points: [0, 1], segments: [] });
+    key(editor, 'KeyE');
+    expect(state.paths[0]?.path.points.at(-1)).toEqual([2, 0, 0]);
+    key(editor, 'KeyA', { altKey: true });
+    expect(pathEditSelected()).toMatchObject({ points: [], segments: [] });
+  });
+
+  it('takes the key of a disabled tool without acting, so no other tool gets it', async () => {
+    const { editor, host } = await pathSetup(true);
+    expect(key(editor, 'KeyC')).toBe(true);
+    expect(host.pathWrite).not.toHaveBeenCalled();
+  });
+
+  it('leaves the keys to other tools while no path is selected', async () => {
+    const { editor, host } = await pathSetup();
+    key(editor, 'KeyK');
+    key(editor, 'BracketRight');
+    expect(host.pathWrite).not.toHaveBeenCalled();
+  });
+
+  it('names each button with its keys in the hover text', async () => {
+    await pathSetup(true);
+    expect(button('Reverse').title.split('\n')[0]).toBe('Reverse (Shift+R)');
+    expect(button('Twist +45°').title).toContain('Hold Shift for 15° steps');
+    expect(button('Add Point').getAttribute('aria-keyshortcuts')).toBe('E');
+    expect(button('Add Point').innerHTML).toContain('<svg');
   });
 });
 
@@ -190,9 +255,9 @@ describe('Path line double click', () => {
 });
 
 describe('Path bar buttons', () => {
-  it('reads Mixed while the touched points twist differently', () => {
+  it('reads a dash while the touched points twist differently', () => {
     const path = { ...railPath().path, tilts: [0, 30] };
-    expect(generatorPathBarTwistText(path, { points: [], segments: [] })).toBe('Mixed');
+    expect(generatorPathBarTwistText(path, { points: [], segments: [] })).toBe('—');
     expect(generatorPathBarTwistText(path, { points: [1], segments: [] })).toBe('30°');
   });
 
