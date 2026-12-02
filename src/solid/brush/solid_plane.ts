@@ -15,7 +15,8 @@ const scratchPlanePoint = new THREE.Vector3();
  */
 export class SolidPlane {
   readonly normal: THREE.Vector3;
-  readonly offset: number;
+  /** Offset d; only {@link reset} changes it after construction. */
+  offset: number;
 
   /**
    * Creates a plane from a normal and offset.
@@ -25,13 +26,39 @@ export class SolidPlane {
    */
   constructor(normal: THREE.Vector3, offset: number) {
     this.normal = normal.clone();
+    this.offset = this.normalizeInPlace(offset);
+  }
+
+  /**
+   * Overwrites this plane with a new normal and offset exactly as the
+   * constructor would have set them, so hot loops can reuse one plane object
+   * instead of allocating a plane per use. Only for planes the caller owns and
+   * never hands out; every other plane stays immutable by convention.
+   *
+   * @param normal Plane normal (copied and normalized when finite).
+   * @param offset Plane offset d in ax+by+cz+d=0 form.
+   * @returns This plane.
+   */
+  reset(normal: THREE.Vector3, offset: number): this {
+    this.normal.copy(normal);
+    this.offset = this.normalizeInPlace(offset);
+    return this;
+  }
+
+  /**
+   * Normalizes the stored normal when it is finite and scales the offset by the
+   * same factor.
+   *
+   * @param offset Offset belonging to the not yet normalized normal.
+   * @returns Offset for the normalized normal.
+   */
+  private normalizeInPlace(offset: number): number {
     const length = this.normal.length();
     if (length > 1e-12) {
       this.normal.multiplyScalar(1 / length);
-      this.offset = offset / length;
-    } else {
-      this.offset = offset;
+      return offset / length;
     }
+    return offset;
   }
 
   /**

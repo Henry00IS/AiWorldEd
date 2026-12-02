@@ -9,10 +9,27 @@ import type { SolidAlgorithmSurfaceLoop } from './solid_algorithm_surface_loop.j
 const scratchEdge = new THREE.Vector3();
 /** Scratch offset from an edge start to the loop centroid. */
 const scratchToCentroid = new THREE.Vector3();
+/** Scratch inward normal of one loop edge plane. */
+const scratchPlaneNormal = new THREE.Vector3();
+/** Scratch Newell normal of the fragment being split. */
+const scratchFragmentNormal = new THREE.Vector3();
 
-/** Inward loop edge planes last built for one fragment normal. */
+/**
+ * Inward loop edge planes for the last fragment normal. The plane objects are
+ * owned by the cache and rewritten in place when the normal changes, so they
+ * must not be kept past the loop that is being applied.
+ */
 interface SolidLoopEdgePlaneCache {
-  normal: THREE.Vector3 | null;
+  /** Start vertex of each non-degenerate loop edge. */
+  starts: THREE.Vector3[];
+  /** End vertex of each non-degenerate loop edge. */
+  ends: THREE.Vector3[];
+  /** Loop centroid, for inward orientation. */
+  centroid: THREE.Vector3;
+  /** Normal the planes were last written for, when {@link hasNormal}. */
+  normal: THREE.Vector3;
+  hasNormal: boolean;
+  /** One plane per non-degenerate edge. */
   planes: SolidPlane[];
 }
 
@@ -83,7 +100,7 @@ export class SolidAlgorithmLoopFaceSplitter {
   ): THREE.Vector3[][] {
     const loopBounds = this.loopBoundsExpanded(loopVertices);
     const next: THREE.Vector3[][] = [];
-    const planeCache: SolidLoopEdgePlaneCache = { normal: null, planes: [] };
+    const planeCache = this.newPlaneCache(loopVertices);
     for (const fragment of fragments) {
       if (!this.fragmentOverlapsBounds(fragment, loopBounds)) {
         next.push(fragment);
@@ -189,7 +206,7 @@ export class SolidAlgorithmLoopFaceSplitter {
     next: THREE.Vector3[][],
     planeCache: SolidLoopEdgePlaneCache,
   ): void {
-    const edgePlanes = this.edgePlanesFor(loopVertices, this.polygonNormal(fragment), planeCache);
+    const edgePlanes = this.edgePlanesFor(this.polygonNormal(fragment, scratchFragmentNormal), planeCache);
     if (edgePlanes.length < 3) {
       next.push(this.weldPolygon(fragment, vertexTable));
       return;
@@ -278,29 +295,59 @@ export class SolidAlgorithmLoopFaceSplitter {
   }
 
   /**
-   * Returns the inward edge planes of a loop for a fragment normal, reusing the
+   * Creates the plane cache of a loop: its non-degenerate edges and centroid,
+   * which do not depend on the fragment normal.
+   *
+   * @param loopVertices Welded convex loop vertices.
+   * @returns Cache with no planes written yet.
+   */
+  private static newPlaneCache(loopVertices: readonly THREE.Vector3[]): SolidLoopEdgePlaneCache {
+    const starts: THREE.Vector3[] = [];
+    const ends: THREE.Vector3[] = [];
+    const count = loopVertices.length;
+    for (let index = 0; index < count; index++) {
+      const start = loopVertices[index];
+      const end = loopVertices[(index + 1) % count];
+      if (!start || !end) {
+        continue;
+      }
+      if (scratchEdge.subVectors(end, start).lengthSq() < 1e-16) {
+        continue;
+      }
+      starts.push(start);
+      ends.push(end);
+    }
+    return {
+      starts,
+      ends,
+      centroid: this.polygonCentroid(loopVertices),
+      normal: new THREE.Vector3(),
+      hasNormal: false,
+      planes: [],
+    };
+  }
+
+  /**
+   * Returns the inward edge planes of a loop for a fragment normal, keeping the
    * planes of the previous fragment when its normal is exactly the same.
    *
-   * @param loopVertices Loop vertices.
-   * @param faceNormal Fragment normal.
+   * @param faceNormal Fragment normal; copied when it differs from the cached
+   *   one.
    * @param planeCache Planes built for the last normal, updated in place.
-   * @returns Inward planes.
+   * @returns Inward planes, valid until the next call.
    */
-  private static edgePlanesFor(
-    loopVertices: readonly THREE.Vector3[],
-    faceNormal: THREE.Vector3,
-    planeCache: SolidLoopEdgePlaneCache,
-  ): SolidPlane[] {
-    if (planeCache.normal?.equals(faceNormal)) {
+  private static edgePlanesFor(faceNormal: THREE.Vector3, planeCache: SolidLoopEdgePlaneCache): SolidPlane[] {
+    if (planeCache.hasNormal && planeCache.normal.equals(faceNormal)) {
       return planeCache.planes;
     }
-    planeCache.normal = faceNormal;
-    planeCache.planes = this.buildInwardEdgePlanes(loopVertices, faceNormal);
+    planeCache.normal.copy(faceNormal);
+    planeCache.hasNormal = true;
+    this.writeInwardEdgePlanes(planeCache);
     return planeCache.planes;
   }
 
   /**
-   * Clips each remaining inside piece by one loop edge plane.
+   * /** Clips each remaining inside piece by one loop edge plane.
    *
    * @param remaining Inside pieces still being cut.
    * @param plane Inward edge plane.
@@ -328,58 +375,28 @@ export class SolidAlgorithmLoopFaceSplitter {
   }
 
   /**
-   * Builds inward half-planes for each loop edge (inside toward loop center).
+   * Writes the inward half-plane of each loop edge (inside toward loop center)
+   * for the cached normal into the cache's plane objects.
    *
-   * @param loopVertices Loop vertices.
-   * @param faceNormal Face normal for orientation.
-   * @returns Inward planes.
+   * @param planeCache Cache with its edges, centroid and normal set.
    */
-  private static buildInwardEdgePlanes(
-    loopVertices: readonly THREE.Vector3[],
-    faceNormal: THREE.Vector3,
-  ): SolidPlane[] {
-    const centroid = this.polygonCentroid(loopVertices);
-    const planes: SolidPlane[] = [];
-    const count = loopVertices.length;
-    for (let index = 0; index < count; index++) {
-      const start = loopVertices[index];
-      const end = loopVertices[(index + 1) % count];
-      if (!start || !end) {
-        continue;
+  private static writeInwardEdgePlanes(planeCache: SolidLoopEdgePlaneCache): void {
+    const { starts, ends, planes, centroid } = planeCache;
+    for (let index = 0; index < starts.length; index++) {
+      const start = starts[index] as THREE.Vector3;
+      const edge = scratchEdge.subVectors(ends[index] as THREE.Vector3, start);
+      const normal = scratchPlaneNormal.crossVectors(planeCache.normal, edge).normalize();
+      if (normal.dot(scratchToCentroid.subVectors(centroid, start)) > 0) {
+        normal.negate();
       }
-      const plane = this.inwardPlaneForEdge(start, end, faceNormal, centroid);
+      const offset = -normal.dot(start);
+      const plane = planes[index];
       if (plane) {
-        planes.push(plane);
+        plane.reset(normal, offset);
+      } else {
+        planes.push(new SolidPlane(normal, offset));
       }
     }
-    return planes;
-  }
-
-  /**
-   * Builds one inward half-plane for a loop edge, or null when the edge is
-   * degenerate.
-   *
-   * @param start Edge start.
-   * @param end Edge end.
-   * @param faceNormal Face normal.
-   * @param centroid Loop centroid for inward orientation.
-   * @returns Inward plane or null.
-   */
-  private static inwardPlaneForEdge(
-    start: THREE.Vector3,
-    end: THREE.Vector3,
-    faceNormal: THREE.Vector3,
-    centroid: THREE.Vector3,
-  ): SolidPlane | null {
-    const edge = scratchEdge.subVectors(end, start);
-    if (edge.lengthSq() < 1e-16) {
-      return null;
-    }
-    const normal = new THREE.Vector3().crossVectors(faceNormal, edge).normalize();
-    if (normal.dot(scratchToCentroid.subVectors(centroid, start)) > 0) {
-      normal.negate();
-    }
-    return new SolidPlane(normal, -normal.dot(start));
   }
 
   /**
@@ -400,10 +417,11 @@ export class SolidAlgorithmLoopFaceSplitter {
    * Newell normal for a polygon.
    *
    * @param polygon Vertices.
-   * @returns Unit normal.
+   * @param normal Vector the normal is written into.
+   * @returns The same vector, now the unit normal.
    */
-  private static polygonNormal(polygon: readonly THREE.Vector3[]): THREE.Vector3 {
-    const normal = new THREE.Vector3();
+  private static polygonNormal(polygon: readonly THREE.Vector3[], normal: THREE.Vector3): THREE.Vector3 {
+    normal.set(0, 0, 0);
     const count = polygon.length;
     for (let index = 0; index < count; index++) {
       const current = polygon[index];

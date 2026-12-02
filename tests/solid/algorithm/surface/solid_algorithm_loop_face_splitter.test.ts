@@ -136,4 +136,34 @@ describe('SolidAlgorithmLoopFaceSplitter', () => {
     expect(pieces.length).toBe(2);
     expect(pieces.reduce((sum, piece) => sum + area(piece), 0)).toBeCloseTo(0.1875, 12);
   });
+
+  it('keeps every fragment area when fragments with different normals share one plane cache', () => {
+    const tilted = (shift: number): THREE.Vector3[] => [
+      new THREE.Vector3(0.25, 0.25, 0),
+      new THREE.Vector3(1.75, 0.25, shift),
+      new THREE.Vector3(1.75, 1.75, shift * 2),
+      new THREE.Vector3(0.25, 1.75, shift),
+    ];
+    const area = (ring: THREE.Vector3[]): number => {
+      const sum = new THREE.Vector3();
+      const edgeA = new THREE.Vector3();
+      const edgeB = new THREE.Vector3();
+      for (let i = 1; i + 1 < ring.length; i++) {
+        edgeA.subVectors(ring[i] as THREE.Vector3, ring[0] as THREE.Vector3);
+        edgeB.subVectors(ring[i + 1] as THREE.Vector3, ring[0] as THREE.Vector3);
+        sum.add(edgeA.cross(edgeB));
+      }
+      return sum.length() / 2;
+    };
+    const fragments = [tilted(0), tilted(0.001), tilted(0.002), tilted(0.001), tilted(0)];
+    const pieces = SolidAlgorithmLoopFaceSplitter.splitFragmentsByOneLoop(
+      fragments,
+      centeredHoleLoop(),
+      new HashedVertexTable(),
+    );
+    const before = fragments.reduce((sum, fragment) => sum + area(fragment), 0);
+    const after = pieces.reduce((sum, piece) => sum + area(piece), 0);
+    expect(pieces.length).toBeGreaterThan(fragments.length * 4);
+    expect(after).toBeCloseTo(before, 3);
+  });
 });
