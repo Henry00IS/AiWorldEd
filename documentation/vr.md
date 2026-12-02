@@ -146,8 +146,9 @@ On the Modifiers tab, press a modifier in the stack to open its card. A shape fr
 - A generator's first modifier (the one that builds the shape) stays first: it can't move, be copied or removed, as on the desktop.
 - A number setting (Count, Step X…) opens the number pad.
 - A choice (Axis, Spacing…) steps to the next option on every press, and a switch flips.
+- A texture setting (Stairs Top, Shatter Inside Texture…) steps through Default and the project's textures, with the texture's thumbnail on the tile.
 
-Settings that do not apply to the current choice are hidden, as on the desktop: Linear Array shows **Step X/Y/Z** only when Spacing is Fixed Step or Size × Plus Step. Every change is one undo step. Texture, object, curve and script settings are still set on the desktop.
+Settings that do not apply to the current choice are hidden, as on the desktop: Linear Array shows **Step X/Y/Z** only when Spacing is Fixed Step or Size × Plus Step. Every change is one undo step. Object, curve and script settings are still set on the desktop.
 
 ## Trying it without a headset
 

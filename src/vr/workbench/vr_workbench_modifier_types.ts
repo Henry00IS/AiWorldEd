@@ -13,14 +13,26 @@ export type VrModifierEdit =
   | { kind: 'duplicate'; id: string }
   | { kind: 'move'; id: string; delta: number }
   | { kind: 'enabled'; id: string; value: boolean }
-  | { kind: 'param'; id: string; key: string; value: ModifierStackValue; label?: string };
+  | { kind: 'param'; id: string; key: string; value: ModifierStackValue; label?: string; shown?: string };
+
+/** A library texture as a texture setting needs it. */
+export interface VrModifierTexture {
+  /** Library id. */
+  id: string;
+  /** Name. */
+  name: string;
+  /** Thumbnail source. */
+  previewUrl?: string;
+}
 
 /** What the modifier tiles need from the editor. */
 export interface VrWorkbenchModifierHost {
   /** Edits the stack of the selected brush, group or modifier volume. */
   modifierEdit?: (edit: VrModifierEdit) => void;
-  /** Lists the modifiers of the selected stack owner, or null without one. */
+  /** Reads the stack of the selected stack owner, or null without one. */
   modifierStack?: () => ModifierStackSettings | null;
+  /** Lists the project's textures, for texture settings. */
+  textures?: () => readonly VrModifierTexture[];
   /** Which modifier card the Modifiers tab has open (kept by the VR session). */
   modifierCard?: { id: string | null };
 }

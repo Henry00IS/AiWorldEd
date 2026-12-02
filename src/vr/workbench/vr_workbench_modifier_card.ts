@@ -14,10 +14,11 @@ import {
   type VrModifierEdit,
   type VrWorkbenchModifierHost,
 } from './vr_workbench_modifier_types.js';
+import { vrModifierTextureTool } from './vr_workbench_modifier_texture.js';
 import { vrWorkbenchToolId, type VrWorkbenchTool } from './vr_workbench_tool.js';
 
 /** Field types the bench edits (the rest stay on the desktop card). */
-const VR_MODIFIER_CARD_TYPES = new Set<ModifierStackField['type']>(['number', 'choice', 'boolean']);
+const VR_MODIFIER_CARD_TYPES = new Set<ModifierStackField['type']>(['number', 'choice', 'boolean', 'texture']);
 
 /** Card host: the stack, its edits and the pad. */
 type VrModifierCardHost = VrWorkbenchModifierHost & VrWorkbenchInspectorHost;
@@ -108,7 +109,7 @@ export function vrModifierNumpadField(
 
 /**
  * Builds the tile of one setting: a number opens the pad, a choice steps to the
- * next option, a switch flips.
+ * next option, a switch flips, a texture steps through the library.
  *
  * @param host Host.
  * @param edit Stack edit.
@@ -122,6 +123,7 @@ function vrModifierFieldTool(
   entry: ModifierStackEntry,
   field: ModifierStackField,
 ): VrWorkbenchTool {
+  if (field.type === 'texture') return vrModifierTextureTool(host, edit, entry, field);
   if (field.type === 'number')
     return vrNumpadFieldTool(host, VR_WORKBENCH_MODIFIERS, vrModifierNumpadField(host, edit, entry, field));
   const value = vrModifierParameters(entry)[field.key];

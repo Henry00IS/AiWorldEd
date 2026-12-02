@@ -164,5 +164,6 @@ export function vrModifierEditStatus(edit: VrModifierEdit, isDone: boolean): str
   if (edit.kind === 'duplicate') return 'Duplicated the modifier';
   if (edit.kind === 'move') return edit.delta < 0 ? 'Moved the modifier up' : 'Moved the modifier down';
   if (edit.kind === 'enabled') return edit.value ? 'Turned the modifier on' : 'Turned the modifier off';
-  return `${edit.label ?? edit.key}: ${String(edit.value)}`;
+  const shown = typeof edit.value === 'boolean' ? (edit.value ? 'On' : 'Off') : String(edit.value);
+  return `${edit.label ?? edit.key}: ${edit.shown ?? shown}`;
 }
