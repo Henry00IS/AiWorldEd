@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { VrLabelCanvas } from '@/vr/ui/vr_label_canvas.js';
 import { VR_THEME } from '@/vr/vr_theme.js';
+import { vrToolgunGeometryBuild } from './vr_toolgun_geometry.js';
 
 /** Display scroll speed (texture widths per second). */
 const VR_TOOLGUN_SCROLL_SPEED = 0.07;
 
 /** Visible screen size on the back of the gun (meters). */
-const VR_TOOLGUN_SCREEN_WIDTH = 0.05;
+const VR_TOOLGUN_SCREEN_WIDTH = 0.042;
 
 /** Visible screen height (meters). */
 const VR_TOOLGUN_SCREEN_HEIGHT = 0.022;
@@ -15,9 +16,11 @@ const VR_TOOLGUN_SCREEN_HEIGHT = 0.022;
 const VR_TOOLGUN_FLASH_SECONDS = 0.07;
 
 /**
- * The toolgun: a chunky handheld emitter with the loaded tool's name scrolling
- * across a display on its back, Garry's Mod style. Its origin is the grip (held
- * in the palm, aiming down -Z).
+ * The toolgun: a Garry's Mod style tool pistol (bevelled receiver, raked grip,
+ * ringed barrel, trigger and guard, glowing emitter) with the loaded tool's
+ * name scrolling across a display on its back. Three merged meshes plus the
+ * screen and the flash. Its origin is the grip (held in the palm, aiming down
+ * -Z).
  */
 export class VrToolgunModel {
   readonly root = new THREE.Group();
@@ -32,18 +35,18 @@ export class VrToolgunModel {
   /** Builds the gun. */
   constructor() {
     this.root.name = 'VR Toolgun';
-    const body = this.material(0x1b2333, 0.45);
-    const trim = this.material(VR_THEME.accent, 0.3);
-    this.part(new THREE.BoxGeometry(0.036, 0.05, 0.17), body, 0, 0.045, -0.055);
-    this.part(new THREE.BoxGeometry(0.03, 0.1, 0.04), body, 0, -0.005, 0.005).rotation.x = -0.25;
-    this.part(new THREE.CylinderGeometry(0.012, 0.016, 0.05, 14).rotateX(Math.PI / 2), trim, 0, 0.045, -0.155);
-    this.part(new THREE.BoxGeometry(0.038, 0.006, 0.12), trim, 0, 0.072, -0.06);
+    const shape = vrToolgunGeometryBuild();
+    this.part(shape.body, this.material(0x3a4456, 0.42, 0.3), 0, 0, 0);
+    this.part(shape.trim, this.material(VR_THEME.accent, 0.35, 0.2), 0, 0, 0);
+    const glowMaterial = new THREE.MeshBasicMaterial({ color: VR_THEME.laser, toneMapped: false });
+    this.materials.push(glowMaterial);
+    this.part(shape.glow, glowMaterial, 0, 0, 0);
     this.displayBuild();
-    this.muzzle.position.set(0, 0.045, -0.185);
+    this.muzzle.position.set(0, 0.046, -0.215);
     this.root.add(this.muzzle);
     const flashMaterial = new THREE.MeshBasicMaterial({ color: VR_THEME.laser, transparent: true, opacity: 0.9 });
     this.materials.push(flashMaterial);
-    this.flash = this.part(new THREE.SphereGeometry(0.022, 10, 8), flashMaterial, 0, 0.045, -0.19);
+    this.flash = this.part(new THREE.SphereGeometry(0.022, 10, 8), flashMaterial, 0, 0.046, -0.22);
     this.flash.visible = false;
     this.root.traverse((child) => {
       child.raycast = () => undefined;
@@ -59,11 +62,11 @@ export class VrToolgunModel {
     texture.wrapS = THREE.RepeatWrapping;
     texture.repeat.set((VR_TOOLGUN_SCREEN_WIDTH / VR_TOOLGUN_SCREEN_HEIGHT) * (128 / 1024), 1);
     const screen = new THREE.Group();
-    screen.position.set(0, 0.074, 0.03);
-    screen.rotation.x = -0.65;
+    screen.position.set(0, 0.05, 0.074);
+    screen.rotation.x = -0.3;
     this.root.add(screen);
     const bezelMaterial = this.material(0x0b0f16, 0.6);
-    const bezel = this.part(new THREE.BoxGeometry(0.058, 0.03, 0.008), bezelMaterial, 0, 0, -0.004);
+    const bezel = this.part(new THREE.BoxGeometry(0.048, 0.03, 0.008), bezelMaterial, 0, 0, -0.004);
     screen.add(bezel);
     const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
     this.materials.push(material);
@@ -138,10 +141,11 @@ export class VrToolgunModel {
    *
    * @param color Color.
    * @param roughness Roughness.
+   * @param metalness Metalness.
    * @returns Material.
    */
-  private material(color: number, roughness: number): THREE.MeshStandardMaterial {
-    const material = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.35 });
+  private material(color: number, roughness: number, metalness = 0.35): THREE.MeshStandardMaterial {
+    const material = new THREE.MeshStandardMaterial({ color, roughness, metalness });
     this.materials.push(material);
     return material;
   }
