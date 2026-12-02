@@ -71,6 +71,15 @@ describe('SolidSurfaceReplayFaceSplitter', () => {
     expect(split.weldQueries.length).toBeGreaterThanOrEqual(split.insertedVertices.length);
   });
 
+  it('lists each queried stored vertex once, in the face record and in the checkpoint', () => {
+    const loops = [squareLoop(1, 1, 3, 1), squareLoop(2.5, 2, 4, 2), squareLoop(6, 6, 2, 3)];
+    const split = SolidSurfaceReplayFaceSplitter.split(squareFace(10), loops, new HashedVertexTable(), null, 2);
+    expect(new Set(split.weldQueries).size).toBe(split.weldQueries.length);
+    const checkpoint = split.checkpoint!;
+    expect(new Set(checkpoint.weldQueries).size).toBe(checkpoint.weldQueries.length);
+    expect(split.weldQueries.length).toBe(split.insertedVertices.length);
+  });
+
   it('resuming from a checkpoint with a changed last loop equals splitting from scratch', () => {
     const stable = [squareLoop(1, 1, 3, 1), squareLoop(2.5, 2, 4, 2)];
     const first = SolidSurfaceReplayFaceSplitter.split(

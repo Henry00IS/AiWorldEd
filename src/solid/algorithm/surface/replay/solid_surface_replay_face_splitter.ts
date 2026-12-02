@@ -27,6 +27,19 @@ export interface SolidSurfaceReplaySplit {
   checkpoint: SolidSurfaceReplayCheckpoint | null;
 }
 
+/**
+ * Lists each stored vertex of a weld query log once, in order of first
+ * appearance. Replay only asks whether some queried vertex lies near a weld
+ * difference, so repeats add nothing, and a face queries the same few thousand
+ * vertices millions of times.
+ *
+ * @param log Stored vertex of every weld query, in call order.
+ * @returns Distinct stored vertices, a new list.
+ */
+function distinctWeldQueries(log: readonly THREE.Vector3[]): THREE.Vector3[] {
+  return Array.from(new Set(log));
+}
+
 /** Mutable state threaded through one checkpointed split. */
 interface SolidSurfaceReplaySplitState {
   fragments: THREE.Vector3[][];
@@ -73,7 +86,7 @@ export class SolidSurfaceReplayFaceSplitter {
     return {
       pieces: state.fragments.filter((fragment) => fragment.length >= 3),
       insertedVertices: vertexTable.verticesFrom(state.firstVertexIndex),
-      weldQueries: state.weldQueries,
+      weldQueries: distinctWeldQueries(state.weldQueries),
       checkpoint: state.checkpoint,
     };
   }
@@ -150,7 +163,7 @@ export class SolidSurfaceReplayFaceSplitter {
       loopCount,
       fragments: state.fragments.slice(),
       insertedVertices: vertexTable.verticesFrom(state.firstVertexIndex),
-      weldQueries: state.weldQueries.slice(),
+      weldQueries: distinctWeldQueries(state.weldQueries),
     };
   }
 }
