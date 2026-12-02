@@ -1,30 +1,34 @@
-import type { SolidBrush } from '@/solid/brush/solid_brush.js';
 import type { SurfaceCategory } from '@/solid/types/surface_category.js';
 
-/** Slots used by one remembered classification in the flat entry list. */
-const SOLID_FRAGMENT_MEMO_STRIDE = 3;
+/** Bits of a packed entry that hold the category. */
+const SOLID_FRAGMENT_MEMO_CATEGORY_BITS = 3;
+/** Mask selecting the category bits of a packed entry. */
+const SOLID_FRAGMENT_MEMO_CATEGORY_MASK = (1 << SOLID_FRAGMENT_MEMO_CATEGORY_BITS) - 1;
 
 /**
  * Remembers how one fragment centroid classified against peer brushes, keyed by
- * prepared index and guarded by the exact peer geometry object. While the memo
- * is being filled for the first time it only appends; once sealed it answers
- * lookups through an index map built on first use. Entries are stored flat as
- * (peer index, peer geometry, category) triples to keep the memo to one list.
+ * prepared index. Every remembered category is valid for the peer geometry the
+ * peer has now: the caller must {@link forgetPeers} the peers whose geometry
+ * changed before it routes the fragment again. While the memo is being filled
+ * for the first time it only appends; once sealed it answers lookups by
+ * scanning the entry list. Each entry is one small integer, the peer index
+ * shifted left and or-ed with the category, so a fragment that consulted dozens
+ * of peers holds a short list of numbers rather than three references per
+ * peer.
  */
 export class SolidFragmentClassificationMemo {
   /**
    * Shared list the one memo currently being filled records into. It keeps its
-   * capacity between memos, so slots past the active memo may still reference
-   * older peer geometry until overwritten.
+   * capacity between memos, so slots past the active memo may still hold older
+   * entries until overwritten.
    */
-  private static readonly recordingScratch: (number | SolidBrush)[] = [];
+  private static readonly recordingScratch: number[] = [];
   /** Whether some unsealed memo is recording into the shared list. */
   private static scratchInUse = false;
-  private entries: (number | SolidBrush)[];
-  /** Used slots of the entry list (the shared list keeps its capacity). */
+  private entries: number[];
+  /** Used entries of the list (the shared list keeps its capacity). */
   private entryCount = 0;
   private usesScratch: boolean;
-  private entryByPeerIndex: Map<number, number> | null = null;
   private sealed = false;
 
   /**
@@ -54,45 +58,62 @@ export class SolidFragmentClassificationMemo {
   }
 
   /**
-   * Returns the remembered category for a peer when it was classified against
-   * the same geometry object.
+   * Returns the remembered category for a peer.
    *
    * @param peerIndex Prepared index of the peer.
-   * @param peerGeometry Current geometry of the peer.
-   * @returns Remembered category, or undefined when unknown, stale, or the memo
-   *   is not sealed yet.
+   * @returns Remembered category, or undefined when unknown or the memo is not
+   *   sealed yet.
    */
-  categoryFor(peerIndex: number, peerGeometry: SolidBrush): SurfaceCategory | undefined {
+  categoryFor(peerIndex: number): SurfaceCategory | undefined {
     if (!this.sealed) {
       return undefined;
     }
     const slot = this.slotOf(peerIndex);
-    if (slot < 0 || this.entries[slot + 1] !== peerGeometry) {
+    if (slot < 0) {
       return undefined;
     }
-    return this.entries[slot + 2] as SurfaceCategory;
+    return (this.entries[slot]! & SOLID_FRAGMENT_MEMO_CATEGORY_MASK) as SurfaceCategory;
   }
 
   /**
    * Records a classification, replacing an earlier one for the same peer.
    *
    * @param peerIndex Prepared index of the peer.
-   * @param peerGeometry Geometry the classification was made against.
-   * @param category Classification result.
+   * @param category Classification result against the peer's current geometry.
    */
-  remember(peerIndex: number, peerGeometry: SolidBrush, category: SurfaceCategory): void {
+  remember(peerIndex: number, category: SurfaceCategory): void {
     const existing = this.sealed ? this.slotOf(peerIndex) : -1;
+    const packed = (peerIndex << SOLID_FRAGMENT_MEMO_CATEGORY_BITS) | category;
     if (existing >= 0) {
-      this.entries[existing + 1] = peerGeometry;
-      this.entries[existing + 2] = category;
+      this.entries[existing] = packed;
       return;
     }
-    const slot = this.entryCount;
-    this.entryByPeerIndex?.set(peerIndex, slot);
-    this.entries[slot] = peerIndex;
-    this.entries[slot + 1] = peerGeometry;
-    this.entries[slot + 2] = category;
-    this.entryCount = slot + SOLID_FRAGMENT_MEMO_STRIDE;
+    this.entries[this.entryCount++] = packed;
+  }
+
+  /**
+   * Drops the entries of peers whose geometry changed, so they are classified
+   * again the next time the fragment is routed.
+   *
+   * @param peerIndices Prepared indices of peers that changed.
+   */
+  forgetPeers(peerIndices: readonly number[]): void {
+    if (peerIndices.length === 0 || this.entryCount === 0) {
+      return;
+    }
+    let kept = 0;
+    for (let slot = 0; slot < this.entryCount; slot++) {
+      const entry = this.entries[slot]!;
+      if (peerIndices.includes(entry >> SOLID_FRAGMENT_MEMO_CATEGORY_BITS)) continue;
+      this.entries[kept++] = entry;
+    }
+    if (kept === this.entryCount) {
+      return;
+    }
+    this.entryCount = kept;
+    if (!this.usesScratch) {
+      this.entries.length = kept;
+    }
   }
 
   /**
@@ -111,18 +132,18 @@ export class SolidFragmentClassificationMemo {
   }
 
   /**
-   * Returns the first slot of a peer's entry, building the index map lazily.
+   * Returns the slot of a peer's entry.
    *
    * @param peerIndex Prepared index of the peer.
    * @returns Slot index, or -1 when the peer has no entry.
    */
   private slotOf(peerIndex: number): number {
-    if (!this.entryByPeerIndex) {
-      this.entryByPeerIndex = new Map();
-      for (let slot = 0; slot < this.entryCount; slot += SOLID_FRAGMENT_MEMO_STRIDE) {
-        this.entryByPeerIndex.set(this.entries[slot] as number, slot);
+    const entries = this.entries;
+    for (let slot = 0; slot < this.entryCount; slot++) {
+      if (entries[slot]! >> SOLID_FRAGMENT_MEMO_CATEGORY_BITS === peerIndex) {
+        return slot;
       }
     }
-    return this.entryByPeerIndex.get(peerIndex) ?? -1;
+    return -1;
   }
 }

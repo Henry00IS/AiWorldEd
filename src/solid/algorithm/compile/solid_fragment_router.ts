@@ -171,10 +171,10 @@ export class SolidFragmentRouter {
       return this.lastClassifiedCategory;
     }
     const memo = this.activeClassificationMemo;
-    const remembered = memo?.categoryFor(preparedIndex, peer.brush);
+    const remembered = memo?.categoryFor(preparedIndex);
     const category = remembered ?? this.classifyActiveFragment(peer.brush, normal);
     if (memo && remembered === undefined) {
-      memo.remember(preparedIndex, peer.brush, category);
+      memo.remember(preparedIndex, category);
     }
     this.lastClassifiedPeerIndex = preparedIndex;
     this.lastClassifiedCategory = category;

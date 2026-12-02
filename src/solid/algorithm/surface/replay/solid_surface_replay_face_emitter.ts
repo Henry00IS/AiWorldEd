@@ -287,6 +287,7 @@ export class SolidSurfaceReplayFaceEmitter {
     face: SolidSurfaceReplayFace,
     fragment: SolidSurfaceReplayFragment,
   ): void {
+    fragment.classificationMemo.forgetPeers(context.changedPeerIndices);
     const category = this.finalizer
       .getRouter()
       .routeFragmentWithPlan(
