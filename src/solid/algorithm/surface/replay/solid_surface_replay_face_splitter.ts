@@ -69,6 +69,8 @@ export class SolidSurfaceReplayFaceSplitter {
    * @param resumeFrom Checkpoint whose leading loops equal this face's, whose
    *   weld queries are unaffected by table differences, or null.
    * @param checkpointAt Loop index to snapshot before, or -1 for none.
+   * @param isDead EXPERIMENTAL (dead-cell pruning): fragments for which this
+   *   returns true after a loop was applied are dropped and never split again.
    * @returns Fragments and weld bookkeeping.
    */
   static split(
@@ -77,6 +79,7 @@ export class SolidSurfaceReplayFaceSplitter {
     vertexTable: HashedVertexTable,
     resumeFrom: SolidSurfaceReplayCheckpoint | null,
     checkpointAt: number,
+    isDead?: (fragment: THREE.Vector3[], loop: SolidAlgorithmSurfaceLoop) => boolean,
   ): SolidSurfaceReplaySplit {
     if (faceVertices.length < 3) {
       return { pieces: [], insertedVertices: [], weldQueries: [], checkpoint: null };
@@ -86,7 +89,10 @@ export class SolidSurfaceReplayFaceSplitter {
     for (let loopIndex = resumeFrom?.loopCount ?? 0; loopIndex <= faceLoops.length; loopIndex++) {
       if (loopIndex === checkpointAt) this.snapshot(state, loopIndex, vertexTable, resumeFrom);
       const loop = faceLoops[loopIndex];
-      if (loop) this.applyLoop(state, loop, vertexTable);
+      if (loop) {
+        this.applyLoop(state, loop, vertexTable);
+        if (isDead) state.fragments = state.fragments.filter((fragment) => !isDead(fragment, loop));
+      }
     }
     vertexTable.setQueryLog(null);
     return {

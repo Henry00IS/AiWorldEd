@@ -10,7 +10,7 @@ import type { SolidFragmentFinalizer } from '@/solid/algorithm/compile/solid_fra
 import { SOLID_SQR_VERTEX_EQUAL_EPSILON } from '@/solid/algorithm/math/solid_math_constants.js';
 import type { HashedVertexTable } from '@/solid/algorithm/spatial/hashed_vertex_table.js';
 import type { SolidPlane } from '@/solid/brush/solid_plane.js';
-import { shouldKeepSurfaceCategory } from '@/solid/types/surface_category.js';
+import { shouldKeepSurfaceCategory, type SurfaceCategory } from '@/solid/types/surface_category.js';
 import {
   type SolidAlgorithmSurfaceLoop,
   solidAlgorithmSurfaceLoopEquals,
@@ -38,6 +38,22 @@ export interface SolidSurfaceReplayBrushContext {
   vertexTable: HashedVertexTable;
   output: SolidCompiledPolygon[];
 }
+
+let pruneDeadFragments = false;
+
+/**
+ * EXPERIMENTAL, off by default, NOT byte-identical: drops fragments that route
+ * to a discarded category right after the loop that created them, so later loops
+ * no longer split them. Disables face replay and checkpoints while on.
+ *
+ * @param enabled Whether to prune.
+ */
+export function solidSurfaceReplaySetDeadFragmentPruning(enabled: boolean): void {
+  pruneDeadFragments = enabled;
+}
+
+/** Counters of the experimental pruning, for measurement. */
+export const solidSurfaceReplayPruneStats = { classified: 0, pruned: 0 };
 
 /** Weld reach used to grow face query bounds, with a safety factor. */
 const SOLID_SURFACE_REPLAY_WELD_REACH = Math.sqrt(SOLID_SQR_VERTEX_EQUAL_EPSILON) * 2;
@@ -118,7 +134,7 @@ export class SolidSurfaceReplayFaceEmitter {
     if (!facePlane) {
       return;
     }
-    const previousFace = context.previous?.faces[faceIndex];
+    const previousFace = pruneDeadFragments ? undefined : context.previous?.faces[faceIndex];
     const face =
       previousFace && this.faceReplayAllowed(previousFace, faceLoops)
         ? this.replayFace(context, faceIndex, facePlane, previousFace)
@@ -365,6 +381,7 @@ export class SolidSurfaceReplayFaceEmitter {
       context.vertexTable,
       resumeFrom,
       checkpointAt,
+      pruneDeadFragments ? this.deadFragmentTest(context, facePlane, faceVertices) : undefined,
     );
     if (previousFace) {
       this.vertexDifference.recordReplacement(previousFace.insertedVertices, split.insertedVertices);
@@ -380,6 +397,50 @@ export class SolidSurfaceReplayFaceEmitter {
     };
     this.routeNewFragments(context, facePlane, face.surfaceIndex, record, split.pieces, previousFace);
     return record;
+  }
+
+  /**
+   * Builds the experimental dead-fragment test of a face: after a loop whose
+   * interior category is not kept, a fragment whose centroid lies inside that
+   * loop is dead.
+   *
+   * @param _context Subject compile context.
+   * @param facePlane Face plane.
+   * @param _faceVertices Face polygon.
+   * @returns Test of a fragment against the loop just applied.
+   */
+  private deadFragmentTest(
+    _context: SolidSurfaceReplayBrushContext,
+    facePlane: SolidPlane,
+    _faceVertices: readonly THREE.Vector3[],
+  ): (fragment: THREE.Vector3[], loop: SolidAlgorithmSurfaceLoop) => boolean {
+    const centroid = new THREE.Vector3();
+    const edge = new THREE.Vector3();
+    const side = new THREE.Vector3();
+    const toPoint = new THREE.Vector3();
+    return (fragment, loop) => {
+      if (fragment.length < 3 || loop.loopVertices.length < 3) return false;
+      if (shouldKeepSurfaceCategory(loop.interiorCategory as SurfaceCategory)) return false;
+      solidSurfaceReplayPruneStats.classified++;
+      centroid.set(0, 0, 0);
+      for (const vertex of fragment) centroid.add(vertex);
+      centroid.multiplyScalar(1 / fragment.length);
+      const ring = loop.loopVertices;
+      let sign = 0;
+      for (let index = 0; index < ring.length; index++) {
+        const start = ring[index] as THREE.Vector3;
+        const end = ring[(index + 1) % ring.length] as THREE.Vector3;
+        edge.subVectors(end, start);
+        side.crossVectors(facePlane.normal, edge);
+        const distance = side.dot(toPoint.subVectors(centroid, start));
+        if (Math.abs(distance) < 1e-9) continue;
+        const current = distance > 0 ? 1 : -1;
+        if (sign === 0) sign = current;
+        else if (sign !== current) return false;
+      }
+      solidSurfaceReplayPruneStats.pruned++;
+      return true;
+    };
   }
 
   /**
