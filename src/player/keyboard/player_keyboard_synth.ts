@@ -11,6 +11,7 @@ import { playerKeyboardChoir } from './player_keyboard_choir.js';
 import { PLAYER_KEYBOARD_INSTRUMENTS, type PlayerKeyboardInstrument } from './player_keyboard_instruments.js';
 import { playerKeyboardSampleLoad } from './player_keyboard_samples.js';
 import { PlayerKeyboardVibrato } from './player_keyboard_vibrato.js';
+import { playerKeyboardVelocityGain } from './player_keyboard_velocity.js';
 
 /** Peak voice level before the instrument level. */
 const PLAYER_KEYBOARD_PEAK = 0.3;
@@ -191,14 +192,15 @@ export class PlayerKeyboardSynth {
    * @param slot Instrument slot.
    * @param at Audio time to start at (now when omitted or past).
    * @param transpose Semitones the octave shift adds to the sounding pitch.
+   * @param velocity Strike strength from 0 to 1 (full by default).
    */
-  noteOn(pitch: number, slot: number, at?: number, transpose = 0): void {
+  noteOn(pitch: number, slot: number, at?: number, transpose = 0, velocity = 1): void {
     const context = this.disposed ? null : this.context();
     const instrument = this.instruments[slot];
     if (!context || !instrument) return;
     const start = Math.max(at ?? 0, context.currentTime);
     this.noteOff(pitch, start, PLAYER_KEYBOARD_FADE_SECONDS / 3);
-    const mix = 'layers' in instrument ? instrument.level : 1;
+    const mix = ('layers' in instrument ? instrument.level : 1) * playerKeyboardVelocityGain(velocity);
     const layers = this.layersOf(instrument).flatMap(
       (layer) => this.layerStart(context, layer, pitch + transpose, start, mix) ?? [],
     );

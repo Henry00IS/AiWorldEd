@@ -5,7 +5,10 @@ import { PLAYER_KEYBOARD_KEY_COUNT } from '@/player/keyboard/player_keyboard_con
 import {
   VR_KEYBOARD_BLACK_TOP,
   VR_KEYBOARD_WHITE_TOP,
+  VR_KEYBOARD_STRIKE_FULL_SPEED,
+  VR_KEYBOARD_STRIKE_SOFT_SPEED,
   vrKeyboardKeyAt,
+  vrKeyboardStrikeVelocity,
   vrKeyboardTipPresses,
   type VrKeyboardKeyHit,
 } from '@/vr/keyboard/vr_keyboard_keys.js';
@@ -39,5 +42,17 @@ describe('vrKeyboardTipPresses', () => {
     expect(vrKeyboardTipPresses(0.999, 1.0, true)).toBe(true);
     expect(vrKeyboardTipPresses(1.001, 1.0, true)).toBe(false);
     expect(vrKeyboardTipPresses(0.9, 1.0, true)).toBe(false);
+  });
+});
+
+describe('vrKeyboardStrikeVelocity', () => {
+  it('maps fingertip speed into a key onto strike strength, clamped, and plays full when the speed is unknown', () => {
+    expect(vrKeyboardStrikeVelocity(0)).toBe(0);
+    expect(vrKeyboardStrikeVelocity(VR_KEYBOARD_STRIKE_SOFT_SPEED)).toBe(0);
+    expect(vrKeyboardStrikeVelocity((VR_KEYBOARD_STRIKE_SOFT_SPEED + VR_KEYBOARD_STRIKE_FULL_SPEED) / 2)).toBeCloseTo(
+      0.5,
+    );
+    expect(vrKeyboardStrikeVelocity(5)).toBe(1);
+    expect(vrKeyboardStrikeVelocity(Number.NaN)).toBe(1);
   });
 });

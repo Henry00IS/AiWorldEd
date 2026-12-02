@@ -6,16 +6,37 @@ import {
 } from '@/player/keyboard/player_keyboard_constants.js';
 import type { VrHand } from '@/vr/hands/vr_hand.js';
 import { VR_HAND_TIPS } from '@/vr/hands/vr_hand_joints.js';
-import { VR_HAPTIC_TICK, vrHapticPulse } from '@/vr/input/vr_haptics.js';
+import { vrHapticPulse, type VrHapticPulse } from '@/vr/input/vr_haptics.js';
 import type { VrLocomotion } from '@/vr/locomotion/vr_locomotion.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
-import { vrKeyboardKeyAt, vrKeyboardTipPresses, type VrKeyboardKeyHit } from './vr_keyboard_keys.js';
+import type { PlayerKeyboardModel } from '@/player/keyboard/player_keyboard_model.js';
+import {
+  VR_KEYBOARD_REACH_DEPTH,
+  vrKeyboardKeyAt,
+  vrKeyboardStrikeVelocity,
+  vrKeyboardTipPresses,
+  type VrKeyboardKeyHit,
+} from './vr_keyboard_keys.js';
 
 /** How far the player may walk from the keyboard before it is put away. */
 const VR_KEYBOARD_WALK_OFF_METERS = 0.9;
 
 /** Fingertips tracked per hand. */
 const VR_KEYBOARD_TIPS_PER_HAND = VR_HAND_TIPS.length;
+
+/** Share of a new fingertip speed sample in the smoothed speed. */
+const VR_KEYBOARD_SPEED_SMOOTHING = 0.5;
+
+/**
+ * Builds the haptic tick of a key strike: a feather touch barely ticks, a hard
+ * strike knocks.
+ *
+ * @param velocity Strike strength from 0 to 1.
+ * @returns Haptic pulse.
+ */
+export function vrKeyboardStrikeHaptic(velocity: number): VrHapticPulse {
+  return { intensity: 0.12 + 0.48 * velocity, milliseconds: Math.round(8 + 14 * velocity) };
+}
 
 /**
  * The keyboard toy played with real fingers: each fingertip (tracked or of the
@@ -25,6 +46,10 @@ const VR_KEYBOARD_TIPS_PER_HAND = VR_HAND_TIPS.length;
 export class VrKeyboardFeature implements VrFeature {
   private readonly tipKeys = new Int16Array(VR_KEYBOARD_TIPS_PER_HAND * 2).fill(-1);
   private readonly keyHolders = new Uint8Array(PLAYER_KEYBOARD_KEY_COUNT);
+  private readonly keyDepths = new Float32Array(PLAYER_KEYBOARD_KEY_COUNT);
+  private readonly tipBottoms = new Float32Array(VR_KEYBOARD_TIPS_PER_HAND * 2).fill(Number.NaN);
+  private readonly tipSpeeds = new Float32Array(VR_KEYBOARD_TIPS_PER_HAND * 2);
+  private deltaSeconds = 0;
   private readonly inverse = new THREE.Matrix4();
   private readonly tip = new THREE.Vector3();
   private readonly head = new THREE.Vector3();
@@ -61,8 +86,20 @@ export class VrKeyboardFeature implements VrFeature {
     keyboard.model.root.updateMatrixWorld();
     this.inverse.copy(keyboard.model.root.matrixWorld).invert();
     const now = this.balls.now();
+    this.deltaSeconds = context.deltaSeconds;
+    this.keyDepths.fill(0);
     this.handPlay(context.hands.left, 0, now);
     this.handPlay(context.hands.right, VR_KEYBOARD_TIPS_PER_HAND, now);
+    this.keyDepthsApply(keyboard.model);
+  }
+
+  /**
+   * Sinks every key as far as the fingertips resting on it push it.
+   *
+   * @param model Keyboard model.
+   */
+  private keyDepthsApply(model: PlayerKeyboardModel): void {
+    for (let key = 0; key < this.keyDepths.length; key++) model.pressDepthSet(key, this.keyDepths[key] ?? 0);
   }
 
   /** Asks for a toggle on the next frame (from the workbench). */
@@ -102,7 +139,9 @@ export class VrKeyboardFeature implements VrFeature {
    */
   private handPlay(hand: VrHand, first: number, now: number): void {
     for (let finger = 0; finger < VR_KEYBOARD_TIPS_PER_HAND; finger++) {
-      const key = hand.pose.isValid() ? this.tipKey(hand, finger, first + finger) : -1;
+      const key = hand.pose.isValid()
+        ? this.tipKey(hand, finger, first + finger)
+        : this.tipMotionForget(first + finger);
       this.tipSet(first + finger, key, now, hand);
       hand.view.tipLight(finger, key >= 0);
     }
@@ -119,10 +158,49 @@ export class VrKeyboardFeature implements VrFeature {
   private tipKey(hand: VrHand, finger: number, slot: number): number {
     const joint = VR_HAND_TIPS[finger] ?? 0;
     hand.pose.copyJointTo(joint, this.tip).applyMatrix4(this.inverse);
-    if (!vrKeyboardKeyAt(this.tip, this.hit)) return -1;
+    if (!vrKeyboardKeyAt(this.tip, this.hit)) return this.tipMotionForget(slot);
     const bottom = this.tip.y - (hand.pose.radii[joint] ?? 0);
+    this.tipMotionTrack(slot, bottom);
+    if (bottom >= this.hit.top - VR_KEYBOARD_REACH_DEPTH) this.keyDepthRaise(this.hit.key, this.hit.top - bottom);
     const wasPressing = this.tipKeys[slot] === this.hit.key;
     return vrKeyboardTipPresses(bottom, this.hit.top, wasPressing) ? this.hit.key : -1;
+  }
+
+  /**
+   * Keeps the deepest push on a key.
+   *
+   * @param key Key index.
+   * @param depth How far a fingertip sinks below the key top.
+   */
+  private keyDepthRaise(key: number, depth: number): void {
+    if (depth > (this.keyDepths[key] ?? 0)) this.keyDepths[key] = depth;
+  }
+
+  /**
+   * Follows how fast a fingertip moves down (smoothed).
+   *
+   * @param slot Tip slot.
+   * @param bottom Fingertip bottom height in keyboard space.
+   */
+  private tipMotionTrack(slot: number, bottom: number): void {
+    const previous = this.tipBottoms[slot] ?? Number.NaN;
+    this.tipBottoms[slot] = bottom;
+    if (!Number.isFinite(previous) || this.deltaSeconds <= 0) return;
+    const speed = (previous - bottom) / this.deltaSeconds;
+    const smoothed = this.tipSpeeds[slot] ?? 0;
+    this.tipSpeeds[slot] = smoothed + (speed - smoothed) * VR_KEYBOARD_SPEED_SMOOTHING;
+  }
+
+  /**
+   * Forgets a fingertip's motion (it left the keys or lost tracking).
+   *
+   * @param slot Tip slot.
+   * @returns -1 (no key).
+   */
+  private tipMotionForget(slot: number): number {
+    this.tipBottoms[slot] = Number.NaN;
+    this.tipSpeeds[slot] = 0;
+    return -1;
   }
 
   /**
@@ -140,8 +218,9 @@ export class VrKeyboardFeature implements VrFeature {
     this.tipKeys[slot] = key;
     if (previous >= 0) this.holderChange(previous, -1, now);
     if (key < 0) return;
-    this.holderChange(key, 1, now);
-    if (hand) vrHapticPulse(hand.slot, VR_HAPTIC_TICK);
+    const velocity = vrKeyboardStrikeVelocity(this.tipSpeeds[slot] ?? 0);
+    this.holderChange(key, 1, now, velocity);
+    if (hand) vrHapticPulse(hand.slot, vrKeyboardStrikeHaptic(velocity));
   }
 
   /**
@@ -151,12 +230,13 @@ export class VrKeyboardFeature implements VrFeature {
    * @param key Key index.
    * @param change +1 or -1.
    * @param now Toy clock.
+   * @param velocity Strike strength of a press from 0 to 1.
    */
-  private holderChange(key: number, change: number, now: number): void {
+  private holderChange(key: number, change: number, now: number, velocity = 1): void {
     const before = this.keyHolders[key] ?? 0;
     const after = Math.max(0, before + change);
     this.keyHolders[key] = after;
-    if (before === 0 && after > 0) this.balls.keyboardKey(PLAYER_KEYBOARD_LOWEST_PITCH + key, true, now);
+    if (before === 0 && after > 0) this.balls.keyboardKey(PLAYER_KEYBOARD_LOWEST_PITCH + key, true, now, velocity);
     if (before > 0 && after === 0) this.balls.keyboardKey(PLAYER_KEYBOARD_LOWEST_PITCH + key, false, now);
   }
 

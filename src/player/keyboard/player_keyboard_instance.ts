@@ -57,10 +57,11 @@ export class PlayerKeyboardInstance {
    * @param instrument Instrument slot.
    * @param now Time in milliseconds.
    * @param transpose Semitones the octave shift adds to the sounding pitch.
+   * @param velocity Strike strength from 0 to 1 (full by default).
    */
-  press(pitch: number, instrument: number, now: number, transpose = 0): void {
+  press(pitch: number, instrument: number, now: number, transpose = 0, velocity = 1): void {
     this.held.set(pitch, now);
-    this.synth.noteOn(pitch, instrument, undefined, transpose);
+    this.synth.noteOn(pitch, instrument, undefined, transpose, velocity);
   }
 
   /**

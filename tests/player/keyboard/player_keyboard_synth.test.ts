@@ -10,6 +10,10 @@ import {
   PLAYER_KEYBOARD_SHIFT_VIBRATO_CENTS,
   PLAYER_KEYBOARD_SHIFT_VIBRATO_HZ,
 } from '@/player/keyboard/player_keyboard_vibrato.js';
+import {
+  PLAYER_KEYBOARD_VELOCITY_SOFTEST_GAIN,
+  playerKeyboardVelocityGain,
+} from '@/player/keyboard/player_keyboard_velocity.js';
 import { playerKeyboardFakeAudio, type PlayerKeyboardFakeNode } from './player_keyboard_fake_audio.js';
 
 const samples = vi.hoisted(() => ({ load: vi.fn((..._: unknown[]) => ({ duration: 1 }) as AudioBuffer) }));
@@ -100,6 +104,23 @@ describe('PlayerKeyboardSynth', () => {
     [0, 1, 2, 4, 5].forEach((slot, index) => synth.noteOn(60 + index, slot));
     expect(before.length).toBeGreaterThanOrEqual(4);
     expect(before.every((value) => value === 0)).toBe(true);
+  });
+
+  it('plays a soft strike quieter than a full one, on a curve that keeps feather touches audible', () => {
+    const audio = playerKeyboardFakeAudio();
+    const synth = new PlayerKeyboardSynth(() => audio.context);
+    synth.noteOn(60, 0);
+    synth.noteOn(62, 0, undefined, 0, 0.5);
+    synth.noteOn(64, 0, undefined, 0, 0);
+    const peaks = audio.nodes
+      .filter((node) => node.kind === 'gain')
+      .map(peakOf)
+      .filter((peak) => peak > 0);
+    const full = peaks[0] ?? 0;
+    expect(peaks[1]).toBeCloseTo(full * playerKeyboardVelocityGain(0.5), 6);
+    expect(peaks[2]).toBeCloseTo(full * PLAYER_KEYBOARD_VELOCITY_SOFTEST_GAIN, 6);
+    expect(playerKeyboardVelocityGain(0.5)).toBeLessThan(0.5);
+    expect([playerKeyboardVelocityGain(2), playerKeyboardVelocityGain(Number.NaN)]).toEqual([1, 1]);
   });
 
   it('keeps the square quieter than the sine and releases notes with a short tail', () => {

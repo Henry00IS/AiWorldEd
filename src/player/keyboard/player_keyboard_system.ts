@@ -100,9 +100,10 @@ export class PlayerKeyboardSystem {
    * @param pitch MIDI pitch.
    * @param down Pressed or released.
    * @param now Time in milliseconds.
+   * @param velocity Strike strength from 0 to 1 (full by default).
    */
-  key(pitch: number, down: boolean, now: number): void {
-    this.local?.key(this.sender, pitch, down, now);
+  key(pitch: number, down: boolean, now: number, velocity = 1): void {
+    this.local?.key(this.sender, pitch, down, now, velocity);
     this.local?.animate(0);
   }
 

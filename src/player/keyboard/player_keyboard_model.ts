@@ -7,7 +7,7 @@ const PLAYER_KEYBOARD_WHITE_WIDTH = 0.03;
 /** White key depth. */
 const PLAYER_KEYBOARD_WHITE_DEPTH = 0.14;
 /** Distance a held key sinks. */
-const PLAYER_KEYBOARD_KEY_TRAVEL = 0.008;
+export const PLAYER_KEYBOARD_KEY_TRAVEL = 0.008;
 /** Decal-thin gap that keeps touching faces from being coplanar (no z-fighting). */
 const PLAYER_KEYBOARD_FACE_GAP = 0.0003;
 /** Black key depth. */
@@ -51,6 +51,9 @@ export function playerKeyboardKeyLocal(index: number, target: THREE.Vector3): TH
 export class PlayerKeyboardModel {
   readonly root = new THREE.Group();
   private readonly keys: THREE.Mesh[] = [];
+  private readonly pressDepths = new Float32Array(PLAYER_KEYBOARD_KEY_COUNT);
+  private readonly keyRest = new THREE.Vector3();
+  private held: ReadonlySet<number> = new Set();
   private readonly materials: THREE.Material[];
   private readonly geometries: THREE.BufferGeometry[] = [];
 
@@ -88,10 +91,46 @@ export class PlayerKeyboardModel {
    * @param held Held key indices.
    */
   setHeld(held: ReadonlySet<number>): void {
-    this.keys.forEach((key, index) => {
-      key.position.y =
-        playerKeyboardKeyLocal(index, new THREE.Vector3()).y - (held.has(index) ? PLAYER_KEYBOARD_KEY_TRAVEL : 0);
-    });
+    this.held = held;
+    for (let index = 0; index < this.keys.length; index++) this.keyPlace(index);
+  }
+
+  /**
+   * Sinks a key partway under a resting fingertip; a held key stays all the way
+   * down.
+   *
+   * @param index Key index.
+   * @param depth How far the fingertip pushes the key top down, in meters
+   *   (clamped to the key travel).
+   */
+  pressDepthSet(index: number, depth: number): void {
+    const clamped = Math.min(PLAYER_KEYBOARD_KEY_TRAVEL, Math.max(0, depth));
+    if (index < 0 || index >= this.pressDepths.length || this.pressDepths[index] === clamped) return;
+    this.pressDepths[index] = clamped;
+    this.keyPlace(index);
+  }
+
+  /**
+   * Returns how far a key is down from rest.
+   *
+   * @param index Key index.
+   * @returns Depth in meters (0 at rest).
+   */
+  keyDownDepth(index: number): number {
+    const key = this.keys[index];
+    return key ? playerKeyboardKeyLocal(index, this.keyRest).y - key.position.y : 0;
+  }
+
+  /**
+   * Places a key at its rest height minus how far it is down.
+   *
+   * @param index Key index.
+   */
+  private keyPlace(index: number): void {
+    const key = this.keys[index];
+    if (!key) return;
+    const held = this.held.has(index) ? PLAYER_KEYBOARD_KEY_TRAVEL : 0;
+    key.position.y = playerKeyboardKeyLocal(index, this.keyRest).y - Math.max(held, this.pressDepths[index] ?? 0);
   }
 
   /**

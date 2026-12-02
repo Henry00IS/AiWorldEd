@@ -45,11 +45,13 @@ export class PlayerKeyboardLocal extends PlayerKeyboardInstance {
    * @param pitch MIDI pitch.
    * @param down Pressed or released.
    * @param now Time in milliseconds.
+   * @param velocity Strike strength from 0 to 1 heard locally (others hear a
+   *   full strike).
    */
-  key(sender: PlayerKeyboardSender, pitch: number, down: boolean, now: number): void {
+  key(sender: PlayerKeyboardSender, pitch: number, down: boolean, now: number, velocity = 1): void {
     if (down === this.held.has(pitch)) return;
     const transpose = sender.getOctave() ? PLAYER_KEYBOARD_OCTAVE_SEMITONES : 0;
-    if (down) this.press(pitch, sender.getInstrument(), now, transpose);
+    if (down) this.press(pitch, sender.getInstrument(), now, transpose, velocity);
     else this.release(pitch);
     sender.record(pitch, down, now);
   }

@@ -460,9 +460,10 @@ export class PlayerBallSystem implements PlayerBallLinkListener {
    * @param pitch MIDI pitch.
    * @param down Pressed or released.
    * @param now Time of the key change in milliseconds (one sample shares it).
+   * @param velocity Strike strength from 0 to 1 (full by default).
    */
-  keyboardKey(pitch: number, down: boolean, now: number = this.options.now()): void {
-    this.keyboard.key(pitch, down, now);
+  keyboardKey(pitch: number, down: boolean, now: number = this.options.now(), velocity = 1): void {
+    this.keyboard.key(pitch, down, now, velocity);
     this.wake();
   }
 

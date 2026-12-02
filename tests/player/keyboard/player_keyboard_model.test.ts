@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { PLAYER_KEYBOARD_KEY_COUNT } from '@/player/keyboard/player_keyboard_constants.js';
-import { PlayerKeyboardModel } from '@/player/keyboard/player_keyboard_model.js';
+import { PLAYER_KEYBOARD_KEY_TRAVEL, PlayerKeyboardModel } from '@/player/keyboard/player_keyboard_model.js';
 
 const AXES = ['x', 'y', 'z'] as const;
 
@@ -65,6 +65,23 @@ describe('PlayerKeyboardModel', () => {
     expect(coplanarFaces(model)).toEqual([]);
     const legs = model.root.children.filter((child) => child.rotation.z !== 0).map((leg) => leg.position.z);
     expect(new Set(legs).size).toBe(legs.length);
+    model.dispose();
+  });
+
+  it('sinks a key with the fingertip resting on it, up to its travel, and keeps a held key all the way down', () => {
+    const model = new PlayerKeyboardModel(0xff0000);
+    model.pressDepthSet(3, 0.002);
+    expect(model.keyDownDepth(3)).toBeCloseTo(0.002, 6);
+    model.pressDepthSet(3, 0.05);
+    expect(model.keyDownDepth(3)).toBeCloseTo(PLAYER_KEYBOARD_KEY_TRAVEL, 6);
+    model.pressDepthSet(3, -1);
+    expect(model.keyDownDepth(3)).toBe(0);
+    model.setHeld(new Set([3]));
+    model.pressDepthSet(3, 0.001);
+    expect(model.keyDownDepth(3)).toBeCloseTo(PLAYER_KEYBOARD_KEY_TRAVEL, 6);
+    model.setHeld(new Set());
+    expect(model.keyDownDepth(3)).toBeCloseTo(0.001, 6);
+    expect(model.keyDownDepth(4)).toBe(0);
     model.dispose();
   });
 });

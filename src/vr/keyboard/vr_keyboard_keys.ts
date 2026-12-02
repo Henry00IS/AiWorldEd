@@ -17,6 +17,24 @@ export const VR_KEYBOARD_BLACK_TOP = PLAYER_KEYBOARD_PLAY_HEIGHT_METERS + 0.012;
 /** How deep a fingertip must sink into a key top to press it (meters). */
 export const VR_KEYBOARD_PRESS_DEPTH = 0.003;
 
+/** Fingertip speed into a key below which a strike is as soft as it gets (m/s). */
+export const VR_KEYBOARD_STRIKE_SOFT_SPEED = 0.05;
+
+/** Fingertip speed into a key that strikes it at full strength (m/s). */
+export const VR_KEYBOARD_STRIKE_FULL_SPEED = 0.9;
+
+/**
+ * Turns the speed a fingertip moves down into a key into a strike strength.
+ *
+ * @param downSpeed Downward speed in meters per second.
+ * @returns Strength from 0 (feather touch) to 1 (full strike).
+ */
+export function vrKeyboardStrikeVelocity(downSpeed: number): number {
+  if (!Number.isFinite(downSpeed)) return 1;
+  const span = VR_KEYBOARD_STRIKE_FULL_SPEED - VR_KEYBOARD_STRIKE_SOFT_SPEED;
+  return Math.min(1, Math.max(0, (downSpeed - VR_KEYBOARD_STRIKE_SOFT_SPEED) / span));
+}
+
 /**
  * Below this a fingertip has gone past the key (or reaches from under the
  * case).
