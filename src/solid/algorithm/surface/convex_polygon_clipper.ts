@@ -322,49 +322,30 @@ export class ConvexPolygonClipper {
   }
 
   /**
-   * Removes consecutive duplicate vertices from a polygon ring.
+   * Removes consecutive duplicate vertices from a polygon ring. The ring is a
+   * builder list owned by the caller and is compacted in place; the result is
+   * an exactly sized copy, so rings that are kept for a long time carry no
+   * spare capacity from growing by push.
    *
-   * @param ring Polygon vertices.
+   * @param ring Polygon vertices, compacted in place.
    * @returns Cleaned ring (may be empty).
    */
   private static dedupeClosedRing(ring: THREE.Vector3[]): THREE.Vector3[] {
-    if (ring.length === 0) {
+    const total = ring.length;
+    if (total === 0) {
       return [];
     }
-    const cleaned: THREE.Vector3[] = [];
-    for (const point of ring) {
-      this.appendIfNotDuplicateOfLast(cleaned, point);
+    let kept = 0;
+    for (let index = 0; index < total; index++) {
+      const point = ring[index]!;
+      if (kept > 0 && ring[kept - 1]!.distanceToSquared(point) < SQR_RING_DEDUPE_EPSILON) {
+        continue;
+      }
+      ring[kept++] = point;
     }
-    this.popClosingDuplicate(cleaned);
-    return cleaned.length >= 3 ? cleaned : [];
-  }
-
-  /**
-   * Appends a point when it is not within squared ring-dedupe distance of the
-   * previous vertex.
-   *
-   * @param cleaned Ring under construction.
-   * @param point Candidate vertex.
-   */
-  private static appendIfNotDuplicateOfLast(cleaned: THREE.Vector3[], point: THREE.Vector3): void {
-    const previous = cleaned[cleaned.length - 1];
-    if (previous && previous.distanceToSquared(point) < SQR_RING_DEDUPE_EPSILON) {
-      return;
+    if (kept > 1 && ring[0]!.distanceToSquared(ring[kept - 1]!) < SQR_RING_DEDUPE_EPSILON) {
+      kept--;
     }
-    cleaned.push(point);
-  }
-
-  /**
-   * Removes the last vertex when it duplicates the first within ring epsilon.
-   *
-   * @param cleaned Ring under construction.
-   */
-  private static popClosingDuplicate(cleaned: THREE.Vector3[]): void {
-    if (cleaned.length <= 1) {
-      return;
-    }
-    if (cleaned[0]!.distanceToSquared(cleaned[cleaned.length - 1]!) < SQR_RING_DEDUPE_EPSILON) {
-      cleaned.pop();
-    }
+    return kept >= 3 ? ring.slice(0, kept) : [];
   }
 }
