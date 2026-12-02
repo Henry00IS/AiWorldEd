@@ -27,6 +27,8 @@ function editHost(): Required<VrWorkbenchEditHost> {
     textureCurrent: () => 'brick',
     colorApply: vi.fn(),
     colorCurrent: () => null,
+    brushOrderSet: vi.fn(),
+    generatorBake: vi.fn(),
   };
 }
 
@@ -47,9 +49,11 @@ describe('vrWorkbenchCatalogEdit', () => {
     const shapes = vrWorkbenchCatalogEdit(host).filter((tool) => tool.category === VR_WORKBENCH_SHAPES);
     expect(shapes.length).toBeGreaterThan(10);
     shapes[0]?.run();
-    shapes.at(-1)?.run();
+    shapes.find((tool) => tool.label === 'Path')?.run();
+    shapes.find((tool) => tool.label === 'Convert Shape To Brushes')?.run();
     expect(host.brushAdd).toHaveBeenCalledWith('box');
-    expect(host.generatorAdd).toHaveBeenCalledOnce();
+    expect(host.generatorAdd).toHaveBeenCalledWith('path');
+    expect(host.generatorBake).toHaveBeenCalledOnce();
   });
 
   it('applies textures and lights the current one', () => {

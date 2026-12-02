@@ -1,6 +1,9 @@
 import { solidScriptSystemHostInstall } from '@/solid_script/ui/solid_script_system_host.js';
 import type { VrWorkbenchEditHost } from '@/vr/workbench/vr_workbench_catalog_edit.js';
 import { vrColorCommandBuild, vrColorOf } from '@/vr/workbench/vr_workbench_colors.js';
+import { vrBakeableGenerators } from '@/vr/workbench/vr_workbench_solid.js';
+import { CommandModifierVolumeBake } from '@/modifier/stack/bake/command_modifier_volume_bake.js';
+import { modifierStackHelpersSync } from '@/modifier/stack/helpers/modifier_stack_helpers.js';
 import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
 import { resolveViewportCreationTarget } from '@/navigation/placement/viewport_creation_target.js';
 import { faceSelectionClaimAdmission } from '@/selection/face/face_selection_claim.js';
@@ -1374,7 +1377,27 @@ export abstract class ViewportLayoutCore {
       textureCurrent: () => this.textureBrowserController?.getLibrary().getSelectedId() ?? '',
       colorApply: (colorHex) => this.vrColorApply(colorHex),
       colorCurrent: () => vrColorOf(this.selectionManager.getAllSelectedObjectsAsArray()),
+      brushOrderSet: (end) =>
+        this.solidModelController?.moveBrushesInOrder(this.selectionManager.getAllSelectedObjectsAsArray(), end),
+      generatorBake: () => this.vrGeneratorBake(),
     };
+  }
+
+  /**
+   * Replaces the selected shape generators with the brushes they build, as
+   * the inspector's Convert to Brush does (undo brings them back).
+   */
+  protected vrGeneratorBake(): void {
+    const volumes = vrBakeableGenerators(this.selectionManager.getAllSelectedObjectsAsArray());
+    if (volumes.length === 0) return this.showStatusMessage('Select a shape (generator) to convert');
+    for (const volume of volumes) {
+      this.commandStack.push(new CommandModifierVolumeBake(volume));
+      modifierStackHelpersSync(volume, false);
+    }
+    this.selectionManager.pruneSelectionNotInScene(this.worldObject);
+    this.refreshOutliner();
+    this.refreshAfterWorldMutation();
+    this.showStatusMessage(`Converted ${volumes.length} shape(s) to brushes`);
   }
 
   /**

@@ -3,6 +3,7 @@ import { modifierStackKindFind } from '@/modifier/stack/modifier_stack_catalog.j
 import type { KeyboardShortcutAction } from '@/settings/store/settings_types.js';
 import { SOLID_BRUSH_SHAPE_LABELS, SOLID_BRUSH_SHAPES, type SolidBrushShape } from '@/solid/brush/solid_brush_shape.js';
 import { vrWorkbenchCatalogColors, type VrWorkbenchColorHost } from './vr_workbench_colors.js';
+import { vrWorkbenchCatalogSolid, type VrWorkbenchSolidHost } from './vr_workbench_solid.js';
 import { vrWorkbenchToolId, type VrWorkbenchTool } from './vr_workbench_tool.js';
 
 /** Bench tab of the most used edits: undo, redo, duplicate, delete, cancel. */
@@ -26,7 +27,7 @@ export interface VrWorkbenchTexture {
 }
 
 /** What the editing tabs need from the editor (each optional: tabs shrink). */
-export interface VrWorkbenchEditHost extends VrWorkbenchColorHost {
+export interface VrWorkbenchEditHost extends VrWorkbenchColorHost, VrWorkbenchSolidHost {
   /** Runs a configured keyboard shortcut as if pressed. */
   shortcutRun?: (action: KeyboardShortcutAction) => boolean;
   /** Adds a solid model brush in front of the camera. */
@@ -117,7 +118,8 @@ function vrWorkbenchShortcutTools(
 }
 
 /**
- * Builds the Shapes tab: box and wedge brushes, then every shape generator.
+ * Builds the Shapes tab: box and wedge brushes, every shape generator, then
+ * the CSG order and Convert Shape To Brushes.
  *
  * @param host Editor.
  * @returns Tools.
@@ -135,7 +137,7 @@ function vrWorkbenchShapeTools(host: VrWorkbenchEditHost): VrWorkbenchTool[] {
         vrWorkbenchEditTool(VR_WORKBENCH_SHAPES, modifierStackKindFind(kind)?.label ?? kind, () => generatorAdd(kind)),
       )
     : [];
-  return [...brushes, ...generators];
+  return [...brushes, ...generators, ...vrWorkbenchCatalogSolid(host, VR_WORKBENCH_SHAPES)];
 }
 
 /**
