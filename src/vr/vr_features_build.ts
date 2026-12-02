@@ -1,4 +1,6 @@
+import * as THREE from 'three';
 import { NotificationGlobal } from '@/audio/notification/notification_global.js';
+import { VrNumpadFeature } from '@/vr/numpad/vr_numpad_feature.js';
 import { vrPlaySpawnPlace } from '@/vr/edit/vr_play_spawn.js';
 import { VrEditStickFeature } from './edit/vr_edit_stick_feature.js';
 import { PlayerKeyboardSynth } from '@/player/keyboard/player_keyboard_synth.js';
@@ -54,6 +56,8 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
   );
   const keyboard = new VrKeyboardFeature(balls, runtime.locomotion, vrKeyboardSoundsPreload);
   const load = new VrToolgunLoad();
+  const benchAnchor = { root: new THREE.Group(), isVisible: () => bench.isVisible() };
+  const numpad = new VrNumpadFeature({ layer: runtime.layer, bench: () => benchAnchor, defer });
   const bench = new VrWorkbenchFeature({
     editor: () => host.editorWindow(),
     toolbarClick: (title) => host.toolbarClick(title),
@@ -71,6 +75,11 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     invertedWorldSet: (inverted) => host.invertedWorldSet?.(inverted),
     transformApply: (action) => host.transformApply?.(action),
     modifierEdit: (edit) => host.modifierEdit?.(edit),
+    transformFieldRead: (field) => host.transformFieldRead?.(field) ?? null,
+    transformFieldSet: (field, value) => host.transformFieldSet?.(field, value),
+    snapSteps: () => host.snapSteps?.() ?? { move: 0.25, rotate: 15, scale: 0.25 },
+    numpadOpen: (field) => numpad.open(field),
+    numpadFieldKey: () => numpad.getFieldKey(),
     overlayToggle: (overlay) => host.overlayToggle?.(overlay),
     overlayIsOn: (overlay) => host.overlayIsOn?.(overlay) ?? false,
     toolbarIsOn: (title) => host.toolbarIsOn?.(title) ?? false,
@@ -83,7 +92,8 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     toyHeld: () => balls.getHeld(),
     keyboardIsOut: () => balls.getKeyboards().getLocal() !== null,
     comfort: vrComfortSettings,
-    playSpawnHere: () => vrPlaySpawnPlace(runtime.player, runtime.locomotion.body.getFeetPosition(), runtime.rig.camera),
+    playSpawnHere: () =>
+      vrPlaySpawnPlace(runtime.player, runtime.locomotion.body.getFeetPosition(), runtime.rig.camera),
     playSpawnClear: () => runtime.player.spawnClear(),
     playSpawnIsSet: () => runtime.player.hasSpawn(),
     layer: runtime.layer,
@@ -91,11 +101,14 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     showStatusMessage: (message) => host.showStatusMessage(message),
     defer,
   });
+  benchAnchor.root = bench.model.root;
+  pointer.panels = [numpad, bench];
   return [
     new VrLocomotionHandTeleport(runtime.locomotion, runtime.layer),
     new VrLocomotionHandTurn(runtime.locomotion),
     keyboard,
     bench,
+    numpad,
     new VrToolgunFeature(
       bench,
       pointer,

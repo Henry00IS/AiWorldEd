@@ -1,5 +1,15 @@
+import type { UndoCommand } from '@/commands/command_undo.js';
 import { solidScriptSystemHostInstall } from '@/solid_script/ui/solid_script_system_host.js';
-import { vrModifierCommandBuild, vrModifierTarget, type VrModifierEdit } from '@/vr/workbench/vr_workbench_modifiers.js';
+import {
+  vrTransformFieldCommandBuild,
+  vrTransformFieldRead,
+  type VrTransformField,
+} from '@/vr/workbench/vr_workbench_inspector.js';
+import {
+  vrModifierCommandBuild,
+  vrModifierTarget,
+  type VrModifierEdit,
+} from '@/vr/workbench/vr_workbench_modifiers.js';
 import type { VrWorkbenchEditHost } from '@/vr/workbench/vr_workbench_catalog_edit.js';
 import { vrColorCommandBuild, vrColorOf } from '@/vr/workbench/vr_workbench_colors.js';
 import { vrBakeableGenerators } from '@/vr/workbench/vr_workbench_solid.js';
@@ -1393,6 +1403,16 @@ export abstract class ViewportLayoutCore {
       invertedWorldSet: (inverted) => this.solidModelController?.setInvertedWorldForSelection(inverted),
       transformApply: (action) => this.vrTransformApply(action),
       modifierEdit: (edit) => this.vrModifierEdit(edit),
+      transformFieldRead: (field) => {
+        const first = this.selectionManager.getFirstSelectedObject();
+        return first ? vrTransformFieldRead(first, field) : null;
+      },
+      transformFieldSet: (field, value) => this.vrTransformFieldSet(field, value),
+      snapSteps: () => ({
+        move: this.gridSnap.getInterval(),
+        rotate: this.gridSnap.getRotationSnapDegrees(),
+        scale: this.gridSnap.getScaleSnapInterval(),
+      }),
       overlayToggle: (overlay) => this.getPrimaryPerspectiveViewport()?.getViewportToolbar().overlayToggle(overlay),
       overlayIsOn: (overlay) =>
         this.getPrimaryPerspectiveViewport()?.getViewportToolbar().isOverlayActive(overlay) ?? false,
@@ -1409,7 +1429,33 @@ export abstract class ViewportLayoutCore {
     const objects = filterUnlockedObjects(this.selectionManager.getAllSelectedObjectsAsArray());
     const command = vrTransformCommandBuild(objects, action);
     if (!command) return this.showStatusMessage('Select an object to transform');
-    const isScale = vrTransformIsScale(action);
+    this.vrTransformCommit(objects, command, vrTransformIsScale(action));
+  }
+
+  /**
+   * Writes one Inspector field from the VR number pad on every unlocked
+   * selected object (one undo step), as the desktop field does.
+   *
+   * @param field Field.
+   * @param value New value (degrees for rotation).
+   */
+  protected vrTransformFieldSet(field: VrTransformField, value: number): void {
+    const objects = filterUnlockedObjects(this.selectionManager.getAllSelectedObjectsAsArray());
+    if (objects.length === 0) return this.showStatusMessage('Select an unlocked object to edit');
+    const command = vrTransformFieldCommandBuild(objects, field, value);
+    if (!command) return;
+    this.vrTransformCommit(objects, command, field.kind === 'scale');
+  }
+
+  /**
+   * Pushes a VR transform edit with the Inspector's texture-lock handling and
+   * refreshes the views and the gizmo.
+   *
+   * @param objects Edited objects.
+   * @param command Undo step.
+   * @param isScale True for scale edits.
+   */
+  private vrTransformCommit(objects: THREE.Object3D[], command: UndoCommand, isScale: boolean): void {
     const meshes = objects.filter((object): object is THREE.Mesh => object instanceof THREE.Mesh);
     if (isScale) this.textureLock.prepareContentMeshesForTextureOps(meshes);
     this.commandStack.push(command);
@@ -1419,8 +1465,8 @@ export abstract class ViewportLayoutCore {
   }
 
   /**
-   * Replaces the selected shape generators with the brushes they build, as
-   * the inspector's Convert to Brush does (undo brings them back).
+   * Replaces the selected shape generators with the brushes they build, as the
+   * inspector's Convert to Brush does (undo brings them back).
    */
   protected vrGeneratorBake(): void {
     const volumes = vrBakeableGenerators(this.selectionManager.getAllSelectedObjectsAsArray());
@@ -1445,7 +1491,8 @@ export abstract class ViewportLayoutCore {
     const target = vrModifierTarget(this.selectionManager.getAllSelectedObjectsAsArray());
     if (!target) return this.showStatusMessage('Select one brush, group or modifier volume');
     const command = vrModifierCommandBuild(target, edit);
-    if (!command) return this.showStatusMessage(edit.kind === 'add' ? 'The modifier stack is full' : 'No modifier to remove');
+    if (!command)
+      return this.showStatusMessage(edit.kind === 'add' ? 'The modifier stack is full' : 'No modifier to remove');
     this.commandStack.push(command);
     this.refreshAfterWorldMutation();
     this.showStatusMessage(edit.kind === 'add' ? 'Added a modifier' : 'Removed the last modifier');

@@ -34,6 +34,11 @@ function editHost(): Required<VrWorkbenchEditHost> {
     invertedWorldSet: vi.fn(),
     transformApply: vi.fn(),
     modifierEdit: vi.fn(),
+    transformFieldRead: () => 1.5,
+    transformFieldSet: vi.fn(),
+    snapSteps: () => ({ move: 0.25, rotate: 15, scale: 0.1 }),
+    numpadOpen: vi.fn(),
+    numpadFieldKey: () => null,
     overlayToggle: vi.fn(),
     overlayIsOn: () => true,
   };

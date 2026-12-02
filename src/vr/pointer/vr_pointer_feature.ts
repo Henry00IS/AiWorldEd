@@ -14,6 +14,7 @@ import { VR_POINTER_NO_MODIFIERS, type VrPointerButton, type VrPointerModifiers 
 import { VrPointerSmoothing } from './vr_pointer_smoothing.js';
 import { VrPointerView, type VrPointerLook } from './vr_pointer_view.js';
 import { VrPointerWidgetHover, type VrPointerWidgetFinder } from './vr_pointer_widgets.js';
+import { vrPointerPanelNearest, type VrPointerPanel } from './vr_pointer_panel.js';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 
 /** Owner name of a hand pressing with the laser. */
@@ -66,6 +67,8 @@ export class VrPointerFeature implements VrFeature {
   carrier: string | null = null;
   /** True while the trigger fires the toolgun instead of clicking. */
   suppressClicks = false;
+  /** Key panels the laser presses (the number pad, the bench); first wins a tie. */
+  panels: VrPointerPanel[] = [];
   private readonly driver: VrPointerDriver;
   private readonly smoothing = new VrPointerSmoothing();
   private readonly view: VrPointerView;
@@ -76,6 +79,7 @@ export class VrPointerFeature implements VrFeature {
   private readonly snapStopListening: () => void;
   private snapSteps = 0;
   private isPressOnWidget = false;
+  private isPanelPress = false;
 
   /**
    * Creates the laser.
@@ -103,6 +107,7 @@ export class VrPointerFeature implements VrFeature {
     const hit = this.driver.getIsPressed()
       ? this.driver.getPressDistance()
       : (context.world.raycastNearestDistance(origin, direction, VR_POINTER_RANGE_METERS) ?? null);
+    if (this.panelAim(context, hand, hit)) return;
     const pressed = this.pressedButton(hand);
     if (pressed === null && !this.driver.getIsPressed()) this.widgetHover(hand, origin, direction);
     if (this.driver.update(origin, direction, pressed, hit, context.nowSeconds, this.modifiers))
@@ -111,6 +116,32 @@ export class VrPointerFeature implements VrFeature {
     this.snapFeel(hand, pressed);
     context.rig.copyHeadWorldTo(this.head);
     this.view.show(origin, direction, hit ?? VR_POINTER_MISS_LENGTH_METERS, this.head, this.lookOf(pressed, hit));
+  }
+
+  /**
+   * Points the laser at the nearest key panel in front of the scene: the
+   * trigger presses its key, and the scene behind gets no click. A press that
+   * started on a panel stays off the scene until it is let go.
+   *
+   * @param context Frame context.
+   * @param hand Laser hand.
+   * @param sceneHit Scene hit distance, or null.
+   * @returns True when a panel took the laser this frame.
+   */
+  private panelAim(context: VrFrameContext, hand: VrHand, sceneHit: number | null): boolean {
+    if (this.isPanelPress && !hand.select.isHeld()) this.isPanelPress = false;
+    if (this.driver.getIsPressed()) return false;
+    const { origin, direction } = this.smoothing;
+    const found = vrPointerPanelNearest(this.panels, origin, direction, sceneHit);
+    if (!found) return false;
+    if (hand.select.wasPressed() && !this.suppressClicks) {
+      this.isPanelPress = true;
+      found.panel.rayPress(origin, direction, hand);
+    }
+    this.widgets.clear();
+    context.rig.copyHeadWorldTo(this.head);
+    this.view.show(origin, direction, found.distance, this.head, hand.select.isHeld() ? 'pressed' : 'widget');
+    return true;
   }
 
   /**
@@ -185,7 +216,7 @@ export class VrPointerFeature implements VrFeature {
    * @returns Button, or null.
    */
   private pressedButton(hand: VrHand): VrPointerButton | null {
-    if (this.suppressClicks) return null;
+    if (this.suppressClicks || this.isPanelPress) return null;
     if (hand.select.isHeld()) return 0;
     return hand.slot.input.isHeld('primary') ? 2 : null;
   }

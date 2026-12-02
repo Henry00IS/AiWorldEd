@@ -5,6 +5,7 @@ import type { VrHand } from '@/vr/hands/vr_hand.js';
 import { VR_HAND_INDEX_TIP } from '@/vr/hands/vr_hand_joints.js';
 import { VR_HAPTIC_PRESS, VR_HAPTIC_TICK, vrHapticPulse } from '@/vr/input/vr_haptics.js';
 import { VR_POINTER_OWNER } from '@/vr/pointer/vr_pointer_feature.js';
+import { vrPointerPanelKeyAt, type VrPointerPanel, type VrPointerPanelKeyHit } from '@/vr/pointer/vr_pointer_panel.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
 import { VR_THEME } from '@/vr/vr_theme.js';
 import type { VrToolgunLoad } from './vr_toolgun_load.js';
@@ -93,7 +94,7 @@ export interface VrWorkbenchHost extends VrWorkbenchCatalogHost {
  * tiles behind them. Poking a tile runs that tool through the editor's own
  * entry point and loads it into the toolgun.
  */
-export class VrWorkbenchFeature implements VrFeature {
+export class VrWorkbenchFeature implements VrFeature, VrPointerPanel {
   readonly model: VrWorkbenchModel;
   private readonly layout = vrWorkbenchButtons();
   private readonly pages = new VrWorkbenchPages();
@@ -172,6 +173,30 @@ export class VrWorkbenchFeature implements VrFeature {
       if (next) this.model.labelPrewarm(next.index, next.text);
     }
     this.prewarmSchedule();
+  }
+
+  /** @inheritdoc */
+  rayHit(origin: THREE.Vector3, direction: THREE.Vector3): number | null {
+    return this.rayKey(origin, direction)?.distance ?? null;
+  }
+
+  /** @inheritdoc */
+  rayPress(origin: THREE.Vector3, direction: THREE.Vector3, hand: VrHand): void {
+    const hit = this.rayKey(origin, direction);
+    if (hit) this.buttonPressed(hit.index, hand);
+  }
+
+  /**
+   * Finds the bench button under the laser.
+   *
+   * @param origin Laser origin.
+   * @param direction Laser direction.
+   * @returns Button hit, or null (always null while the bench is away).
+   */
+  private rayKey(origin: THREE.Vector3, direction: THREE.Vector3): VrPointerPanelKeyHit | null {
+    if (!this.isShown) return null;
+    const top = VR_WORKBENCH_TOP_HEIGHT + VR_WORKBENCH_BUTTON_HEIGHT;
+    return vrPointerPanelKeyAt(this.model.root, origin, direction, top, this.layout);
   }
 
   /**

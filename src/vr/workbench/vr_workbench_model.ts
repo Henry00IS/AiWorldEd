@@ -58,7 +58,7 @@ const VR_WORKBENCH_LABEL_PIXELS = 384;
  * Key face looks: light text on a slate key with a lighter edge; the active key
  * glows orange.
  */
-const VR_WORKBENCH_KEY_STYLES: Record<VrWorkbenchButtonLook, Readonly<VrLabelStyle>> = {
+export const VR_WORKBENCH_KEY_STYLES: Record<VrWorkbenchButtonLook, Readonly<VrLabelStyle>> = {
   idle: { background: '#263247', color: '#f4f7fb', size: 0.44, accent: null, edge: '#4a5b75' },
   on: { background: '#5a2c0c', color: '#fff3e8', size: 0.44, accent: '#ff8a3d', edge: '#ff8a3d' },
   disabled: { background: '#161c26', color: VR_THEME.displayMuted, size: 0.44, accent: null, edge: '#252e3c' },

@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { VrWorkbenchButton } from './vr_workbench_layout.js';
+import type { VrPointerPanelRect } from '@/vr/pointer/vr_pointer_panel.js';
 
 /** Depth a fingertip must sink into a button top to press it (meters). */
 export const VR_WORKBENCH_POKE_DEPTH = 0.004;
@@ -20,7 +20,7 @@ const VR_WORKBENCH_POKE_RELEASE = 0.003;
  * @param local Fingertip in bench space.
  * @returns True when over it.
  */
-function vrWorkbenchPokeOver(button: VrWorkbenchButton, local: THREE.Vector3): boolean {
+function vrWorkbenchPokeOver(button: VrPointerPanelRect, local: THREE.Vector3): boolean {
   return Math.abs(local.x - button.x) <= button.width / 2 && Math.abs(local.z - button.z) <= button.depth / 2;
 }
 
@@ -40,7 +40,7 @@ export class VrWorkbenchPoke {
    * @param top Height of the button tops in bench space.
    */
   constructor(
-    private readonly buttons: readonly VrWorkbenchButton[],
+    private readonly buttons: readonly VrPointerPanelRect[],
     private readonly top: number,
   ) {
     this.held = new Int8Array(buttons.length);

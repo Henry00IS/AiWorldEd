@@ -1,4 +1,5 @@
 import { MODIFIER_GENERATOR_NODE_KINDS } from '@/modifier/stack/modifier_generator_node.js';
+import { vrWorkbenchCatalogInspector, type VrWorkbenchInspectorHost } from './vr_workbench_inspector.js';
 import { vrWorkbenchCatalogModifiers, type VrWorkbenchModifierHost } from './vr_workbench_modifiers.js';
 import { modifierStackKindFind } from '@/modifier/stack/modifier_stack_catalog.js';
 import type { KeyboardShortcutAction } from '@/settings/store/settings_types.js';
@@ -57,7 +58,8 @@ export interface VrWorkbenchEditHost
   extends VrWorkbenchColorHost,
     VrWorkbenchSolidHost,
     VrWorkbenchTransformHost,
-    VrWorkbenchModifierHost {
+    VrWorkbenchModifierHost,
+    VrWorkbenchInspectorHost {
   /** Runs a configured keyboard shortcut as if pressed. */
   shortcutRun?: (action: KeyboardShortcutAction) => boolean;
   /** Adds a solid model brush in front of the camera. */
@@ -233,6 +235,7 @@ export function vrWorkbenchCatalogQuick(host: VrWorkbenchEditHost): VrWorkbenchT
  */
 export function vrWorkbenchCatalogEdit(host: VrWorkbenchEditHost): VrWorkbenchTool[] {
   return [
+    ...vrWorkbenchCatalogInspector(host),
     ...vrWorkbenchCatalogTransform(host),
     ...vrWorkbenchShapeTools(host),
     ...vrWorkbenchCatalogModifiers(host),
