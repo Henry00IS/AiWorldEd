@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { PlayerCollisionWorld } from '@/player/collision/player_collision_world.js';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
+import type { VrMoveDirection } from '@/vr/comfort/vr_comfort_settings.js';
+import type { VrHandSlot } from '@/vr/input/vr_hand_slot.js';
 import type { VrHandSlots } from '@/vr/input/vr_hand_slots.js';
 import type { VrRig } from '@/vr/rig/vr_rig.js';
 import { VrLocomotionBody } from './vr_locomotion_body.js';
@@ -8,8 +10,15 @@ import { VrLocomotionSnapTurn } from './vr_locomotion_snap_turn.js';
 import { VrLocomotionTeleport } from './vr_locomotion_teleport.js';
 
 /**
- * Getting around in VR: the left stick walks where the player looks (clicked
- * in, it runs), the right stick turns in 45 degree snaps sideways and aims a
+ * Horizontal share of the left controller's pointing below which the stick
+ * follows the head (the controller points almost straight up or down).
+ */
+export const VR_LOCOMOTION_STEER_HORIZONTAL_MIN = 0.25;
+
+/**
+ * Getting around in VR: the left stick walks where the player looks, or where
+ * the left controller points when the player picks the hand (clicked in, it
+ * runs), the right stick turns in 45 degree snaps sideways and aims a
  * teleport forward, A or X jumps, and walking in the play space moves the body
  * through the level's collision.
  */
@@ -20,6 +29,7 @@ export class VrLocomotion {
   private readonly origin = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
   private isLocked = false;
+  private moveDirection: VrMoveDirection = 'head';
 
   /**
    * Creates the locomotion.
@@ -61,6 +71,24 @@ export class VrLocomotion {
   }
 
   /**
+   * Picks what the left stick's forward follows.
+   *
+   * @param direction Head or hand.
+   */
+  moveDirectionSet(direction: VrMoveDirection): void {
+    this.moveDirection = direction;
+  }
+
+  /**
+   * Tells what the left stick's forward follows.
+   *
+   * @returns Head or hand.
+   */
+  getMoveDirection(): VrMoveDirection {
+    return this.moveDirection;
+  }
+
+  /**
    * Holds the body on its spot (playing the keyboard) or frees it.
    *
    * @param locked True to hold it.
@@ -86,7 +114,22 @@ export class VrLocomotion {
     const stickY = this.isLocked ? 0 : left.values.stickY;
     const jump = left.isHeld('primary');
     this.body.controls.set(stickX, stickY, left.isHeld('stick'), jump && !this.isLocked);
+    this.body.steerYawSet(this.steerYawRead(hands.left));
     this.body.update(rig, world, deltaSeconds);
+  }
+
+  /**
+   * Reads the heading the left controller points along (flattened), when the
+   * stick follows the hand and the controller does not point up or down.
+   *
+   * @param left Left hand.
+   * @returns Heading, or null to follow the head.
+   */
+  private steerYawRead(left: VrHandSlot): number | null {
+    if (this.moveDirection !== 'hand' || !left.isConnected()) return null;
+    left.copyRayDirectionTo(this.direction);
+    if (Math.hypot(this.direction.x, this.direction.z) < VR_LOCOMOTION_STEER_HORIZONTAL_MIN) return null;
+    return Math.atan2(this.direction.x, this.direction.z);
   }
 
   /**

@@ -302,7 +302,8 @@ function vrWorkbenchCatalogToys(host: VrWorkbenchCatalogHost): VrWorkbenchTool[]
 
 /**
  * Comfort switches: the vignette that narrows the view during stick and grapple
- * motion (the same choice as the Debug Menu's).
+ * motion, and whether the stick walks where the left controller points instead
+ * of where the head looks (the same choices as the Debug Menu's).
  *
  * @param host Host.
  * @returns Tools.
@@ -317,6 +318,13 @@ function vrWorkbenchCatalogComfort(host: VrWorkbenchCatalogHost): VrWorkbenchToo
       'toggle',
       () => comfort.vignetteSet(!comfort.isVignetteOn()),
       () => comfort.isVignetteOn(),
+    ),
+    vrWorkbenchTool(
+      VR_WORKBENCH_COMFORT,
+      'Stick Follows Hand',
+      'toggle',
+      () => comfort.moveDirectionSet(comfort.getMoveDirection() === 'hand' ? 'head' : 'hand'),
+      () => comfort.getMoveDirection() === 'hand',
     ),
   ];
 }

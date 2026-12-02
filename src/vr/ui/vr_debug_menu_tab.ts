@@ -129,6 +129,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
   private readonly toggleButton: HTMLButtonElement;
   private readonly simulateButton: HTMLButtonElement;
   private readonly vignetteButton: HTMLButtonElement;
+  private readonly moveButton: HTMLButtonElement;
   private readonly armButton: HTMLButtonElement;
   private readonly renderButtons: HTMLButtonElement[];
   private unsubscribe: (() => void) | null = null;
@@ -160,6 +161,11 @@ export class VrDebugMenuTab implements DebugMenuTab {
       'Comfort Vignette: Off',
       'Narrow the view while the stick or the grapple moves you (helps against motion sickness)',
       () => this.comfort.vignetteSet(!this.comfort.isVignetteOn()),
+    );
+    this.moveButton = vrDebugMenuButton(
+      'Stick Walks: Where You Look',
+      'What the left stick walks toward: where your head looks, or where the left controller points',
+      () => this.comfort.moveDirectionSet(this.comfort.getMoveDirection() === 'hand' ? 'head' : 'hand'),
     );
     this.armButton = vrDebugMenuButton(
       'Full Arms: Off',
@@ -230,6 +236,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.simulateButton.textContent = this.isSimulating() ? 'Stop Simulator' : 'Start Simulator';
     this.simulateButton.disabled = this.system.getState() !== 'idle' && !this.isSimulating();
     this.vignetteButton.textContent = `Comfort Vignette: ${this.comfort.isVignetteOn() ? 'On' : 'Off'}`;
+    this.moveButton.textContent = `Stick Walks: ${this.comfort.getMoveDirection() === 'hand' ? 'Where The Left Hand Points' : 'Where You Look'}`;
     this.armButton.textContent = `Full Arms: ${vrHandArmDebug.isFullArm ? 'On' : 'Off'}`;
     vrDebugMenuRenderLabels(this.render.get()).forEach((label, index) => {
       const button = this.renderButtons[index + 1];
@@ -327,8 +334,8 @@ export class VrDebugMenuTab implements DebugMenuTab {
    */
   private comfortBuild(): HTMLElement {
     const row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:8px;align-items:center;padding:4px 0';
-    row.append(this.vignetteButton, this.armButton);
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0';
+    row.append(this.vignetteButton, this.moveButton, this.armButton);
     return row;
   }
 

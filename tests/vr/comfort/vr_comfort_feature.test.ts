@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { VrComfortFeature } from '@/vr/comfort/vr_comfort_feature.js';
 import { VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
@@ -19,7 +19,10 @@ import type { VrFrameContext } from '@/vr/vr_feature.js';
  */
 function comfortBuild(settings: VrComfortSettings) {
   const velocity = new THREE.Vector3();
-  const locomotion = { body: { getBodyMotion: () => ({ velocity }) } } as unknown as VrLocomotion;
+  const locomotion = {
+    body: { getBodyMotion: () => ({ velocity }) },
+    moveDirectionSet: vi.fn(),
+  } as unknown as VrLocomotion;
   const helpers = new THREE.Group();
   const layer: PlayerHelperLayer = { helperAdd: (o) => helpers.add(o), helperRemove: (o) => helpers.remove(o) };
   const camera = new THREE.PerspectiveCamera();
@@ -70,6 +73,18 @@ describe('VrComfortFeature', () => {
     velocity.set(0, -2 * VR_COMFORT_VIGNETTE_START_SPEED, 0);
     run(60);
     expect(feature.getVignetteStrength()).toBe(0);
+    feature.dispose();
+  });
+});
+
+describe('VrComfortFeature move direction', () => {
+  it('hands the stick direction choice to the locomotion', () => {
+    const settings = new VrComfortSettings(null);
+    const { feature, run } = comfortBuild(settings);
+    settings.moveDirectionSet('hand');
+    run(1);
+    const locomotion = (feature as unknown as { locomotion: { moveDirectionSet: ReturnType<typeof vi.fn> } }).locomotion;
+    expect(locomotion.moveDirectionSet).toHaveBeenLastCalledWith('hand');
     feature.dispose();
   });
 });

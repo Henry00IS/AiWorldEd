@@ -11,7 +11,8 @@ const VR_COMFORT_VERTICAL_SHARE = 0.5;
 /**
  * Comfort options while moving artificially. With the vignette on, the view
  * narrows as the body's stick or grapple speed rises; walking in the play space
- * never triggers it (room steps are not body velocity).
+ * never triggers it (room steps are not body velocity). Also hands the stick
+ * direction choice (head or hand) to the locomotion.
  */
 export class VrComfortFeature implements VrFeature {
   private readonly vignette: VrComfortVignette;
@@ -19,7 +20,7 @@ export class VrComfortFeature implements VrFeature {
   /**
    * Creates the feature.
    *
-   * @param locomotion Locomotion (body speed).
+   * @param locomotion Locomotion (body speed, stick direction).
    * @param layer Helper layer.
    * @param settings Comfort settings.
    * @param camera Headset camera (sees the vignette layers in the simulator).
@@ -36,6 +37,7 @@ export class VrComfortFeature implements VrFeature {
 
   /** @inheritdoc */
   update(context: VrFrameContext): void {
+    this.locomotion.moveDirectionSet(this.settings.getMoveDirection());
     const target = this.settings.isVignetteOn() ? vrComfortVignetteTarget(this.artificialSpeed()) : 0;
     this.vignette.update(target, context.deltaSeconds);
   }

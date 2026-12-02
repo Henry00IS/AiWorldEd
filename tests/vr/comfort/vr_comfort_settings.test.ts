@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { VR_COMFORT_VIGNETTE_KEY, VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
+import { VR_COMFORT_MOVE_DIRECTION_KEY, VR_COMFORT_VIGNETTE_KEY, VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
 
 /**
  * Builds an in-memory storage.
@@ -42,5 +42,19 @@ describe('VrComfortSettings', () => {
     const settings = new VrComfortSettings(refusing);
     settings.vignetteSet(true);
     expect(settings.isVignetteOn()).toBe(true);
+  });
+});
+
+describe('VrComfortSettings move direction', () => {
+  it('walks where the head looks by default and remembers the hand', () => {
+    const storage = memoryStorage();
+    const settings = new VrComfortSettings(storage);
+    expect(settings.getMoveDirection()).toBe('head');
+    const listener = vi.fn();
+    settings.subscribe(listener);
+    settings.moveDirectionSet('hand');
+    expect(listener).toHaveBeenCalledOnce();
+    expect(storage.getItem(VR_COMFORT_MOVE_DIRECTION_KEY)).toBe('hand');
+    expect(new VrComfortSettings(storage).getMoveDirection()).toBe('hand');
   });
 });

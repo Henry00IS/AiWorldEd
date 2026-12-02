@@ -43,6 +43,7 @@ export function vrLocomotionHasGroundBelow(
 export class VrLocomotionBody implements PlayerExternalPlay {
   readonly body = new PlayerBodyState();
   readonly look = new PlayerLookState();
+  private steerYaw: number | null = null;
   readonly controls = new VrLocomotionStickControls();
   private readonly headWorld = new THREE.Vector3();
   private readonly roomStep = new THREE.Vector3();
@@ -63,6 +64,15 @@ export class VrLocomotionBody implements PlayerExternalPlay {
   }
 
   /**
+   * Makes the stick walk toward a heading instead of where the head looks.
+   *
+   * @param yawRadians Heading (atan2 of x over z), or null to follow the head.
+   */
+  steerYawSet(yawRadians: number | null): void {
+    this.steerYaw = yawRadians;
+  }
+
+  /**
    * Advances the body one frame and moves the play space under the head.
    *
    * @param rig Play space with this frame's head pose.
@@ -72,6 +82,7 @@ export class VrLocomotionBody implements PlayerExternalPlay {
   update(rig: VrRig, world: PlayerCollisionWorld, deltaSeconds: number): void {
     rig.root.updateMatrixWorld(true);
     this.look.syncFromCamera(rig.camera);
+    if (this.steerYaw !== null) this.look.setAngles(this.steerYaw, this.look.getPitchRadians());
     this.roomStepApply(rig);
     world.setFocus('player', this.focus);
     this.body.update(this.controls, this.look, world, deltaSeconds, true);

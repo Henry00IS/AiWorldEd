@@ -3,12 +3,23 @@ import { EDITOR_STORAGE_KEY_PREFIX } from '@/settings/storage/clear_editor_stora
 /** Storage key of the comfort vignette switch. */
 export const VR_COMFORT_VIGNETTE_KEY = `${EDITOR_STORAGE_KEY_PREFIX}vr.comfortVignette`;
 
+/** Storage key of the stick movement direction. */
+export const VR_COMFORT_MOVE_DIRECTION_KEY = `${EDITOR_STORAGE_KEY_PREFIX}vr.moveDirection`;
+
+/**
+ * What the left stick's forward follows: where the head looks, or where the
+ * left controller points (walk one way while looking another).
+ */
+export type VrMoveDirection = 'head' | 'hand';
+
 /**
  * VR comfort choices, remembered across sessions: the vignette that narrows the
- * view during stick and grapple motion is off until the user turns it on.
+ * view during stick and grapple motion is off until the user turns it on, and
+ * the stick walks where the head looks until the user picks the hand.
  */
 export class VrComfortSettings {
   private isVignette: boolean;
+  private moveDirection: VrMoveDirection;
   private readonly listeners = new Set<() => void>();
 
   /**
@@ -17,7 +28,28 @@ export class VrComfortSettings {
    * @param storage Storage, or null to remember nothing.
    */
   constructor(private readonly storage: Storage | null = vrComfortStorage()) {
-    this.isVignette = this.read() === 'on';
+    this.isVignette = this.read(VR_COMFORT_VIGNETTE_KEY) === 'on';
+    this.moveDirection = this.read(VR_COMFORT_MOVE_DIRECTION_KEY) === 'hand' ? 'hand' : 'head';
+  }
+
+  /**
+   * Tells what the stick's forward follows.
+   *
+   * @returns Head or hand.
+   */
+  getMoveDirection(): VrMoveDirection {
+    return this.moveDirection;
+  }
+
+  /**
+   * Picks what the stick's forward follows and remembers it.
+   *
+   * @param direction Head or hand.
+   */
+  moveDirectionSet(direction: VrMoveDirection): void {
+    this.moveDirection = direction;
+    this.write(VR_COMFORT_MOVE_DIRECTION_KEY, direction);
+    this.listeners.forEach((listener) => listener());
   }
 
   /**
@@ -36,7 +68,7 @@ export class VrComfortSettings {
    */
   vignetteSet(isOn: boolean): void {
     this.isVignette = isOn;
-    this.write(isOn ? 'on' : 'off');
+    this.write(VR_COMFORT_VIGNETTE_KEY, isOn ? 'on' : 'off');
     this.listeners.forEach((listener) => listener());
   }
 
@@ -52,27 +84,29 @@ export class VrComfortSettings {
   }
 
   /**
-   * Reads the stored switch.
+   * Reads a stored choice.
    *
+   * @param key Storage key.
    * @returns Stored value, or null.
    */
-  private read(): string | null {
+  private read(key: string): string | null {
     try {
-      return this.storage?.getItem(VR_COMFORT_VIGNETTE_KEY) ?? null;
+      return this.storage?.getItem(key) ?? null;
     } catch {
       return null;
     }
   }
 
   /**
-   * Stores the switch (private browsing may refuse; the choice then lasts the
+   * Stores a choice (private browsing may refuse; the choice then lasts the
    * session).
    *
+   * @param key Storage key.
    * @param value Value.
    */
-  private write(value: string): void {
+  private write(key: string, value: string): void {
     try {
-      this.storage?.setItem(VR_COMFORT_VIGNETTE_KEY, value);
+      this.storage?.setItem(key, value);
     } catch {
       return;
     }

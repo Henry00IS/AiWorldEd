@@ -6,7 +6,10 @@ export interface VrControlsHelpLine {
 
 /** The VR controls, as listed in the Debug Menu's VR tab. */
 export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
-  { input: 'Left Stick', action: 'Walk where you look (click in to run)' },
+  {
+    input: 'Left Stick',
+    action: 'Walk where you look, or where the left controller points (Comfort: Stick Follows Hand); click in to run',
+  },
   { input: 'Right Stick Left / Right', action: 'Snap turn 45°' },
   { input: 'Right Stick Forward', action: 'Aim a teleport arc, let go to jump there' },
   { input: 'Right Stick Back / Click In', action: 'Undo / redo the last edit' },
@@ -48,7 +51,10 @@ export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
     input: 'Fingertips On The Keys',
     action: 'Play the keyboard (each finger is its own key, strike harder to play louder)',
   },
-  { input: 'Workbench Comfort Tab', action: 'Turn the comfort vignette on or off while moving' },
+  {
+    input: 'Workbench Comfort Tab',
+    action: 'Turn the comfort vignette on or off while moving; make the stick follow the head or the left hand',
+  },
 ];
 
 /** The desktop simulator's keys, as listed in the Debug Menu's VR tab. */
