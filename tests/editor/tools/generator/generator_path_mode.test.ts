@@ -18,7 +18,29 @@ function editing(editor: EditorWindow): boolean {
 }
 
 /**
- * Presses Escape.
+ * Returns the shown Edit button, or null.
+ *
+ * @returns Button element or null.
+ */
+function editButton(): HTMLElement | null {
+  const buttons = [...document.querySelectorAll<HTMLElement>('[aria-label="Edit Widgets"]')];
+  return buttons.find((button) => !button.hidden) ?? null;
+}
+
+/**
+ * Returns the shown path bar, or null.
+ *
+ * @returns Bar element.
+ */
+function bar(): HTMLElement | null {
+  const shown = [...document.querySelectorAll<HTMLElement>('[role="toolbar"]')].filter(
+    (each) => each.style.display !== 'none',
+  );
+  return shown[0] ?? null;
+}
+
+/**
+ * Presses Escape and draws the next frame.
  *
  * @param editor Editor window.
  */
@@ -28,14 +50,26 @@ function escape(editor: EditorWindow): void {
 }
 
 /**
- * Starts in Bounds with nothing selected and the path of a Path object ready.
+ * Starts in Bounds with a Path object selected and its path ready.
  *
  * @returns Setup parts.
  */
 function pathObjectSetup() {
-  const parts = setup(null);
+  const parts = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
   parts.state.paths = [railPath()];
+  parts.state.pathOnly = true;
+  parts.editor.onRepaint();
   return parts;
+}
+
+/**
+ * Clicks Edit at the centre of the selected object.
+ *
+ * @param editor Editor window.
+ */
+async function pressEdit(editor: EditorWindow): Promise<void> {
+  await click(editor, [100, 50], [100, 50]);
+  editor.onRepaint();
 }
 
 afterEach(() => {
@@ -46,84 +80,91 @@ afterEach(() => {
 });
 
 describe('Selecting a Path object', () => {
-  it('enters the path tools at once', () => {
-    const { editor, state } = pathObjectSetup();
-    state.selected = new THREE.Object3D();
-    state.pathOnly = true;
-    editor.onRepaint();
-    expect(editing(editor)).toBe(true);
-    editor.onRepaint();
-    expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
+  it('stays in Bounds and shows the Edit button at its centre', () => {
+    const { editor } = pathObjectSetup();
+    expect(editor.activeTool).toBeInstanceOf(BoundsTool);
+    expect(editButton()?.textContent).toBe('Edit');
+    expect(bar()).toBeNull();
   });
 
-  it('stays in Bounds after Escape until another object is selected', () => {
+  it('enters the path tools only when Edit is clicked, and shows the bar at once', async () => {
+    const { editor } = pathObjectSetup();
+    await pressEdit(editor);
+    expect(editing(editor)).toBe(true);
+    expect(bar()).not.toBeNull();
+    expect(editButton()).toBeNull();
+  });
+
+  it('returns to Bounds on Escape and stays there if the Path object is picked again', async () => {
     const { editor, state } = pathObjectSetup();
-    state.selected = new THREE.Object3D();
-    state.pathOnly = true;
-    editor.onRepaint();
+    await pressEdit(editor);
     escape(editor);
+    expect(editor.activeTool).toBeInstanceOf(BoundsTool);
+    expect(editButton()?.textContent).toBe('Edit');
+    expect(bar()).toBeNull();
+    state.picks++;
+    editor.onRepaint();
     editor.onRepaint();
     expect(editor.activeTool).toBeInstanceOf(BoundsTool);
-    state.selected = new THREE.Object3D();
-    editor.onRepaint();
-    expect(editing(editor)).toBe(true);
-  });
-
-  it('enters again when the same Path object is selected again after something else', () => {
-    const { editor, state } = pathObjectSetup();
-    const path = new THREE.Object3D();
-    state.selected = path;
-    state.pathOnly = true;
-    editor.onRepaint();
-    escape(editor);
+    const path = state.selected;
     state.selected = null;
     state.pathOnly = false;
     editor.onRepaint();
     state.selected = path;
     state.pathOnly = true;
+    state.picks++;
     editor.onRepaint();
+    expect(editor.activeTool).toBeInstanceOf(BoundsTool);
+    expect(editButton()).not.toBeNull();
+  });
+
+  it('enters again only when Edit is clicked after Escape', async () => {
+    const { editor } = pathObjectSetup();
+    await pressEdit(editor);
+    escape(editor);
+    expect(editor.activeTool).toBeInstanceOf(BoundsTool);
+    await pressEdit(editor);
     expect(editing(editor)).toBe(true);
+    expect(bar()).not.toBeNull();
   });
 
   it('leaves other objects with an edit mode to the Edit button', () => {
-    const { editor, state } = pathObjectSetup();
-    state.selected = new THREE.Object3D();
+    const { editor, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+    state.paths = [railPath()];
     editor.onRepaint();
     editor.onRepaint();
     expect(editor.activeTool).toBeInstanceOf(BoundsTool);
+    expect(editButton()).not.toBeNull();
   });
 
-  it('returns to the usual view when anything else is selected', () => {
+  it('returns to the usual view when anything else is selected', async () => {
     const { editor, state } = pathObjectSetup();
-    state.selected = new THREE.Object3D();
-    state.pathOnly = true;
-    editor.onRepaint();
+    await pressEdit(editor);
     state.selected = null;
     state.pathOnly = false;
     editor.onRepaint();
     editor.onRepaint();
     expect(editor.activeTool).toBeInstanceOf(BoundsTool);
     expect(
-      [...document.querySelectorAll<HTMLElement>('[role="toolbar"]')].every((bar) => bar.style.display === 'none'),
+      [...document.querySelectorAll<HTMLElement>('[role="toolbar"]')].every((each) => each.style.display === 'none'),
     ).toBe(true);
   });
 
-  it('stays in Bounds after Escape from a Path object entered with Edit or another tool', async () => {
-    const { editor, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
-    state.paths = [railPath()];
-    await click(editor, [100, 50], [100, 50]);
-    state.pathOnly = true;
-    editor.onRepaint();
+  it('stays in Bounds after Escape when a pick leaves something else selected', async () => {
+    const { editor, state } = pathObjectSetup();
+    await pressEdit(editor);
     escape(editor);
+    state.selected = new THREE.Object3D();
+    state.pathOnly = false;
+    state.picks++;
+    editor.onRepaint();
     editor.onRepaint();
     expect(editor.activeTool).toBeInstanceOf(BoundsTool);
   });
 
   it('picks what lies under a click on empty space, but not under a click on the path', async () => {
-    const { editor, host, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
-    state.paths = [railPath()];
-    await click(editor, [100, 50], [100, 50]);
-    editor.onRepaint();
+    const { editor, host } = pathObjectSetup();
+    await pressEdit(editor);
     vi.mocked(host.pickEditable).mockClear();
     await click(editor, [150, 50], [150, 50]);
     await click(editor, [125, 50], [125, 50]);
@@ -131,52 +172,27 @@ describe('Selecting a Path object', () => {
     await click(editor, [20, 90], [20, 90]);
     expect(host.pickEditable).toHaveBeenCalledWith(20, 90);
   });
+});
 
-  it('enters again after Escape when the same Path object is picked again, in a pane or the Outliner', () => {
-    const { editor, state } = pathObjectSetup();
-    state.selected = new THREE.Object3D();
-    state.pathOnly = true;
-    editor.onRepaint();
-    escape(editor);
-    editor.onRepaint();
+describe('Selecting a Solid Script with a path', () => {
+  it('stays in Bounds until Edit, and hides the bar until a point is picked', async () => {
+    const { editor, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+    state.paths = [railPath()];
     editor.onRepaint();
     expect(editor.activeTool).toBeInstanceOf(BoundsTool);
-    state.picks++;
-    editor.onRepaint();
+    expect(editButton()).not.toBeNull();
+    expect(bar()).toBeNull();
+    await pressEdit(editor);
     expect(editing(editor)).toBe(true);
+    expect(bar()).toBeNull();
+    await click(editor, [150, 50], [150, 50]);
+    editor.onRepaint();
+    expect(bar()).not.toBeNull();
     escape(editor);
-    editor.onRepaint();
-    expect(editor.activeTool).toBeInstanceOf(BoundsTool);
-    state.picks += 3;
-    editor.onRepaint();
     expect(editing(editor)).toBe(true);
-  });
-
-  it('stays in Bounds after Escape when a pick leaves something else selected', () => {
-    const { editor, state } = pathObjectSetup();
-    state.selected = new THREE.Object3D();
-    state.pathOnly = true;
-    editor.onRepaint();
+    expect(bar()).toBeNull();
     escape(editor);
-    editor.onRepaint();
-    state.selected = new THREE.Object3D();
-    state.pathOnly = false;
-    state.picks++;
-    editor.onRepaint();
-    editor.onRepaint();
     expect(editor.activeTool).toBeInstanceOf(BoundsTool);
-  });
-
-  it('counts picks made while editing as seen, so Escape still stays in Bounds', () => {
-    const { editor, state } = pathObjectSetup();
-    state.selected = new THREE.Object3D();
-    state.pathOnly = true;
-    editor.onRepaint();
-    state.picks += 2;
-    editor.onRepaint();
-    escape(editor);
-    editor.onRepaint();
-    editor.onRepaint();
-    expect(editor.activeTool).toBeInstanceOf(BoundsTool);
+    expect(editButton()).not.toBeNull();
   });
 });

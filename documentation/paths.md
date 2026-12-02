@@ -17,7 +17,7 @@ A **Path object** is a path that stands in the scene on its own, so several scri
 
 1. Select a solid model or one of its brushes and pick **Path** under **Add Shape** in the inspector. It appears as a small box with its path drawn through it.
 2. Name it in the outliner, such as `Room Wall`.
-3. Select it: its path tools open at once, and you draw its points as described below. Everything works as for a Path input: selecting points and stretches, multi-select, X, Y and Z locks, Shift, Arcs and the other stretch kinds. Press **Esc** to go back to Bounds and move or scale the object; it stays in Bounds until you click it again, in a view or in the outliner. Selecting anything else, by clicking it in a view or in the outliner, returns to the usual view.
+3. Select it: it stays in Bounds, like any other object, so you can move or scale it. Click **Edit** at its centre to open its path tools and draw its points as described below. Everything works as for a Path input: selecting points and stretches, multi-select, X, Y and Z locks, Shift, Arcs and the other stretch kinds. Press **Esc** to go back to Bounds; click **Edit** again to draw once more. Selecting anything else, by clicking it in a view or in the outliner, returns to the usual view.
 
 A Path object is saved with the scene, every change to it is one undo step, and it reaches everyone in an online session like any other object. Moving or turning it carries its path along.
 
@@ -34,7 +34,7 @@ A Path input can name a Path object under **Follows**, and then follows it as so
 
 ## Draw and edit in the scene
 
-Select the object and click **Edit** at its centre (a Path object opens by itself). Every Path input of the object is drawn as a line with a dot on each point.
+Select the object and click **Edit** at its centre. Every Path input of the object is drawn as a line with a dot on each point. A Path object works the same way: its path tools open only after **Edit**, and they act on the whole path until you pick a point or stretch.
 
 - **Click** a point or the line of a stretch to select it, as in the curve editor. The inspector then shows the selected points' positions, one row per axis, or the selected stretches' settings.
 - **Shift+Click** adds to the selection and **Ctrl+Click** a point or line toggles it. **Drag** on empty space to box-select points; with Shift the box adds, with Ctrl it toggles.
@@ -51,7 +51,7 @@ Every change goes through the generator's input values, so it can be undone and 
 
 ## Path tools
 
-While a path is selected, a bar of path tools floats at the bottom of the view under the pointer: click a point or the line of a stretch of a script's path, or select a Path object. On a Path object, selecting anything else, by clicking it in a view or in the outliner, hides the bar. While you edit a script's path, a click on another object in a view keeps the path tools; press Esc or pick a different object in the outliner to leave. Most tools act on the selected points and stretches, or on the whole path when nothing on it is selected, and each click is one undo step. Hover a tool to see its name, its key and what it does; a tool that cannot act right now is faded. While you drag a point, handle or twist close to the bar, it fades and lets the pointer through, so points under it stay in reach.
+While a path is selected, a bar of path tools floats at the bottom of the view under the pointer: click a point or the line of a stretch of a script's path, or click **Edit** on a Path object. On a Path object, selecting anything else, by clicking it in a view or in the outliner, hides the bar. While you edit a script's path, a click on another object in a view keeps the path tools; press Esc or pick a different object in the outliner to leave. Most tools act on the selected points and stretches, or on the whole path when nothing on it is selected, and each click is one undo step. Hover a tool to see its name, its key and what it does; a tool that cannot act right now is faded. While you drag a point, handle or twist close to the bar, it fades and lets the pointer through, so points under it stay in reach.
 
 | Tool                                                         | What it does                                                                                                                                                                       |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

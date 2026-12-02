@@ -1,4 +1,3 @@
-import type { Object3D } from 'three';
 import { TransformMode } from '@/types/transform_mode.js';
 import { BoxSelectTool } from './box_select_tool.js';
 import { BoundsWidget } from '@/editor/widgets/bounds_widget.js';
@@ -10,20 +9,13 @@ import { GeneratorDrawWidget } from './generator/generator_draw_widget.js';
 /**
  * Permanent bounds tool (Shape Editor-style tool + widget): object selection
  * via BoxSelectTool base, bounds gizmo owned by BoundsWidget only, and the Edit
- * button that enters the Generator tool for a selected generator. Selecting a
- * Path object while in Bounds enters the Generator tool by itself; coming back
- * to Bounds, as with Escape, stays there until the selection changes or the
- * Path object is clicked again, in a pane or in the Outliner.
+ * button that enters the Generator tool for a selected generator.
  */
 export class BoundsTool extends BoxSelectTool {
   private readonly boundsWidget: BoundsWidget;
   private readonly editButton: GeneratorEditButton;
   private readonly generatorTool: GeneratorTool;
   private readonly drawings = new GeneratorDrawWidget();
-  /** Path object the Generator tool was last entered for by selecting it. */
-  private pathEntered: Object3D | null = null;
-  /** Picks counted when the selected Path object was last looked at. */
-  private picksSeen = 0;
 
   /** Creates a bounds tool. */
   constructor() {
@@ -36,8 +28,6 @@ export class BoundsTool extends BoxSelectTool {
   /** Called when the tool is activated. */
   override onActivate(): void {
     super.onActivate();
-    this.pathEntered = this.selectedPath();
-    this.picksSeen = this.picks();
     this.activateBoundsWidgetPath();
   }
 
@@ -51,7 +41,6 @@ export class BoundsTool extends BoxSelectTool {
   override onRender(): void {
     super.onRender();
     this.updateBoundsWidgetVisibility();
-    this.enterSelectedPath();
   }
 
   /**
@@ -91,41 +80,6 @@ export class BoundsTool extends BoxSelectTool {
       return;
     }
     this.boundsWidget.visible = this.editor.selectedSegmentsCount > 0;
-  }
-
-  /**
-   * Enters the Generator tool when a Path object has just been selected on its
-   * own outside mesh edit mode, or picked again while it stays selected.
-   */
-  private enterSelectedPath(): void {
-    const path = this.selectedPath();
-    const picks = this.picks();
-    const fresh = path !== null && (path !== this.pathEntered || picks !== this.picksSeen);
-    this.pathEntered = path;
-    this.picksSeen = picks;
-    if (fresh) this.editGenerator();
-  }
-
-  /**
-   * Returns how many times the user has picked objects.
-   *
-   * @returns Pick count, or 0 outside the editor.
-   */
-  private picks(): number {
-    return this.editor?.getServices()?.getGeneratorEditHost?.()?.picks() ?? 0;
-  }
-
-  /**
-   * Returns the selected Path object, when it is selected on its own outside
-   * mesh edit mode.
-   *
-   * @returns Path object, or null.
-   */
-  private selectedPath(): Object3D | null {
-    const services = this.editor?.getServices();
-    const host = services?.getGeneratorEditHost?.() ?? null;
-    const editable = host && !services?.isEditModeActive() ? host.selectedEditable() : null;
-    return editable && host?.pathOnly() ? editable : null;
   }
 
   /** Enters the Generator tool while Bounds is still the active tool. */
