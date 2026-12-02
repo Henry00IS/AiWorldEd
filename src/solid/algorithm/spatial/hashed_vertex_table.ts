@@ -15,6 +15,13 @@ const HASHED_VERTEX_MIX_Z = 0xc2b2ae3d;
  * bucket.
  */
 const HASHED_VERTEX_BUCKET_SPAN = 4;
+/**
+ * Offset of the bucket grid from the world origin. Editor geometry sits on
+ * round coordinates, which would lie exactly on bucket borders and make almost
+ * every query probe several buckets; an odd offset keeps them inside one. Which
+ * bucket a vertex is filed in never changes which vertex a query returns.
+ */
+const HASHED_VERTEX_BUCKET_ORIGIN = 0.00173191;
 
 /**
  * Welds nearly-identical vertices for solid CSG intermediate geometry using a
@@ -294,6 +301,6 @@ export class HashedVertexTable {
    * @returns Bucket cell index.
    */
   private bucketIndex(coordinate: number): number {
-    return Math.floor(coordinate / this.bucketSize);
+    return Math.floor((coordinate - HASHED_VERTEX_BUCKET_ORIGIN) / this.bucketSize);
   }
 }

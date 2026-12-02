@@ -163,6 +163,19 @@ describe('HashedVertexTable replay helpers', () => {
     expect(points.map((point) => table.add(point))).toEqual(bruteForceWeld(points));
   });
 
+  it('welds points sitting exactly on round coordinates like a brute-force search', () => {
+    const points: THREE.Vector3[] = [];
+    let seed = 11;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const round = () => Math.round((next() - 0.5) * 8) * 0.005 + (next() - 0.5) * 0.0012;
+    for (let index = 0; index < 600; index++) points.push(new THREE.Vector3(round(), round() - 1.25, round() + 0.5));
+    const table = new HashedVertexTable();
+    expect(points.map((point) => table.add(point))).toEqual(bruteForceWeld(points));
+  });
+
   it('weldShared returns the stored vertex object for the welded point', () => {
     const table = new HashedVertexTable();
     const first = table.weldShared(new THREE.Vector3(1, 2, 3));
