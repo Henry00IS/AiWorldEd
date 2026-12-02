@@ -36,6 +36,11 @@ export class HashedVertexTable {
   private readonly bucketY: number[] = [];
   private readonly bucketZ: number[] = [];
   private readonly buckets = new Map<number, number[]>();
+  /**
+   * Index of each stored vertex object, to answer re-welds of stored vertices
+   * directly.
+   */
+  private readonly indexOfStored = new Map<THREE.Vector3, number>();
   private queryLog: THREE.Vector3[] | null = null;
   /** Vertex appended to the query log last; asking for it again adds nothing. */
   private lastLogged: THREE.Vector3 | null = null;
@@ -69,7 +74,7 @@ export class HashedVertexTable {
    * @returns Index of the existing or newly created vertex.
    */
   add(point: THREE.Vector3): number {
-    const closestIndex = this.findClosestIndex(point);
+    const closestIndex = this.indexOfFiniteStored(point) ?? this.findClosestIndex(point);
     const index = closestIndex >= 0 ? closestIndex : this.insertNewVertex(point);
     const stored = this.vertices[index];
     if (this.queryLog && stored && stored !== this.lastLogged) {
@@ -77,6 +82,22 @@ export class HashedVertexTable {
       this.queryLog.push(stored);
     }
     return index;
+  }
+
+  /**
+   * Returns the index of a point that is itself one of the stored vertices.
+   * Such a point is at distance zero from that vertex, so no other vertex can
+   * be closer, and a scan would return it; only an exactly equal vertex that
+   * was inserted earlier could take the tie, and it has the same coordinates.
+   * Non-finite points never match anything in a scan, so they are left to it.
+   *
+   * @param point Query point.
+   * @returns Index of the stored vertex, or undefined when a scan is needed.
+   */
+  private indexOfFiniteStored(point: THREE.Vector3): number | undefined {
+    const sum = point.x + point.y + point.z;
+    if (sum - sum !== 0) return undefined;
+    return this.indexOfStored.get(point);
   }
 
   /**
@@ -146,6 +167,7 @@ export class HashedVertexTable {
     this.bucketY.length = 0;
     this.bucketZ.length = 0;
     this.buckets.clear();
+    this.indexOfStored.clear();
   }
 
   /**
@@ -257,7 +279,9 @@ export class HashedVertexTable {
     const x = this.cellIndex(point.x),
       y = this.cellIndex(point.y),
       z = this.cellIndex(point.z);
-    this.vertices.push(point.clone());
+    const stored = point.clone();
+    this.vertices.push(stored);
+    this.indexOfStored.set(stored, newIndex);
     this.cellX.push(x);
     this.cellY.push(y);
     this.cellZ.push(z);

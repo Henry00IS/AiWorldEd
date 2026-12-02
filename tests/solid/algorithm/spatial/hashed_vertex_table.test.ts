@@ -97,6 +97,33 @@ describe('HashedVertexTable', () => {
 });
 
 /** Replay helpers: query log, unwelded append and vertex slices. */
+describe('HashedVertexTable stored vertex re-welds', () => {
+  it('returns the same index for a stored vertex and for equal copies of it', () => {
+    const table = new HashedVertexTable();
+    const first = table.add(new THREE.Vector3(1, 2, 3));
+    const second = table.add(new THREE.Vector3(1 + SOLID_VERTEX_EQUAL_EPSILON * 3, 2, 3));
+    expect(second).not.toBe(first);
+    expect(table.add(table.get(first))).toBe(first);
+    expect(table.add(table.get(second))).toBe(second);
+    expect(table.add(new THREE.Vector3(1, 2, 3))).toBe(first);
+    expect(table.count).toBe(2);
+  });
+
+  it('does not match non-finite vertices to themselves', () => {
+    const table = new HashedVertexTable();
+    const nan = table.add(new THREE.Vector3(Number.NaN, 0, 0));
+    expect(table.add(table.get(nan))).not.toBe(nan);
+  });
+
+  it('forgets stored vertices when cleared', () => {
+    const table = new HashedVertexTable();
+    const stored = table.get(table.add(new THREE.Vector3(7, 7, 7)));
+    table.clear();
+    expect(table.add(stored)).toBe(0);
+    expect(table.count).toBe(1);
+  });
+});
+
 describe('HashedVertexTable replay helpers', () => {
   it('logs the stored vertex each add resolves to, leaving out a repeat of the previous one', () => {
     const table = new HashedVertexTable();
