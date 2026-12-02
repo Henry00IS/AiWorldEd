@@ -1337,6 +1337,7 @@ export abstract class ViewportLayoutCore {
         showStatusMessage: (message) => this.showStatusMessage(message),
         toolbarClick: (title) => this.toolbar.clickButtonByTitle(title),
         desktopOverlaysShow: (isShown) => this.cadRulerSystem.setSuspended(!isShown),
+        liveCsgBudgetSet: (budgetMs) => this.solidModelController?.setLiveBudget(budgetMs),
       },
       this.aiCaptureDebugPanel,
     );

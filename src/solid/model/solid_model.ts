@@ -49,6 +49,7 @@ import {
   hierarchyMutationRefreshOnHost,
 } from './hierarchy/solid_hierarchy_mutation_refresh.js';
 import { hierarchySeedBrushIdsCollectUnder } from './hierarchy/solid_hierarchy_seed_collector.js';
+import type { SolidCompileSlice } from '@/solid/algorithm/compile/solid_compile_slice.js';
 
 export {
   SOLID_MODEL_USERDATA_KEY,
@@ -865,10 +866,44 @@ export class SolidModel {
    * surface materials so multi-texture draw ranges stay valid.
    */
   rebuildLive(): void {
+    this.liveDriftMark();
+    this.pipeline.compileResultGeometry(true);
+    this.liveRebuildFinish();
+  }
+
+  /**
+   * The live rebuild of rebuildLive with its brush compiles spread over the
+   * steps of the returned slice (VR keeps each step inside a frame budget). Any
+   * other compile on this model first finishes a running slice.
+   *
+   * @param onDone Runs once the result geometry is updated.
+   * @returns The slice to step, or null when it already finished.
+   */
+  rebuildLiveSliced(onDone: () => void): SolidCompileSlice | null {
+    this.liveDriftMark();
+    return this.pipeline.liveSliceBegin(() => {
+      this.liveRebuildFinish();
+      onDone();
+    });
+  }
+
+  /** Finishes a running sliced live rebuild now. */
+  liveSliceDrain(): void {
+    this.pipeline.liveSliceDrain();
+  }
+
+  /**
+   * Marks brushes whose meshes drifted from their data when nothing is dirty
+   * yet.
+   */
+  private liveDriftMark(): void {
     if (this.pipeline.getDirtyBrushIdCount() === 0 && !this.pipeline.isFullRebuildRequired()) {
       solidOps.markMeshesThatDriftedDirty(this.getOpsHost());
     }
-    this.pipeline.compileResultGeometry(true);
+  }
+
+  /** Result bookkeeping after a live compile. */
+  private liveRebuildFinish(): void {
     this.pipeline.resetResultLocalTransform();
     this.applyLiveSurfaceLayoutIfNeeded();
     this.pipeline.setDirtyFlag(true);

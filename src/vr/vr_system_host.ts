@@ -40,6 +40,11 @@ export interface VrSystemHost {
    * headset cannot use.
    */
   desktopOverlaysShow?: (isShown: boolean) => void;
+  /**
+   * Spreads live CSG over frames within this many milliseconds each, or null
+   * for the desktop's one-piece rebuild.
+   */
+  liveCsgBudgetSet?: (budgetMs: number | null) => void;
   /** Background color of the headset view. */
   clearColor: () => number;
 }

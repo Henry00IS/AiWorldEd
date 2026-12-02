@@ -13,6 +13,7 @@ import { SolidMembershipEvaluator } from './solid_membership_evaluator.js';
 import { SOLID_BOUNDS_EPSILON, SOLID_FAT_PLANE_EPSILON } from '@/solid/algorithm/math/solid_math_constants.js';
 import { SolidSurfaceEmitter } from '@/solid/algorithm/surface/solid_surface_emitter.js';
 import { forBatchesAsync } from '@/utils/async_yield.js';
+import { SolidCompileSlice } from './solid_compile_slice.js';
 
 export type { SolidCompiledPolygon } from './solid_compiled_polygon.js';
 export type { PreparedBrush, SolidCompileOptions, SolidCompileStats } from './solid_compile_types.js';
@@ -45,6 +46,7 @@ export class SolidCsgCompiler {
   private cachedCsgTreeRootId = '';
   private cachedCsgTreeBrushIds: string[] = [];
   private cachedCsgTreeOperations: SolidOperation[] = [];
+  private activeSlice: SolidCompileSlice | null = null;
 
   /**
    * Creates a solid CSG compiler.
@@ -126,6 +128,7 @@ export class SolidCsgCompiler {
    * @param brushId Brush instance id.
    */
   invalidateBrush(brushId: string): void {
+    this.sliceDrain();
     this.cache.removeBrush(brushId);
     this.router.invalidateRoutingTable(brushId);
     this.invalidateSpatialAndTreeCaches();
@@ -133,6 +136,7 @@ export class SolidCsgCompiler {
 
   /** Clears all compile caches (forces the next compile to rebuild everything). */
   clearCache(): void {
+    this.sliceDrain();
     this.cache.clear();
     this.router.clearRoutingTables();
     this.lastUpdateBrushIds = [];
@@ -146,6 +150,7 @@ export class SolidCsgCompiler {
    * cached CSG tree so hierarchy/operation changes rebuild structure.
    */
   clearRoutingTables(): void {
+    this.sliceDrain();
     this.router.clearRoutingTables();
     this.cachedCsgTree = null;
     this.cachedCsgTreeRootId = '';
@@ -161,6 +166,7 @@ export class SolidCsgCompiler {
    * @returns True when a polygon cache exists and was updated.
    */
   updateCachedPolygonTextures(brushId: string, textureForSurface: (surfaceIndex: number) => string): boolean {
+    this.sliceDrain();
     const polygons = this.cache.getPolygons(brushId);
     if (!polygons) return false;
     for (const polygon of polygons) {
@@ -177,6 +183,7 @@ export class SolidCsgCompiler {
    * @returns Compiled surface polygons for meshing.
    */
   compile(instances: SolidBrushInstance[], options: SolidCompileOptions = {}): SolidCompiledPolygon[] {
+    this.sliceDrain();
     const prepared = this.beginCompile(instances, options);
     if (!prepared) return [];
     return this.compileWithCache(prepared, options, false) as SolidCompiledPolygon[];
@@ -196,6 +203,7 @@ export class SolidCsgCompiler {
     options: SolidCompileOptions = {},
     onProgress?: (ratio: number) => void,
   ): Promise<SolidCompiledPolygon[]> {
+    this.sliceDrain();
     const prepared = this.beginCompile(instances, options);
     if (!prepared) {
       onProgress?.(1);
@@ -408,6 +416,28 @@ export class SolidCsgCompiler {
     asyncRecompile: boolean,
     onProgress?: (ratio: number) => void,
   ): SolidCompiledPolygon[] | Promise<SolidCompiledPolygon[]> {
+    const { brushIds, forceFull, updateSet } = this.planUpdate(prepared, options);
+    if (asyncRecompile) {
+      return this.finishCompileAsync(prepared, options, forceFull, updateSet, brushIds, onProgress);
+    }
+    this.recompileUpdateSet(prepared, updateSet);
+    this.finalizeCompileState(prepared, forceFull, updateSet, brushIds);
+    if (options.skipPolygonAssembly) return [];
+    return this.assemblePolygons(prepared);
+  }
+
+  /**
+   * Decides full vs partial for a prepared compile, resets routing for a full
+   * one, and returns the brushes to recompile.
+   *
+   * @param prepared Prepared brushes in tree order.
+   * @param options Compile options.
+   * @returns Brush order, full flag and update set.
+   */
+  private planUpdate(
+    prepared: PreparedBrush[],
+    options: SolidCompileOptions,
+  ): { brushIds: string[]; forceFull: boolean; updateSet: Set<string> } {
     const brushIds = prepared.map((entry) => entry.instance.id);
     const forceFull = this.planner.shouldForceFullRebuild(
       brushIds,
@@ -419,14 +449,38 @@ export class SolidCsgCompiler {
       this.router.clearRoutingTables();
       this.emitter.clearReplayRecords();
     }
-    const updateSet = this.resolveUpdateSet(prepared, options, forceFull);
-    if (asyncRecompile) {
-      return this.finishCompileAsync(prepared, options, forceFull, updateSet, brushIds, onProgress);
-    }
-    this.recompileUpdateSet(prepared, updateSet);
-    this.finalizeCompileState(prepared, forceFull, updateSet, brushIds);
-    if (options.skipPolygonAssembly) return [];
-    return this.assemblePolygons(prepared);
+    return { brushIds, forceFull, updateSet: this.resolveUpdateSet(prepared, options, forceFull) };
+  }
+
+  /**
+   * Starts a compile whose brushes are compiled in budgeted steps (see
+   * SolidCompileSlice); its first finishing phase stores the compile state.
+   * Until the slice finished, every other compile or cache change on this
+   * compiler first drains it, so the cache never mixes two compiles. The result
+   * polygons are not assembled (the caller reads the cache).
+   *
+   * @param instances Ordered brush instances.
+   * @param options Compile options.
+   * @returns The slice, or null when there was nothing to compile (already
+   *   done).
+   */
+  sliceBegin(instances: SolidBrushInstance[], options: SolidCompileOptions): SolidCompileSlice | null {
+    this.sliceDrain();
+    const prepared = this.beginCompile(instances, options);
+    if (!prepared) return null;
+    const { brushIds, forceFull, updateSet } = this.planUpdate(prepared, options);
+    const indices = this.collectUpdateIndices(prepared, updateSet);
+    const slice = new SolidCompileSlice(indices, (brushIndex) => this.recompileOnePreparedBrush(prepared, brushIndex));
+    slice.phaseAdd(() => this.finalizeCompileState(prepared, forceFull, updateSet, brushIds));
+    this.activeSlice = slice;
+    return slice;
+  }
+
+  /** Finishes a running slice now, before anything else changes the cache. */
+  sliceDrain(): void {
+    const slice = this.activeSlice;
+    this.activeSlice = null;
+    if (slice && !slice.isDone()) slice.drain();
   }
 
   /**

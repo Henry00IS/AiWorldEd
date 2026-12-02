@@ -20,6 +20,7 @@ import { createDefaultFaceSurface, type FaceSurfaceDescription } from '@/texture
 import { DEFAULT_CHECKER_TEXTURE_ID } from '@/texture/library/texture_id.js';
 import type { FaceTextureMapping } from '@/texture/uv/face_texture_mapping.js';
 import { forBatchesAsync } from '@/utils/async_yield.js';
+import type { SolidCompileSlice } from '@/solid/algorithm/compile/solid_compile_slice.js';
 import { SOLID_TRIANGLE_SOURCES_USERDATA_KEY } from './solid_model_keys.js';
 import { stripStaleDecorativeEdges } from './solid_model_mesh_disposal.js';
 
@@ -334,6 +335,7 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
    *   compile; when false, syncs brush order and pulls every brush transform.
    */
   compileResultGeometry(liveDrag: boolean = false): void {
+    this.compiler.sliceDrain();
     this.syncBrushesBeforeCompile(liveDrag);
     this.compiler.compile(this.instancesAfterBevelVolumes(), this.buildCompileOptions());
     this.rebuildDirtyMeshChunks(liveDrag);
@@ -341,6 +343,37 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
     if (!liveDrag && !this.resultBuffer.wasLastWritePartial()) {
       this.forceFullResultGeometryUpload();
     }
+  }
+
+  /**
+   * Starts a live-drag compile in budgeted steps: the same work as
+   * compileResultGeometry(true), with the brush compiles spread over the
+   * slice's steps, then the remesh and the assembly as phases of their own.
+   *
+   * @param onDone Runs after the result was assembled.
+   * @returns The slice to step, or null when it already finished.
+   */
+  liveSliceBegin(onDone: () => void): SolidCompileSlice | null {
+    this.compiler.sliceDrain();
+    this.syncBrushesBeforeCompile(true);
+    const slice = this.compiler.sliceBegin(this.instancesAfterBevelVolumes(), this.buildCompileOptions());
+    if (!slice) {
+      this.rebuildDirtyMeshChunks(true);
+      this.assembleResultFromCompiler();
+      onDone();
+      return null;
+    }
+    slice.phaseAdd(() => this.rebuildDirtyMeshChunks(true));
+    slice.phaseAdd(() => {
+      this.assembleResultFromCompiler();
+      onDone();
+    });
+    return slice;
+  }
+
+  /** Finishes a running live slice now. */
+  liveSliceDrain(): void {
+    this.compiler.sliceDrain();
   }
 
   /**
@@ -370,6 +403,7 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
    * @param onProgress Optional compile progress 0..1.
    */
   async compileFullAsync(onProgress?: (ratio: number) => void): Promise<void> {
+    this.compiler.sliceDrain();
     await this.compiler.compileAsync(
       this.instancesAfterBevelVolumes(),
       { ...this.buildCompileOptions(), forceFull: true },

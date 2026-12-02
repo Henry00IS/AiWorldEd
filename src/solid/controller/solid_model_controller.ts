@@ -27,6 +27,7 @@ import {
 } from '@/solid/commands/brushes/command_solid_brushes_reorder.js';
 import { ManagerSelection } from '@/selection/object/manager_selection.js';
 import { SolidModel } from '@/solid/model/solid_model.js';
+import { SolidLiveSlicer } from '@/solid/controller/solid_live_slicer.js';
 import { SolidModelPanel } from '@/solid/ui/panel/solid_model_panel.js';
 import { SolidOperation, solidOperationToggleAdditiveSubtractive } from '@/solid/types/solid_operation.js';
 import { SolidBrushVisual } from '@/solid/model/solid_brush_visual.js';
@@ -91,6 +92,8 @@ export class SolidModelController {
   private builtLiveGeneration: number;
   /** Invalidates in-flight rAF callbacks superseded by a sync flush. */
   private liveFlushToken: number;
+  /** Budgeted live CSG runner while VR drives the frames, else null. */
+  private liveSlicer: SolidLiveSlicer | null = null;
   private onLiveGeometryUpdated: ((meshes: THREE.Mesh[]) => void) | null;
   /** Last solid model the user worked with, retained when selection is cleared. */
   private lastActiveModel: SolidModel | null;
@@ -733,6 +736,7 @@ export class SolidModelController {
    * @returns True when every selected mesh belongs to a solid model.
    */
   onTransformsCommitted(selectedMeshes: THREE.Mesh[], textureLocks?: TextureLockFlags): boolean {
+    this.liveSlicerStop();
     modifierBevelRefreshIfVolumesMoved(selectedMeshes, this.worldObject);
     // Invalidate any scheduled live rAF; commit will re-pull transforms and compile once.
     this.liveFlushToken += 1;
@@ -930,6 +934,7 @@ export class SolidModelController {
     this.liveRebuildQueued = false;
     const meshes = this.pendingLiveMeshes;
     if (!meshes || meshes.length === 0) return;
+    if (this.liveSlicer) return this.flushLiveRebuildSliced(this.liveSlicer, meshes);
     const generationAtStart = this.liveTransformGeneration;
     this.liveRebuildInProgress = true;
     const models = this.collectAffectedModels(meshes);
@@ -954,6 +959,59 @@ export class SolidModelController {
     if (this.liveTransformGeneration !== this.builtLiveGeneration) {
       this.scheduleLiveRebuild();
     }
+  }
+
+  /**
+   * Spreads live CSG over frames within a time budget (VR), or puts the
+   * one-piece live rebuild back.
+   *
+   * @param budgetMs CSG milliseconds per frame, or null for one piece.
+   */
+  setLiveBudget(budgetMs: number | null): void {
+    this.liveSlicerStop();
+    this.liveSlicer = budgetMs === null ? null : new SolidLiveSlicer(budgetMs);
+  }
+
+  /** Finishes the model a sliced live rebuild is compiling and drops the rest. */
+  private liveSlicerStop(): void {
+    if (!this.liveSlicer?.isRunning()) return;
+    this.liveSlicer.drain();
+    this.liveRebuildInProgress = false;
+  }
+
+  /**
+   * The live rebuild of flushLiveRebuild with each model's CSG spread over
+   * frames by the slicer.
+   *
+   * @param slicer Budgeted runner.
+   * @param meshes Meshes being transformed.
+   */
+  private flushLiveRebuildSliced(slicer: SolidLiveSlicer, meshes: THREE.Mesh[]): void {
+    const generationAtStart = this.liveTransformGeneration;
+    this.liveRebuildInProgress = true;
+    const locks = this.getTextureLockFlagsForActiveTransform();
+    const moved = modifierBevelLiveSelectionMovesVolumes(meshes)
+      ? modifierBevelLiveRefreshIfVolumesPosed(this.worldObject)
+      : [];
+    const prepare = (model: SolidModel): boolean => {
+      model.setUvStickToBrush(locks.positionLock || locks.stretchLock);
+      return model.prepareLiveBrushEdit(meshes, locks);
+    };
+    const models = [...this.collectAffectedModels(meshes)];
+    slicer.start(models, prepare, (updated) => this.liveSlicedDone(generationAtStart, [...moved, ...updated]));
+  }
+
+  /**
+   * Publishes a finished sliced live rebuild and catches up with newer samples.
+   *
+   * @param generationAtStart Sample generation the rebuild used.
+   * @param updated Updated result meshes.
+   */
+  private liveSlicedDone(generationAtStart: number, updated: THREE.Mesh[]): void {
+    this.liveRebuildInProgress = false;
+    this.builtLiveGeneration = generationAtStart;
+    if (updated.length > 0) this.onLiveGeometryUpdated?.(updated);
+    if (this.liveTransformGeneration !== this.builtLiveGeneration) this.scheduleLiveRebuild();
   }
 
   /**

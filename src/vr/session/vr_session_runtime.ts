@@ -17,6 +17,12 @@ import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import type { VrSessionBackend } from './vr_session_backend.js';
 
+/**
+ * CSG milliseconds a frame may carry while dragging in VR (the pump holds other
+ * work back past 4 ms).
+ */
+export const VR_LIVE_CSG_BUDGET_MS = 3;
+
 /** Longest frame step fed to the simulation (a hitch is not a teleport). */
 const VR_SESSION_MAX_STEP_SECONDS = 0.05;
 
@@ -75,6 +81,7 @@ export class VrSessionRuntime {
     this.spawnPlace();
     this.pump.install(this.host.targetWindow);
     this.host.desktopOverlaysShow?.(false);
+    this.host.liveCsgBudgetSet?.(VR_LIVE_CSG_BUDGET_MS);
     this.host.frameLoop.externalDriverBegin();
   }
 
@@ -201,6 +208,7 @@ export class VrSessionRuntime {
     this.lease.release();
     this.pump.uninstall();
     this.host.desktopOverlaysShow?.(true);
+    this.host.liveCsgBudgetSet?.(null);
     this.host.frameLoop.externalDriverEnd();
   }
 
