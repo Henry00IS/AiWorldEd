@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { PATH_ASSET_DEFAULT, pathAssetDecode, pathAssetEncode, type PathAsset } from '@/path/model/path_asset.js';
+import {
+  PATH_ASSET_DEFAULT,
+  PATH_ASSET_FROM_CENTER,
+  pathAssetDecode,
+  pathAssetEncode,
+  type PathAsset,
+} from '@/path/model/path_asset.js';
 import { pathAssetScriptPath } from '@/path/model/path_asset_script.js';
 import { pathReferenceRead } from '@/path/model/path_reference.js';
 import type { ModifierStackContext } from '@/modifier/stack/evaluate/modifier_stack_context.js';
@@ -12,7 +18,7 @@ import { solidScriptPathAssetFromStored } from '@/solid_script/language/solid_sc
 
 /** Where the copies of a Path Array go, or why only the original stays. */
 export interface ModifierStackArrayPathCopies {
-  /** Move of each copy after the original, in the frame of the array. */
+  /** Move of every object, the original first, in the frame of the array. */
   moves: THREE.Matrix4[];
   /** Why the path lays out no copies, or empty. */
   error: string;
@@ -44,8 +50,9 @@ export function modifierStackArrayPathText(parameters: Record<string, unknown>):
 }
 
 /**
- * Returns stored path text that reads as a path or a reference, or the first of
- * the candidates that does, or the default path.
+ * Returns the first of the candidates that reads as a path or a reference. Text
+ * that is no path gives the path a Path input reads for it; no text at all
+ * gives a new path from the centre.
  *
  * @param candidates Texts in order of preference.
  * @returns Path text.
@@ -55,7 +62,9 @@ export function modifierStackArrayPathTextValid(candidates: readonly unknown[]):
     (text): text is string =>
       typeof text === 'string' && (pathReferenceRead(text) !== null || pathAssetDecode(text) !== null),
   );
-  return valid ?? pathAssetEncode(PATH_ASSET_DEFAULT);
+  if (valid !== undefined) return valid;
+  const given = candidates.some((text) => typeof text === 'string' && text.trim() !== '');
+  return pathAssetEncode(given ? PATH_ASSET_DEFAULT : PATH_ASSET_FROM_CENTER);
 }
 
 /**
@@ -117,7 +126,7 @@ function modifierStackArrayPathCentred(
  *
  * @param request What the copies are laid out by.
  * @param asset Path around that centre.
- * @returns Move of each copy after the original.
+ * @returns Move of every object, the original first.
  */
 function modifierStackArrayPathScripted(request: ModifierStackArrayPathRequest, asset: PathAsset): THREE.Matrix4[] {
   return solidScriptArrayMatrices({
@@ -127,6 +136,7 @@ function modifierStackArrayPathScripted(request: ModifierStackArrayPathRequest, 
     axis: new THREE.Vector3(0, 1, 0),
     center: new THREE.Vector3(),
     angle: 0,
+    origin: new THREE.Vector3(),
     ...solidScriptArrayAlong(pathAssetScriptPath(asset)),
     align: request.parameters['align'] === true,
   });

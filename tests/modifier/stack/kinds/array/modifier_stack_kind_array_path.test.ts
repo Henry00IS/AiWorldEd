@@ -19,7 +19,12 @@ import { MODIFIER_STACK_PATH_INPUT } from '@/modifier/stack/kinds/generator/path
 import { CommandStack } from '@/commands/command_stack.js';
 import { ReplicaCollaborationScene } from '@/collaboration/sync/replica_collaboration_scene.js';
 import { TrackerCollaboration } from '@/collaboration/sync/tracker_collaboration_commit.js';
-import { PATH_ASSET_DEFAULT, pathAssetEncode, type PathAsset } from '@/path/model/path_asset.js';
+import {
+  PATH_ASSET_DEFAULT,
+  PATH_ASSET_FROM_CENTER,
+  pathAssetEncode,
+  type PathAsset,
+} from '@/path/model/path_asset.js';
 import { pathReferenceEncode } from '@/path/model/path_reference.js';
 import { HARNESS_SPEED_SKIPPED } from '../../../../harness_speed.js';
 import {
@@ -173,7 +178,7 @@ describe('Path Array modifier', () => {
     expect(kind.fields.map((field) => field.label)).toEqual(['Count', 'Path', 'Align']);
     const defaults = kind.normalizeParameters({});
     expect([defaults['count'], defaults['align']]).toEqual([3, false]);
-    expect(defaults['inputs']).toEqual({ Path: pathAssetEncode(PATH_ASSET_DEFAULT) });
+    expect(defaults['inputs']).toEqual({ Path: pathAssetEncode(PATH_ASSET_FROM_CENTER) });
     expect(`${kind.description} ${kind.fields.map((field) => field.hint ?? '').join(' ')}`).not.toMatch(
       /script|matri|Array Along Path|NaN/i,
     );

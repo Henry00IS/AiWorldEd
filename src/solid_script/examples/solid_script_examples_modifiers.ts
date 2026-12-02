@@ -475,21 +475,25 @@ export const SOLID_SCRIPT_EXAMPLE_PUSH_OUT_FACES: readonly SolidScriptLine[] = [
 /** Port of the Path Array modifier. */
 export const SOLID_SCRIPT_EXAMPLE_PATH_ARRAY: readonly SolidScriptLine[] = [
   ...solidScriptExampleNote(
-    'Path Array: repeats the solids it receives evenly along a path, from its start to its end.',
+    'Path Array: places the solids it receives evenly along a path, from its start to its end.',
   ),
   solidScriptExampleInput('Count', 'Count', '3', { label: 'Count', min: '1', max: '256' }),
   ...solidScriptExampleNote(
     'A Path Input is a path of its own, drawn in the scene with Edit, or a Path object of the scene picked by name.',
   ),
-  solidScriptExampleInput('Path', 'Path', '[-1, 0, 0], [1, 0, 0]', { label: 'Path' }),
+  solidScriptExampleInput('Path', 'Path', '[0, 0, 0], [4, 0, 0]', { label: 'Path' }),
   solidScriptExampleInput('Align', 'Switch', 'No', { label: 'Align' }),
-  ...solidScriptExampleNote(
-    'Copy 0 is the original: Input Objects writes the received solids Into [Copy], and Output keeps them where they are.',
-  ),
+  ...solidScriptExampleNote('Input Objects writes the received solids Into [Copy].'),
   solidScriptExampleLine('input_objects', { into: 'Copy' }),
-  solidScriptExampleLine('output', { of: '[Copy]' }),
   ...solidScriptExampleNote(
-    'Array Along Path adds the copies evenly along the Path. With Align on it turns them as the Path turns and rolls them by its twist.',
+    'Array Along Path puts the centre of [Copy] on the start of the Path and the copies evenly along it, all Into [Copies]. With Align on their fronts follow the Path and roll by its twist.',
   ),
-  solidScriptExampleLine('array_along_path', { count: '[Count]', path: '[Path]', align: '[Align]', of: '[Copy]' }),
+  solidScriptExampleLine('array_along_path', {
+    count: '[Count]',
+    path: '[Path]',
+    align: '[Align]',
+    of: '[Copy]',
+    into: 'Copies',
+  }),
+  solidScriptExampleLine('output', { of: '[Copies]' }),
 ];

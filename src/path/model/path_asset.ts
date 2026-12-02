@@ -71,6 +71,19 @@ export const PATH_ASSET_DEFAULT: PathAsset = {
 };
 
 /**
+ * Path a Path Array starts with: one straight stretch four metres long from the
+ * centre of what it repeats, so the first copy stays where it is.
+ */
+export const PATH_ASSET_FROM_CENTER: PathAsset = {
+  points: [
+    [0, 0, 0],
+    [4, 0, 0],
+  ],
+  segments: [{ kind: 'Straight' }],
+  closed: false,
+};
+
+/**
  * Returns how many stretches a path with a number of points has.
  *
  * @param count Point count.

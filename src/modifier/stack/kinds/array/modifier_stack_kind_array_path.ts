@@ -35,13 +35,13 @@ const MODIFIER_STACK_ARRAY_PATH_NO_LENGTH = 'The path has no length, so only the
 
 /** Placement of a Path Array, with where each copy goes. */
 interface ModifierStackArrayPathPlacement extends ModifierStackArrayPlacement {
-  /** Move of each copy after the original, in placement coordinates. */
+  /** Move of every object, the original first, in placement coordinates. */
   moves: readonly THREE.Matrix4[];
 }
 
 /** Evaluation plan of a Path Array, with where each copy goes. */
 interface ModifierStackArrayPathPlan extends ModifierStackArrayPlan {
-  /** Move of each copy after the original, in placement coordinates. */
+  /** Move of every object, the original first, in placement coordinates. */
   moves: readonly THREE.Matrix4[];
 }
 
@@ -160,6 +160,17 @@ export class ModifierStackKindArrayPath extends ModifierStackKindArray {
   }
 
   /**
+   * Moves the original to the start of the path.
+   *
+   * @param placement Shared placement data.
+   * @returns Placement-space operator, or null when the path lays out nothing.
+   */
+  protected override originalTransform(placement: ModifierStackArrayPlacement): THREE.Matrix4 | null {
+    const moves = 'moves' in placement ? (placement as ModifierStackArrayPathPlacement).moves : [];
+    return moves[0]?.clone() ?? null;
+  }
+
+  /**
    * Moves copy N to its spot along the path.
    *
    * @param index Copy index.
@@ -168,6 +179,6 @@ export class ModifierStackKindArrayPath extends ModifierStackKindArray {
    */
   protected copyTransform(index: number, placement: ModifierStackArrayPlacement): THREE.Matrix4 {
     const moves = 'moves' in placement ? (placement as ModifierStackArrayPathPlacement).moves : [];
-    return moves[index - 1]?.clone() ?? new THREE.Matrix4();
+    return moves[index]?.clone() ?? new THREE.Matrix4();
   }
 }

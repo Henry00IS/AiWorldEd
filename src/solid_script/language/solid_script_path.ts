@@ -42,7 +42,7 @@ function solidScriptPathSide(direction: THREE.Vector3): THREE.Vector3 {
  * @param ups For each stretch, the way the profile's up should face, or null.
  * @returns Unit side of each stretch.
  */
-function solidScriptPathSides(
+export function solidScriptPathSides(
   directions: readonly THREE.Vector3[],
   ups: readonly (THREE.Vector3 | null)[],
 ): THREE.Vector3[] {
@@ -68,7 +68,7 @@ function solidScriptPathSides(
  * @param closed True when the path loops.
  * @returns Direction of each stretch.
  */
-function solidScriptPathDirections(points: readonly THREE.Vector3[], closed: boolean): THREE.Vector3[] {
+export function solidScriptPathDirections(points: readonly THREE.Vector3[], closed: boolean): THREE.Vector3[] {
   const stretches = closed ? points.length : points.length - 1;
   return Array.from({ length: stretches }, (_, index) =>
     points[(index + 1) % points.length]!.clone().sub(points[index]!).normalize(),
@@ -286,7 +286,7 @@ export function solidScriptPathResampleEvery(path: readonly number[][], step: nu
  * Where a distance along a path falls: a stretch, numbered from 1, and how far
  * into it.
  */
-interface SolidScriptPathStop {
+export interface SolidScriptPathStop {
   /** Stretch holding the distance, numbered from 1. */
   stretch: number;
   /** How far into the stretch, from 0 to 1; 0 for a stretch with no length. */
@@ -300,7 +300,7 @@ interface SolidScriptPathStop {
  * @param targets Distances from the start, smallest first.
  * @returns Stretch and fraction of each distance.
  */
-function solidScriptPathStops(path: readonly number[][], targets: readonly number[]): SolidScriptPathStop[] {
+export function solidScriptPathStops(path: readonly number[][], targets: readonly number[]): SolidScriptPathStop[] {
   let stretch = 1;
   let walked = 0;
   const gapAt = (at: number): number => solidScriptPathGap(path[at - 1] ?? [], path[at] ?? []);
