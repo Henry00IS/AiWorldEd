@@ -26,6 +26,23 @@ const VR_POINTER_RANGE_METERS = 60;
 /** Laser length when it points at nothing. */
 const VR_POINTER_MISS_LENGTH_METERS = 6;
 
+/**
+ * Trigger travel (0 to 1) from which a controller's laser holds its aim until
+ * the press lands, so the pull's tip of the hand does not move the click.
+ */
+export const VR_POINTER_STEADY_TRIGGER = 0.08;
+
+/** Longest a half-pulled trigger holds the aim (seconds). */
+export const VR_POINTER_STEADY_SECONDS = 0.35;
+
+/**
+ * Hears where a laser click landed.
+ *
+ * @param hit Distance to what the laser hit (meters), or null for a miss.
+ * @param onPanel True when a key panel (the bench) took the laser.
+ */
+export type VrPointerClickListener = (hit: number | null, onPanel: boolean) => void;
+
 /** What the laser needs from the session besides the frame. */
 export interface VrPointerHost {
   /** Surface the laser drives. */
@@ -69,6 +86,11 @@ export class VrPointerFeature implements VrFeature {
   suppressClicks = false;
   /** Key panels the laser presses (the number pad, the bench); first wins a tie. */
   panels: VrPointerPanel[] = [];
+  /** Hears each finished left click, after the editor got its events. */
+  clickListener: VrPointerClickListener | null = null;
+  private aimRequest: VrPointerClickListener | null = null;
+  private steadySince: number | null = null;
+  private pressHit: number | null = null;
   private readonly driver: VrPointerDriver;
   private readonly smoothing = new VrPointerSmoothing();
   private readonly view: VrPointerView;
@@ -101,21 +123,132 @@ export class VrPointerFeature implements VrFeature {
   update(context: VrFrameContext): void {
     const hand = context.hands.main();
     if (!this.isAvailable(hand)) return this.off(hand);
-    this.aimRead(hand);
-    this.smoothing.update(this.rawOrigin, this.rawDirection, context.deltaSeconds);
+    this.aimUpdate(hand, context);
     const { origin, direction } = this.smoothing;
     const hit = this.driver.getIsPressed()
       ? this.driver.getPressDistance()
       : (context.world.raycastNearestDistance(origin, direction, VR_POINTER_RANGE_METERS) ?? null);
-    if (this.panelAim(context, hand, hit)) return;
+    if (this.panelAim(context, hand, hit)) return this.aimAnswer(null, true);
+    this.aimClick(context, hit);
     const pressed = this.pressedButton(hand);
     if (pressed === null && !this.driver.getIsPressed()) this.widgetHover(hand, origin, direction);
+    const isLeftRelease = this.isLeftRelease(pressed, hit);
     if (this.driver.update(origin, direction, pressed, hit, context.nowSeconds, this.modifiers))
       this.host.claimCamera();
+    if (isLeftRelease) this.clickHeard();
     this.ownerSync(hand, pressed);
     this.snapFeel(hand, pressed);
+    this.viewShow(context, pressed, hit);
+  }
+
+  /**
+   * Draws the laser.
+   *
+   * @param context Frame context.
+   * @param pressed Held button.
+   * @param hit Hit distance, or null.
+   */
+  private viewShow(context: VrFrameContext, pressed: VrPointerButton | null, hit: number | null): void {
+    const { origin, direction } = this.smoothing;
     context.rig.copyHeadWorldTo(this.head);
     this.view.show(origin, direction, hit ?? VR_POINTER_MISS_LENGTH_METERS, this.head, this.lookOf(pressed, hit));
+  }
+
+  /**
+   * Asks for one left click where the laser points next frame (the toolgun
+   * picks what it is fired at). A click on a key panel or with the laser off
+   * does not happen; the listener still hears it.
+   *
+   * @param listener Hears where it landed, after the editor got the click.
+   */
+  aimClickRequest(listener: VrPointerClickListener): void {
+    this.aimRequest = listener;
+  }
+
+  /**
+   * Reads the aim and smooths it, except while a controller's trigger is on its
+   * way down: then the aim holds still so the press lands where the laser
+   * pointed when the pull began.
+   *
+   * @param hand Laser hand.
+   * @param context Frame context.
+   */
+  private aimUpdate(hand: VrHand, context: VrFrameContext): void {
+    if (this.isSteadying(hand, context.nowSeconds)) return;
+    this.aimRead(hand);
+    this.smoothing.update(this.rawOrigin, this.rawDirection, context.deltaSeconds);
+  }
+
+  /**
+   * Tells whether the aim holds for a trigger pull this frame.
+   *
+   * @param hand Laser hand.
+   * @param now Time in seconds.
+   * @returns True while holding.
+   */
+  private isSteadying(hand: VrHand, now: number): boolean {
+    const trigger = hand.slot.input.values.trigger;
+    const isPulling = hand.slot.isController() && !this.driver.getIsPressed() && trigger > VR_POINTER_STEADY_TRIGGER;
+    if (!isPulling || !this.smoothing.hasAim()) {
+      this.steadySince = null;
+      return false;
+    }
+    this.steadySince ??= now;
+    return now - this.steadySince < VR_POINTER_STEADY_SECONDS;
+  }
+
+  /**
+   * Clicks for a pending request (when the laser hits something) and tells its
+   * listener where it landed.
+   *
+   * @param context Frame context.
+   * @param hit Hit distance, or null.
+   */
+  private aimClick(context: VrFrameContext, hit: number | null): void {
+    const listener = this.aimRequest;
+    if (!listener) return;
+    this.aimRequest = null;
+    const { origin, direction } = this.smoothing;
+    const after = (): void => listener(hit, false);
+    if (hit === null || !this.driver.click(origin, direction, hit, context.nowSeconds, after, this.modifiers))
+      listener(hit, false);
+  }
+
+  /**
+   * Answers a pending click request without clicking.
+   *
+   * @param hit Hit distance, or null.
+   * @param onPanel Whether a key panel took the laser.
+   */
+  private aimAnswer(hit: number | null, onPanel: boolean): void {
+    const listener = this.aimRequest;
+    this.aimRequest = null;
+    listener?.(hit, onPanel);
+  }
+
+  /**
+   * Notes where a left press began and tells whether this frame lets one go.
+   *
+   * @param pressed Button held this frame.
+   * @param hit Hit distance, or null.
+   * @returns True when a left press ends this frame.
+   */
+  private isLeftRelease(pressed: VrPointerButton | null, hit: number | null): boolean {
+    if (!this.driver.getIsPressed()) {
+      if (pressed === 0) this.pressHit = hit;
+      return false;
+    }
+    return pressed === null && this.driver.getButton() === 0;
+  }
+
+  /**
+   * Tells the click listener about a finished left click, after the release
+   * reached the editor.
+   */
+  private clickHeard(): void {
+    const listener = this.clickListener;
+    const pressHit = this.pressHit;
+    if (listener) this.driver.later(() => listener(pressHit, false));
   }
 
   /**
@@ -245,6 +378,7 @@ export class VrPointerFeature implements VrFeature {
    * @param hand Right hand.
    */
   private off(hand: VrHand): void {
+    this.aimAnswer(null, false);
     this.driver.cancel(this.modifiers);
     if (hand.owner === VR_POINTER_OWNER) hand.owner = null;
     this.isPressOnWidget = false;

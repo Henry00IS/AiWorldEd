@@ -81,6 +81,15 @@ export class VrPointerSmoothing {
     this.hasValue = true;
   }
 
+  /**
+   * Tells whether the laser has an aim yet (after a reset it has none).
+   *
+   * @returns True once updated.
+   */
+  hasAim(): boolean {
+    return this.hasValue;
+  }
+
   /** Forgets the aim (the next one is taken as is). */
   reset(): void {
     this.hasValue = false;

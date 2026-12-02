@@ -10,8 +10,33 @@ import {
 /** Field of view of the laser camera (degrees); narrow enough for precise drags. */
 export const VR_POINTER_CAMERA_FOV = 70;
 
-/** Cursor travel (CSS pixels) a press may wobble before it counts as a drag. */
+/**
+ * Cursor travel (CSS pixels) a press may always wobble before it counts as a
+ * drag.
+ */
 export const VR_POINTER_CLICK_SLOP_PIXELS = 6;
+
+/**
+ * Laser turn (degrees) a press may wobble before it counts as a drag. Pulling a
+ * trigger tips a controller a degree or two; a desktop viewport turns that into
+ * many pixels, and the editor would see a tiny drag (a box select of nothing)
+ * instead of a click.
+ */
+export const VR_POINTER_CLICK_SLOP_DEGREES = 2;
+
+/**
+ * Returns the cursor travel (CSS pixels) a press may wobble on a viewport of a
+ * given height before it counts as a drag.
+ *
+ * @param height Viewport height (CSS pixels).
+ * @param fov Vertical field of view (degrees).
+ * @returns Pixels.
+ */
+export function vrPointerClickSlopPixels(height: number, fov: number = VR_POINTER_CAMERA_FOV): number {
+  const focal = height / 2 / Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+  const angular = focal * Math.tan(THREE.MathUtils.degToRad(VR_POINTER_CLICK_SLOP_DEGREES));
+  return Math.max(VR_POINTER_CLICK_SLOP_PIXELS, angular);
+}
 
 /** Distance a press without a hit drags at (meters). */
 export const VR_POINTER_DEFAULT_DISTANCE = 3;
@@ -115,10 +140,65 @@ export class VrPointerDriver {
     modifiers?: VrPointerModifiers,
   ): boolean {
     if (!this.rectRead(seconds)) return false;
-    if (this.isPressed && pressed === null) this.up(modifiers);
+    if (this.isPressed && pressed === null) return this.release(modifiers);
     if (!this.isPressed) this.hover(origin, direction, modifiers);
     if (!this.isPressed && pressed !== null) this.down(pressed, hitDistance, modifiers);
     else if (this.isPressed) this.drag(origin, direction, modifiers);
+    return true;
+  }
+
+  /**
+   * Clicks once where the laser points (a press and release at the screen
+   * center), then runs a callback after the click's events reached the editor.
+   *
+   * @param origin Laser origin.
+   * @param direction Laser unit direction.
+   * @param hitDistance Hit distance, or null.
+   * @param seconds Time in seconds.
+   * @param after Runs after the click.
+   * @param modifiers Modifier keys.
+   * @returns False when the viewport has no size (nothing was clicked).
+   */
+  click(
+    origin: THREE.Vector3,
+    direction: THREE.Vector3,
+    hitDistance: number | null,
+    seconds: number,
+    after: () => void,
+    modifiers?: VrPointerModifiers,
+  ): boolean {
+    if (this.isPressed || !this.rectRead(seconds)) return false;
+    this.hoverOrigin.x = Number.NaN;
+    this.hover(origin, direction, modifiers);
+    this.down(0, hitDistance, modifiers);
+    this.up(modifiers);
+    this.later(after);
+    return true;
+  }
+
+  /**
+   * Runs work after the events sent so far (in the same deferred queue).
+   *
+   * @param run Work.
+   */
+  later(run: () => void): void {
+    const defer = this.surface.defer;
+    if (defer) defer(run);
+    else run();
+  }
+
+  /**
+   * Releases the button and leaves the camera where the press froze it for this
+   * frame: the release reaches the editor after the frame, and the editor picks
+   * what a click selects with the camera as it is then. Moving the camera to
+   * the hand's new aim in the same frame made a release after the slightest
+   * wobble pick past the object, so the click selected nothing.
+   *
+   * @param modifiers Modifier keys.
+   * @returns True (the camera stays placed by the laser).
+   */
+  private release(modifiers?: VrPointerModifiers): boolean {
+    this.up(modifiers);
     return true;
   }
 
@@ -138,6 +218,15 @@ export class VrPointerDriver {
    */
   getIsPressed(): boolean {
     return this.isPressed;
+  }
+
+  /**
+   * Returns the held (or last) button.
+   *
+   * @returns Button.
+   */
+  getButton(): VrPointerButton {
+    return this.button;
   }
 
   /**
@@ -229,7 +318,7 @@ export class VrPointerDriver {
     this.target.copy(origin).addScaledVector(direction, this.pressDistance);
     if (!vrPointerProject(this.surface.camera(), this.rect, this.target, this.scratch, this.client)) return;
     const wobble = Math.hypot(this.client.x - this.pressClient.x, this.client.y - this.pressClient.y);
-    if (!this.isDragging && wobble < VR_POINTER_CLICK_SLOP_PIXELS) return;
+    if (!this.isDragging && wobble < vrPointerClickSlopPixels(this.rect.height)) return;
     this.isDragging = true;
     this.send('pointermove', this.button, modifiers);
   }

@@ -36,6 +36,6 @@ describe('VrPointerDriver deferred dispatch', () => {
     driver.update(origin, direction, null, 2, 0.02, modifiers);
     expect(seen).toEqual([]);
     queue.forEach((run) => run());
-    expect(seen).toEqual(['pointermove+shift', 'pointerdown+shift', 'pointerup', 'pointermove']);
+    expect(seen).toEqual(['pointermove+shift', 'pointerdown+shift', 'pointerup']);
   });
 });
