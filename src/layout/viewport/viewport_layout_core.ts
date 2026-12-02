@@ -1377,7 +1377,10 @@ export abstract class ViewportLayoutCore {
       brushAdd: (shape) => this.solidModelController?.addBrush(shape),
       generatorAdd: (kind) => this.solidModelController?.addGenerator(kind),
       textures: () =>
-        this.textureBrowserController?.getLibrary().getEntries().map((entry) => ({ id: entry.id, name: entry.displayName })) ?? [],
+        this.textureBrowserController
+          ?.getLibrary()
+          .getEntries()
+          .map((entry) => ({ id: entry.id, name: entry.displayName, previewUrl: entry.previewObjectUrl })) ?? [],
       textureApply: (id) => this.textureBrowserController?.selectTexture(id),
       textureCurrent: () => this.textureBrowserController?.getLibrary().getSelectedId() ?? '',
       colorApply: (colorHex) => this.vrColorApply(colorHex),

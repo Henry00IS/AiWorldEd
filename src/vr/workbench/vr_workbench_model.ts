@@ -256,13 +256,21 @@ export class VrWorkbenchModel {
    * @param text Label text.
    * @param look Look.
    * @param swatch CSS color of a bar under the text (color tiles), or null.
+   * @param image Picture left of the text (texture tiles), or null.
    * @returns True when the label was painted (its texture uploads next render).
    */
-  buttonSet(index: number, text: string, look: VrWorkbenchButtonLook, swatch: string | null = null): boolean {
+  buttonSet(
+    index: number,
+    text: string,
+    look: VrWorkbenchButtonLook,
+    swatch: string | null = null,
+    image: CanvasImageSource | null = null,
+  ): boolean {
     const button = this.buttons[index];
     if (!button) return false;
     button.material.color.copy(this.colors[look]);
-    return button.label.draw(text, swatch === null ? VR_WORKBENCH_KEY_STYLES[look] : this.swatchStyle(look, swatch));
+    const style = swatch === null ? VR_WORKBENCH_KEY_STYLES[look] : this.swatchStyle(look, swatch);
+    return button.label.draw(text, style, image);
   }
 
   /**

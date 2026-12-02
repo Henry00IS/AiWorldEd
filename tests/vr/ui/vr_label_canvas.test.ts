@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { vrLabelArrowCorners, vrLabelFit, vrLabelLayout, vrLabelSplit } from '@/vr/ui/vr_label_canvas.js';
 
 describe('vrLabelSplit', () => {
@@ -73,5 +73,38 @@ describe('vrLabelLayout', () => {
     expect(vrLabelLayout(context, 'Extrude Region Along Normals', 384, 192, 0.44)).toBe(layout);
     expect(measures()).toBe(count);
     expect(vrLabelLayout(context, 'Move', 384, 192, 0.44).lines).toEqual(['Move']);
+  });
+});
+
+describe('VrLabelCanvas picture', () => {
+  it('paints a picture left of the text and repaints when the picture arrives', async () => {
+    const { VrLabelCanvas } = await import('@/vr/ui/vr_label_canvas.js');
+    const calls: { name: string; args: unknown[] }[] = [];
+    const context = new Proxy(
+      { font: '', fillStyle: '', textAlign: '', textBaseline: '', lineWidth: 0, strokeStyle: '' },
+      {
+        get(target, key) {
+          if (key in target) return target[key as keyof typeof target];
+          if (key === 'measureText') return (text: string) => ({ width: text.length * 10 });
+          return (...args: unknown[]) => calls.push({ name: String(key), args });
+        },
+        set(target, key, value) {
+          (target as Record<string, unknown>)[String(key)] = value;
+          return true;
+        },
+      },
+    );
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    const label = new VrLabelCanvas(400, 100);
+    expect(label.draw('Brick')).toBe(true);
+    expect(label.draw('Brick')).toBe(false);
+    const picture = {} as CanvasImageSource;
+    expect(label.draw('Brick', undefined, picture)).toBe(true);
+    const drawn = calls.find((call) => call.name === 'drawImage');
+    expect(drawn?.args.slice(1)).toEqual([14, 14, 72, 72]);
+    const text = calls.filter((call) => call.name === 'fillText').at(-1);
+    expect(Number(text?.args[1])).toBeGreaterThan(200);
+    spy.mockRestore();
+    label.dispose();
   });
 });

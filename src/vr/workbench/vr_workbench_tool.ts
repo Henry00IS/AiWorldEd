@@ -33,6 +33,8 @@ export interface VrWorkbenchTool {
   isOn?: () => boolean;
   /** CSS color of a bar under the label (color tiles). */
   swatch?: string;
+  /** Picture left of the label once loaded (texture tiles), or null meanwhile. */
+  thumbnail?: () => CanvasImageSource | null;
 }
 
 /**

@@ -22,7 +22,7 @@ function editHost(): Required<VrWorkbenchEditHost> {
     generatorAdd: vi.fn(),
     textures: () => [
       { id: 'checker', name: 'Checker' },
-      { id: 'brick', name: 'Brick' },
+      { id: 'brick', name: 'Brick', previewUrl: 'blob:brick' },
     ],
     textureApply: vi.fn(),
     textureCurrent: () => 'brick',
@@ -65,6 +65,7 @@ describe('vrWorkbenchCatalogEdit', () => {
     const textures = vrWorkbenchCatalogEdit(host).filter((tool) => tool.category === VR_WORKBENCH_TEXTURES);
     expect(textures.map((tool) => tool.label)).toEqual(['Checker', 'Brick']);
     expect(textures.map((tool) => tool.isOn?.())).toEqual([false, true]);
+    expect(textures.map((tool) => tool.thumbnail !== undefined)).toEqual([false, true]);
     textures[0]?.run();
     expect(host.textureApply).toHaveBeenCalledWith('checker');
   });

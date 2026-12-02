@@ -26,6 +26,9 @@ function vrLabelFont(context: CanvasRenderingContext2D, size: number): void {
   context.font = `600 ${size}px system-ui, sans-serif`;
 }
 
+/** Margin around a label's picture, as a share of the label height. */
+const VR_LABEL_IMAGE_MARGIN = 0.14;
+
 /** Smallest label font size in pixels. */
 const VR_LABEL_SIZE_MIN = 10;
 
@@ -231,6 +234,7 @@ export class VrLabelCanvas {
   readonly texture: THREE.CanvasTexture;
   private text = '';
   private styleKey = '';
+  private image: CanvasImageSource | null = null;
 
   /**
    * Creates a label.
@@ -252,17 +256,20 @@ export class VrLabelCanvas {
    *
    * @param text Text.
    * @param style Look.
+   * @param image Picture shown left of the text (a texture thumbnail), or
+   *   null.
    * @returns True when the canvas was painted (its texture uploads next
    *   render).
    */
-  draw(text: string, style: Readonly<VrLabelStyle> = VR_LABEL_TILE): boolean {
+  draw(text: string, style: Readonly<VrLabelStyle> = VR_LABEL_TILE, image: CanvasImageSource | null = null): boolean {
     const styleKey = `${style.background}|${style.color}|${style.size}|${style.accent ?? ''}|${style.edge ?? ''}`;
-    if (text === this.text && styleKey === this.styleKey) return false;
+    if (text === this.text && styleKey === this.styleKey && image === this.image) return false;
     this.text = text;
     this.styleKey = styleKey;
+    this.image = image;
     const context = this.canvas.getContext('2d');
     if (!context) return false;
-    this.paint(context, text, style);
+    this.paint(context, text, style, image);
     this.texture.needsUpdate = true;
     return true;
   }
@@ -274,19 +281,42 @@ export class VrLabelCanvas {
    * @param context Canvas context.
    * @param text Text.
    * @param style Look.
+   * @param image Picture left of the text, or null.
    */
-  private paint(context: CanvasRenderingContext2D, text: string, style: Readonly<VrLabelStyle>): void {
+  private paint(
+    context: CanvasRenderingContext2D,
+    text: string,
+    style: Readonly<VrLabelStyle>,
+    image: CanvasImageSource | null,
+  ): void {
     const { width, height } = this.canvas;
     context.clearRect(0, 0, width, height);
     this.paintFace(context, style);
     context.fillStyle = style.color;
     const turns = VR_LABEL_ARROW_TURNS[text];
     if (turns !== undefined) return this.paintArrow(context, turns);
+    const left = image ? this.paintImage(context, image) : 0;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    const layout = vrLabelLayout(context, text, width, height, style.size);
+    const layout = vrLabelLayout(context, text, width - left, height, style.size);
     vrLabelFont(context, layout.size);
-    layout.lines.forEach((line, index) => context.fillText(line, width / 2, height * (layout.heights[index] ?? 0.48)));
+    const center = left + (width - left) / 2;
+    layout.lines.forEach((line, index) => context.fillText(line, center, height * (layout.heights[index] ?? 0.48)));
+  }
+
+  /**
+   * Paints a square picture at the label's left end.
+   *
+   * @param context Canvas context.
+   * @param image Picture.
+   * @returns Width the picture takes, margins included.
+   */
+  private paintImage(context: CanvasRenderingContext2D, image: CanvasImageSource): number {
+    const height = this.canvas.height;
+    const margin = Math.round(height * VR_LABEL_IMAGE_MARGIN);
+    const side = height - margin * 2;
+    context.drawImage(image, margin, margin, side, side);
+    return side + margin * 2;
   }
 
   /**

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { vrWorkbenchThumbnails } from './vr_workbench_thumbnails.js';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import type { VrHand } from '@/vr/hands/vr_hand.js';
 import { VR_HAND_INDEX_TIP } from '@/vr/hands/vr_hand_joints.js';
@@ -328,6 +329,7 @@ export class VrWorkbenchFeature implements VrFeature {
         tool?.label ?? '',
         vrWorkbenchToolLook(tool, this.host.load.get()),
         tool?.swatch ?? null,
+        tool?.thumbnail?.() ?? null,
       );
     }
     if (role.kind === 'tab') {
@@ -343,6 +345,7 @@ export class VrWorkbenchFeature implements VrFeature {
     this.isDisposed = true;
     this.host.layer.helperRemove(this.model.root);
     this.model.dispose();
+    vrWorkbenchThumbnails.clear();
   }
 }
 

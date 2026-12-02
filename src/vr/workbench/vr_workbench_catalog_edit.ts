@@ -5,6 +5,7 @@ import type { ViewportToolbarOverlay } from '@/ui/viewport_chrome/viewport_toolb
 import { SOLID_BRUSH_SHAPE_LABELS, SOLID_BRUSH_SHAPES, type SolidBrushShape } from '@/solid/brush/solid_brush_shape.js';
 import { vrWorkbenchCatalogColors, type VrWorkbenchColorHost } from './vr_workbench_colors.js';
 import { vrWorkbenchCatalogSolid, type VrWorkbenchSolidHost } from './vr_workbench_solid.js';
+import { vrWorkbenchThumbnails } from './vr_workbench_thumbnails.js';
 import { vrWorkbenchToolId, type VrWorkbenchTool } from './vr_workbench_tool.js';
 import { vrWorkbenchCatalogTransform, type VrWorkbenchTransformHost } from './vr_workbench_transform.js';
 
@@ -46,6 +47,8 @@ export interface VrWorkbenchTexture {
   id: string;
   /** Name shown on the tile. */
   name: string;
+  /** URL of the texture file, for the tile's thumbnail. */
+  previewUrl?: string;
 }
 
 /** What the editing tabs need from the editor (each optional: tabs shrink). */
@@ -161,8 +164,8 @@ function vrWorkbenchShapeTools(host: VrWorkbenchEditHost): VrWorkbenchTool[] {
 }
 
 /**
- * Builds the Textures tab from the project's library (a disabled hint tile
- * while it is empty).
+ * Builds the Textures tab from the project's library, each tile with its
+ * texture's thumbnail (a disabled hint tile while the library is empty).
  *
  * @param host Editor.
  * @returns Tools.
@@ -176,14 +179,17 @@ function vrWorkbenchTextureTools(host: VrWorkbenchEditHost): VrWorkbenchTool[] {
     hint.isEnabled = () => false;
     return [hint];
   }
-  return textures.map((texture) =>
-    vrWorkbenchEditTool(
+  return textures.map((texture) => {
+    const tool = vrWorkbenchEditTool(
       VR_WORKBENCH_TEXTURES,
       texture.name,
       () => apply(texture.id),
       () => host.textureCurrent?.() === texture.id,
-    ),
-  );
+    );
+    const url = texture.previewUrl;
+    if (url) tool.thumbnail = () => vrWorkbenchThumbnails.get(url);
+    return tool;
+  });
 }
 
 /**
