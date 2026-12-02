@@ -128,12 +128,12 @@ describe('coplanar arrangement golden hashes', () => {
   for (const [name, specs] of Object.entries(SCENES)) {
     it(`${name} compiles to the recorded polygons`, () => {
       const hash = compiledHash(specs);
-      if (process.env.GOLDEN_PRINT) appendFileSync(process.env.GOLDEN_PRINT, `${name} ${hash}\n`);
+      if (process.env['GOLDEN_PRINT']) appendFileSync(process.env['GOLDEN_PRINT'], `${name} ${hash}\n`);
       else expect(hash).toBe(GOLDEN[name]);
     });
   }
 
   it('is deterministic across repeated builds', () => {
-    expect(compiledHash(SCENES.staircaseLine12!)).toBe(compiledHash(SCENES.staircaseLine12!));
+    expect(compiledHash(SCENES['staircaseLine12']!)).toBe(compiledHash(SCENES['staircaseLine12']!));
   });
 });
