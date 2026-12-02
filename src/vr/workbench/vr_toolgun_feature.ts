@@ -14,6 +14,12 @@ export type VrToolgunLaser = Pick<VrPointerFeature, 'emitter' | 'carrier' | 'sup
 /** Owner name of the hand holding the toolgun. */
 export const VR_TOOLGUN_OWNER = 'toolgun';
 
+/**
+ * Where the gun's handle sits in the grip space so the curled fingers of the
+ * drawn hand close around it (and the index finger lies on the trigger).
+ */
+const VR_TOOLGUN_HOLD_OFFSET = new THREE.Vector3(-0.022, 0, -0.021);
+
 /** Reach from the palm to the gun that picks it up (meters). */
 const VR_TOOLGUN_REACH = 0.13;
 
@@ -29,6 +35,7 @@ export class VrToolgunFeature implements VrFeature {
   private holder: VrHand | null = null;
   private version = -1;
   private readonly palm = new THREE.Vector3();
+  private readonly holdOffset = new THREE.Vector3();
   private readonly rest = new THREE.Vector3();
   private readonly restQuaternion = new THREE.Quaternion();
 
@@ -104,6 +111,7 @@ export class VrToolgunFeature implements VrFeature {
     const space = hand.slot.grip.visible || hand.slot.isSimulated ? hand.slot.grip : hand.slot.ray;
     space.getWorldPosition(root.position);
     space.getWorldQuaternion(root.quaternion);
+    root.position.add(this.holdOffset.copy(VR_TOOLGUN_HOLD_OFFSET).applyQuaternion(root.quaternion));
     const tool = this.load.get();
     this.pointer.suppressClicks = tool?.kind === 'action';
     if (!tool || tool.kind !== 'action' || !hand.select.wasPressed()) return;

@@ -166,7 +166,10 @@ describe('VrToolgunFeature', () => {
     fixture.frame(features);
     expect(action.run).toHaveBeenCalledOnce();
     expect(laser.suppressClicks).toBe(true);
-    expect(fixture.helpers.getObjectByName('VR Toolgun')?.position.toArray()).toEqual([0.3, 1.1, -0.2]);
+    const held = fixture.helpers.getObjectByName('VR Toolgun')?.position ?? new THREE.Vector3();
+    expect(held.x).toBeCloseTo(0.3 - 0.022);
+    expect(held.y).toBeCloseTo(1.1);
+    expect(held.z).toBeCloseTo(-0.2 - 0.021);
     fixture.buttons('right', { squeeze: 0, trigger: 0 });
     fixture.frame(features);
     expect(fixture.hands.right.owner).toBeNull();
