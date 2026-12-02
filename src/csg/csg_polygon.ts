@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FaceTextureMapping, cloneFaceTextureMapping } from '@/texture/uv/face_texture_mapping.js';
+import { CsgPolygonBounds } from './csg_polygon_bounds.js';
 
 /** Texture coordinate of one polygon corner. */
 export type CsgCornerUv = readonly [number, number];
@@ -15,6 +16,7 @@ export class CsgPolygon {
   private planeConstant: number;
   private surfaceMapping: FaceTextureMapping | null;
   private uvs: CsgCornerUv[] | null;
+  private bounds: CsgPolygonBounds | null = null;
 
   /**
    * Creates a polygon from three or more vertices that share a plane.
@@ -60,6 +62,17 @@ export class CsgPolygon {
    */
   getVertices(): THREE.Vector3[] {
     return this.vertices;
+  }
+
+  /**
+   * Returns a sphere around every corner, built on first use. Corners are never
+   * moved after construction, and flipping keeps their positions.
+   *
+   * @returns The polygon's bounding sphere.
+   */
+  getBounds(): CsgPolygonBounds {
+    if (!this.bounds) this.bounds = new CsgPolygonBounds(this.vertices);
+    return this.bounds;
   }
 
   /**
