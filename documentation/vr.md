@@ -82,9 +82,19 @@ The gestures never use a palm turned toward your face, which is the headset's ow
 
 ## Your arms
 
-Each hand shows a short sleeve, about 16 cm of forearm, that dissolves toward the elbow. The headset doesn't track elbows, so the editor estimates where the elbow hangs and points the forearm at it. The wrist bends at most 60°, so the forearm always runs back toward your body. When a fingertip presses a key or a button, it glows.
+Each hand shows a short sleeve, about 16 cm of forearm, that darkens into a soft cuff and fades out toward the elbow. The headset doesn't track elbows, so the editor estimates where the elbow hangs and points the forearm at it. The wrist bends at most 60°, so the forearm always runs back toward your body. When a fingertip presses a key or a button, it glows.
 
 **Debug Menu > VR > Full Arms** draws a guessed full arm instead, with an upper sleeve up to an estimated shoulder. It's for checking the arm estimate, is off by default, and isn't remembered.
+
+### How things look and sit in the room
+
+- **Lighting.** The editor lights the view from your eyes, which leaves anything held close looking flat. Hands, sleeves and the toolgun therefore get their own light: brighter from above and darker underneath, a soft key light from the same direction as the editor's sun light, a warm glow at the skin's edges where light passes through it, and a faint rim. It costs a few shader instructions and no extra lights.
+- **Contact shadows.** A soft shadow sits under each hand, the toolgun and every thrown toy, on the bench, an open pad, the level or the floor. It gets darker and tighter as the object comes down, and it falls slightly away from the key light so it shows beside the object, not hidden under it.
+- **Fingertip glow.** Over a bench or pad key, a small warm glow appears on the key under your index fingertip. It shrinks and brightens as the finger comes within 9 cm, so you can judge depth before you touch the key.
+
+### Toys
+
+The tennis ball bounces like a real one: dropped from 2.54 m it comes back to about 1.4 m, as the ITF rules ask. The big soccer ball bounces like a match ball: dropped from 2 m it comes back to about 1.2 m. A rolling ball slows steadily and stops, a spinning ball keeps its spin through the flight, and bounces get quieter as they get softer. These settings are the play-mode toys' own, so they apply on the desktop too.
 
 ## Comfort
 
