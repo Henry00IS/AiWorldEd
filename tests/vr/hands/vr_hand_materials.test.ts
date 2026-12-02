@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { vrHandSleeveBackFade, vrHandSleeveMaterial, vrHandSleeveNearFade } from '@/vr/hands/vr_hand_materials.js';
+import {
+  VR_HAND_SLEEVE_GRAINS_ALONG,
+  VR_HAND_SLEEVE_GRAINS_AROUND,
+  vrHandSleeveBackFade,
+  vrHandSleeveMaterial,
+  vrHandSleeveNearFade,
+} from '@/vr/hands/vr_hand_materials.js';
 
 /**
  * Builds a stand-in shader source with the chunks the fades patch.
@@ -21,9 +27,12 @@ describe('VR hand sleeve materials', () => {
     const shader = source();
     vrHandSleeveBackFade(shader);
     expect(shader.vertexShader).toContain('vSleeveAlong = position.y;');
+    expect(shader.vertexShader).toContain('vSleeveObject = position;');
     const fade = shader.fragmentShader.indexOf('1.0 - smoothstep(0.220, 0.470, vSleeveAlong)');
     expect(fade).toBeGreaterThan(0);
-    expect(shader.fragmentShader).toContain('gl_FragCoord');
+    expect(shader.fragmentShader).not.toContain('gl_FragCoord');
+    expect(shader.fragmentShader).toContain(`* ${VR_HAND_SLEEVE_GRAINS_AROUND}.0`);
+    expect(shader.fragmentShader).toContain(`vSleeveObject.y * ${VR_HAND_SLEEVE_GRAINS_ALONG}.0`);
     expect(shader.fragmentShader.indexOf('discard')).toBeLessThan(
       shader.fragmentShader.indexOf('#include <alphahash_fragment>'),
     );
