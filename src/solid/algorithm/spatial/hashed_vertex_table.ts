@@ -37,6 +37,8 @@ export class HashedVertexTable {
   private readonly bucketZ: number[] = [];
   private readonly buckets = new Map<number, number[]>();
   private queryLog: THREE.Vector3[] | null = null;
+  /** Vertex appended to the query log last; asking for it again adds nothing. */
+  private lastLogged: THREE.Vector3 | null = null;
   private readonly cellSize: number;
   private readonly bucketSize: number;
   private readonly sqrEqualEpsilon: number;
@@ -70,18 +72,23 @@ export class HashedVertexTable {
     const closestIndex = this.findClosestIndex(point);
     const index = closestIndex >= 0 ? closestIndex : this.insertNewVertex(point);
     const stored = this.vertices[index];
-    if (this.queryLog && stored) this.queryLog.push(stored);
+    if (this.queryLog && stored && stored !== this.lastLogged) {
+      this.lastLogged = stored;
+      this.queryLog.push(stored);
+    }
     return index;
   }
 
   /**
    * Installs or removes a log that receives the stored vertex every {@link add}
-   * call resolves to, in call order.
+   * call resolves to, in call order; a call that resolves to the vertex the
+   * previous call resolved to is not logged again.
    *
    * @param log Array to append to, or null to stop logging.
    */
   setQueryLog(log: THREE.Vector3[] | null): void {
     this.queryLog = log;
+    this.lastLogged = log && log.length > 0 ? (log[log.length - 1] ?? null) : null;
   }
 
   /**

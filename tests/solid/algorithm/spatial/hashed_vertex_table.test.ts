@@ -98,17 +98,18 @@ describe('HashedVertexTable', () => {
 
 /** Replay helpers: query log, unwelded append and vertex slices. */
 describe('HashedVertexTable replay helpers', () => {
-  it('logs the stored vertex each add resolves to', () => {
+  it('logs the stored vertex each add resolves to, leaving out a repeat of the previous one', () => {
     const table = new HashedVertexTable();
     const log: THREE.Vector3[] = [];
     table.setQueryLog(log);
     table.add(new THREE.Vector3(1, 0, 0));
     table.add(new THREE.Vector3(1 + SOLID_VERTEX_EQUAL_EPSILON * 0.2, 0, 0));
+    table.add(new THREE.Vector3(2, 0, 0));
+    table.add(new THREE.Vector3(1, 0, 0));
     table.setQueryLog(null);
     table.add(new THREE.Vector3(5, 0, 0));
-    expect(log.length).toBe(2);
-    expect(log[0]).toBe(log[1]);
-    expect(log[0]?.x).toBe(1);
+    expect(log.map((vertex) => vertex.x)).toEqual([1, 2, 1]);
+    expect(log[0]).toBe(log[2]);
   });
 
   it('appends unwelded vertices in order and slices them back', () => {
