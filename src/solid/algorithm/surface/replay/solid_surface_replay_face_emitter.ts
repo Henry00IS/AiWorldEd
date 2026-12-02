@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { PreparedBrush } from '@/solid/algorithm/compile/solid_compile_types.js';
 import type { SolidCompiledPolygon } from '@/solid/algorithm/compile/solid_compiled_polygon.js';
 import { SolidAlgorithmFaceRoutePlan } from '@/solid/algorithm/routing/solid_algorithm_face_route_plan.js';
-import { SolidFragmentClassificationMemo } from '@/solid/algorithm/compile/solid_fragment_classification_memo.js';
+import {
+  SolidFragmentClassificationMemo,
+  SolidFragmentMemoInterner,
+} from '@/solid/algorithm/compile/solid_fragment_classification_memo.js';
 import type { SolidFragmentFinalizer } from '@/solid/algorithm/compile/solid_fragment_finalizer.js';
 import { SOLID_SQR_VERTEX_EQUAL_EPSILON } from '@/solid/algorithm/math/solid_math_constants.js';
 import type { HashedVertexTable } from '@/solid/algorithm/spatial/hashed_vertex_table.js';
@@ -47,6 +50,11 @@ const SOLID_SURFACE_REPLAY_WELD_REACH = Math.sqrt(SOLID_SQR_VERTEX_EQUAL_EPSILON
 export class SolidSurfaceReplayFaceEmitter {
   private readonly finalizer: SolidFragmentFinalizer;
   private readonly vertexDifference = new SolidSurfaceReplayVertexDifference();
+  /**
+   * Shares memo entry lists between the fragments of the subject being
+   * compiled.
+   */
+  private readonly memoInterner = new SolidFragmentMemoInterner();
 
   /**
    * Creates a face emitter.
@@ -64,11 +72,13 @@ export class SolidSurfaceReplayFaceEmitter {
    */
   compileAllFaces(context: SolidSurfaceReplayBrushContext): void {
     this.vertexDifference.clear();
+    this.memoInterner.clear();
     const faceCount = context.subject.brush.faces.length;
     const loopsByFace = this.groupLoopsByFace(context.subjectLoops, faceCount);
     for (let faceIndex = 0; faceIndex < faceCount; faceIndex++) {
       this.compileOneFace(context, faceIndex, loopsByFace[faceIndex] ?? []);
     }
+    this.memoInterner.clear();
   }
 
   /**
@@ -501,7 +511,7 @@ export class SolidSurfaceReplayFaceEmitter {
     const category = this.finalizer
       .getRouter()
       .routeFragmentWithPlan(vertices, facePlane.normal, context.prepared, record.routePlan, classificationMemo);
-    classificationMemo.seal();
+    classificationMemo.seal(this.memoInterner);
     const routingTable = record.routePlan.table;
     const compiled = this.buildPolygonForCategory(context, vertices, facePlane, surfaceIndex, category);
     record.fragments.push({ vertices, classificationMemo, routingTable, category, compiled });

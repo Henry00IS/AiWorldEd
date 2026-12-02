@@ -6,6 +6,65 @@ const SOLID_FRAGMENT_MEMO_CATEGORY_BITS = 3;
 const SOLID_FRAGMENT_MEMO_CATEGORY_MASK = (1 << SOLID_FRAGMENT_MEMO_CATEGORY_BITS) - 1;
 
 /**
+ * Hands out one shared entry list per distinct memo content. Fragments of the
+ * same brush overwhelmingly consult the same peers with the same results, so
+ * sealed memos that share a list hold a fraction of the numbers. Lists it hands
+ * out are immutable; a memo copies its list before changing it. The owner
+ * clears the table when its scope (one subject brush compile) ends, which
+ * releases lists no memo uses any more.
+ */
+export class SolidFragmentMemoInterner {
+  private readonly listsByHash = new Map<number, number[][]>();
+
+  /**
+   * Returns the shared list holding exactly the first `count` numbers of a
+   * list, creating it on first sight.
+   *
+   * @param source List holding the entries (its length may exceed `count`).
+   * @param count Used entries of the list.
+   * @returns Shared immutable list of exactly `count` entries.
+   */
+  intern(source: readonly number[], count: number): number[] {
+    let hash = count;
+    for (let slot = 0; slot < count; slot++) {
+      hash = (Math.imul(hash, 31) + source[slot]!) | 0;
+    }
+    const bucket = this.listsByHash.get(hash);
+    if (bucket) {
+      for (const candidate of bucket) {
+        if (SolidFragmentMemoInterner.sameEntries(candidate, source, count)) {
+          return candidate;
+        }
+      }
+    }
+    const created = source.slice(0, count);
+    if (bucket) {
+      bucket.push(created);
+    } else {
+      this.listsByHash.set(hash, [created]);
+    }
+    return created;
+  }
+
+  /** Forgets every shared list. Memos that use one keep it. */
+  clear(): void {
+    this.listsByHash.clear();
+  }
+
+  private static sameEntries(candidate: readonly number[], source: readonly number[], count: number): boolean {
+    if (candidate.length !== count) {
+      return false;
+    }
+    for (let slot = 0; slot < count; slot++) {
+      if (candidate[slot] !== source[slot]) {
+        return false;
+      }
+    }
+    return true;
+  }
+}
+
+/**
  * Remembers how one fragment centroid classified against peer brushes, keyed by
  * prepared index. Every remembered category is valid for the peer geometry the
  * peer has now: the caller must {@link forgetPeers} the peers whose geometry
@@ -30,6 +89,11 @@ export class SolidFragmentClassificationMemo {
   private entryCount = 0;
   private usesScratch: boolean;
   private sealed = false;
+  /**
+   * Whether the entry list is shared with other memos and must be copied before
+   * a change.
+   */
+  private sharedEntries = false;
 
   /**
    * Creates an empty memo. While no other memo is being filled it records into
@@ -47,10 +111,19 @@ export class SolidFragmentClassificationMemo {
     }
   }
 
-  /** Switches the memo from first-time filling to answering lookups. */
-  seal(): void {
+  /**
+   * Switches the memo from first-time filling to answering lookups.
+   *
+   * @param interner Optional table to share the entry list through.
+   */
+  seal(interner?: SolidFragmentMemoInterner): void {
     if (this.usesScratch) {
-      this.entries = this.entries.slice(0, this.entryCount);
+      if (interner) {
+        this.entries = interner.intern(this.entries, this.entryCount);
+        this.sharedEntries = true;
+      } else {
+        this.entries = this.entries.slice(0, this.entryCount);
+      }
       SolidFragmentClassificationMemo.scratchInUse = false;
       this.usesScratch = false;
     }
@@ -84,6 +157,7 @@ export class SolidFragmentClassificationMemo {
   remember(peerIndex: number, category: SurfaceCategory): void {
     const existing = this.sealed ? this.slotOf(peerIndex) : -1;
     const packed = (peerIndex << SOLID_FRAGMENT_MEMO_CATEGORY_BITS) | category;
+    this.ownEntries();
     if (existing >= 0) {
       this.entries[existing] = packed;
       return;
@@ -101,14 +175,22 @@ export class SolidFragmentClassificationMemo {
     if (peerIndices.length === 0 || this.entryCount === 0) {
       return;
     }
-    let kept = 0;
+    let first = -1;
     for (let slot = 0; slot < this.entryCount; slot++) {
+      if (peerIndices.includes(this.entries[slot]! >> SOLID_FRAGMENT_MEMO_CATEGORY_BITS)) {
+        first = slot;
+        break;
+      }
+    }
+    if (first < 0) {
+      return;
+    }
+    this.ownEntries();
+    let kept = first;
+    for (let slot = first + 1; slot < this.entryCount; slot++) {
       const entry = this.entries[slot]!;
       if (peerIndices.includes(entry >> SOLID_FRAGMENT_MEMO_CATEGORY_BITS)) continue;
       this.entries[kept++] = entry;
-    }
-    if (kept === this.entryCount) {
-      return;
     }
     this.entryCount = kept;
     if (!this.usesScratch) {
@@ -129,6 +211,14 @@ export class SolidFragmentClassificationMemo {
       }
     }
     return false;
+  }
+
+  /** Copies a shared entry list so this memo may change it. */
+  private ownEntries(): void {
+    if (this.sharedEntries) {
+      this.entries = this.entries.slice(0, this.entryCount);
+      this.sharedEntries = false;
+    }
   }
 
   /**

@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { SolidFragmentClassificationMemo } from '@/solid/algorithm/compile/solid_fragment_classification_memo.js';
+import {
+  SolidFragmentClassificationMemo,
+  SolidFragmentMemoInterner,
+} from '@/solid/algorithm/compile/solid_fragment_classification_memo.js';
 import { SurfaceCategory } from '@/solid/types/surface_category.js';
 
 /** SolidFragmentClassificationMemo remembers peer categories of one fragment. */
@@ -81,5 +84,91 @@ describe('SolidFragmentClassificationMemo', () => {
     expect(outer.categoryFor(3)).toBe(SurfaceCategory.Aligned);
     expect(inner.consultedAny([1, 3])).toBe(false);
     expect(inner.categoryFor(2)).toBe(SurfaceCategory.Outside);
+  });
+
+  describe('shared entry lists', () => {
+    const sealed = (interner: SolidFragmentMemoInterner, entries: [number, SurfaceCategory][]) => {
+      const memo = new SolidFragmentClassificationMemo();
+      for (const [peer, category] of entries) memo.remember(peer, category);
+      memo.seal(interner);
+      return memo;
+    };
+    const entriesOf = (memo: SolidFragmentClassificationMemo) => (memo as unknown as { entries: number[] }).entries;
+
+    it('shares one list between memos with identical content', () => {
+      const interner = new SolidFragmentMemoInterner();
+      const first = sealed(interner, [
+        [3, SurfaceCategory.Inside],
+        [9, SurfaceCategory.Outside],
+      ]);
+      const second = sealed(interner, [
+        [3, SurfaceCategory.Inside],
+        [9, SurfaceCategory.Outside],
+      ]);
+      const other = sealed(interner, [
+        [3, SurfaceCategory.Outside],
+        [9, SurfaceCategory.Outside],
+      ]);
+      expect(entriesOf(second)).toBe(entriesOf(first));
+      expect(entriesOf(other)).not.toBe(entriesOf(first));
+      expect(second.categoryFor(9)).toBe(SurfaceCategory.Outside);
+      expect(other.categoryFor(3)).toBe(SurfaceCategory.Outside);
+    });
+
+    it('does not confuse a prefix with a longer list', () => {
+      const interner = new SolidFragmentMemoInterner();
+      const short = sealed(interner, [[1, SurfaceCategory.Inside]]);
+      const long = sealed(interner, [
+        [1, SurfaceCategory.Inside],
+        [2, SurfaceCategory.Inside],
+      ]);
+      expect(short.consultedAny([2])).toBe(false);
+      expect(long.consultedAny([2])).toBe(true);
+    });
+
+    it('copies the shared list before remember or forgetPeers change one memo', () => {
+      const interner = new SolidFragmentMemoInterner();
+      const a = sealed(interner, [
+        [1, SurfaceCategory.Inside],
+        [2, SurfaceCategory.Outside],
+        [3, SurfaceCategory.Inside],
+      ]);
+      const b = sealed(interner, [
+        [1, SurfaceCategory.Inside],
+        [2, SurfaceCategory.Outside],
+        [3, SurfaceCategory.Inside],
+      ]);
+      const c = sealed(interner, [
+        [1, SurfaceCategory.Inside],
+        [2, SurfaceCategory.Outside],
+        [3, SurfaceCategory.Inside],
+      ]);
+      a.forgetPeers([2]);
+      b.remember(2, SurfaceCategory.Inside);
+      b.remember(7, SurfaceCategory.Outside);
+      a.forgetPeers([99]);
+      expect(a.categoryFor(2)).toBeUndefined();
+      expect(a.categoryFor(3)).toBe(SurfaceCategory.Inside);
+      expect(b.categoryFor(2)).toBe(SurfaceCategory.Inside);
+      expect(b.categoryFor(7)).toBe(SurfaceCategory.Outside);
+      expect(c.categoryFor(2)).toBe(SurfaceCategory.Outside);
+      expect(c.categoryFor(7)).toBeUndefined();
+      expect(c.consultedAny([1, 2, 3])).toBe(true);
+      const d = sealed(interner, [
+        [1, SurfaceCategory.Inside],
+        [2, SurfaceCategory.Outside],
+        [3, SurfaceCategory.Inside],
+      ]);
+      expect(d.categoryFor(2)).toBe(SurfaceCategory.Outside);
+      expect(d.consultedAny([7])).toBe(false);
+    });
+
+    it('does not change a shared list when forgetting a peer it never consulted', () => {
+      const interner = new SolidFragmentMemoInterner();
+      const a = sealed(interner, [[1, SurfaceCategory.Inside]]);
+      const b = sealed(interner, [[1, SurfaceCategory.Inside]]);
+      a.forgetPeers([5]);
+      expect(entriesOf(a)).toBe(entriesOf(b));
+    });
   });
 });
