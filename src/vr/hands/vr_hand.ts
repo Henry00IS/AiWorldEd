@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import type { VrHandSlot } from '@/vr/input/vr_hand_slot.js';
 import { VrInputLatch } from '@/vr/input/vr_input_latch.js';
+import { vrInputSettings, type VrInputSettings } from '@/vr/input/vr_input_settings.js';
 import { vrHandGestureFist, vrHandGesturePinch } from './vr_hand_gestures.js';
 import { VR_HAND_MIDDLE_PROXIMAL, VR_HAND_WRIST } from './vr_hand_joints.js';
 import { VrHandPose, vrHandAffineWrite } from './vr_hand_pose.js';
@@ -41,10 +42,12 @@ export class VrHand {
    *
    * @param slot Input slot of the hand.
    * @param layer Helper layer for the drawn hand.
+   * @param settings Input choices (finger gestures on controllers).
    */
   constructor(
     readonly slot: VrHandSlot,
     layer: PlayerHelperLayer,
+    private readonly settings: VrInputSettings = vrInputSettings,
   ) {
     this.view = new VrHandView(layer, slot.handedness);
   }
@@ -114,11 +117,13 @@ export class VrHand {
   }
 
   /**
-   * Merges buttons and gestures into select and grab (gestures are ignored
-   * while the session is not focused: a pinch then belongs to the system).
+   * Merges buttons and gestures into select and grab. Gestures act only for
+   * bare hands (or on controllers when switched on), so a curled hand on a
+   * finger-tracking controller does not grab. They are also ignored while the
+   * session is not focused (a pinch then belongs to the system).
    */
   private actionsUpdate(): void {
-    const tracked = this.pose.source === 'tracked' && !this.slot.isInputBlurred();
+    const tracked = this.isGestureInput() && !this.slot.isInputBlurred();
     this.isPinching = tracked && vrHandGesturePinch(this.pose, this.isPinching);
     this.isFist = tracked && !this.isPinching && vrHandGestureFist(this.pose, this.isFist);
     this.select.set(this.isPinching || this.slot.input.isHeld('trigger'));
@@ -132,6 +137,17 @@ export class VrHand {
    */
   isTracked(): boolean {
     return this.pose.source === 'tracked';
+  }
+
+  /**
+   * Tells whether finger gestures act for this hand: tracked fingers of a bare
+   * hand, or of a controller when gestures on controllers are switched on.
+   *
+   * @returns True when gestures act.
+   */
+  isGestureInput(): boolean {
+    if (!this.isTracked()) return false;
+    return !this.slot.isController() || this.settings.isControllerGesturesOn();
   }
 
   /**

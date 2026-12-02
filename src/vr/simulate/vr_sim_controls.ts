@@ -1,4 +1,4 @@
-import type { VrInputValues } from '@/vr/input/vr_input_hand.js';
+import { vrInputValuesIdle, type VrInputValues } from '@/vr/input/vr_input_hand.js';
 import type { VrSimInput } from './vr_sim_input.js';
 
 /** Button values of both simulated controllers, reused every frame. */
@@ -13,16 +13,7 @@ export interface VrSimControllerValues {
  * @returns Values.
  */
 function vrSimValuesIdle(): VrInputValues {
-  return {
-    trigger: 0,
-    squeeze: 0,
-    stickX: 0,
-    stickY: 0,
-    stickPressed: false,
-    primaryPressed: false,
-    secondaryPressed: false,
-    thumbTouching: false,
-  };
+  return vrInputValuesIdle();
 }
 
 /**

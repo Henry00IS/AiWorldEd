@@ -1,6 +1,7 @@
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import type { VrHandSlots } from '@/vr/input/vr_hand_slots.js';
 import type { VrHandedness } from '@/vr/input/vr_hand_slot.js';
+import { vrInputSettings, type VrInputSettings } from '@/vr/input/vr_input_settings.js';
 import * as THREE from 'three';
 import { VrHand } from './vr_hand.js';
 import { vrHandArmDebug } from './vr_hand_arm_debug.js';
@@ -29,8 +30,13 @@ export class VrHands {
    *
    * @param slots Input slots.
    * @param layer Helper layer.
+   * @param settings Input choices (the dominant hand).
    */
-  constructor(slots: VrHandSlots, layer: PlayerHelperLayer) {
+  constructor(
+    slots: VrHandSlots,
+    layer: PlayerHelperLayer,
+    private readonly settings: VrInputSettings = vrInputSettings,
+  ) {
     this.left = new VrHand(slots.left, layer);
     this.right = new VrHand(slots.right, layer);
     this.both = [this.left, this.right];
@@ -52,6 +58,24 @@ export class VrHands {
    * @param hand A hand.
    * @returns The other one.
    */
+  /**
+   * Returns the dominant hand (laser, toolgun, teleport and turn).
+   *
+   * @returns Hand.
+   */
+  main(): VrHand {
+    return this.get(this.settings.getDominant());
+  }
+
+  /**
+   * Returns the other hand (walks, jumps, grapples).
+   *
+   * @returns Hand.
+   */
+  off(): VrHand {
+    return this.settings.getDominant() === 'left' ? this.right : this.left;
+  }
+
   other(hand: VrHand): VrHand {
     return hand === this.left ? this.right : this.left;
   }

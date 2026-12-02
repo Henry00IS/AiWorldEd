@@ -109,12 +109,12 @@ export class VrLocomotion {
   update(rig: VrRig, hands: VrHandSlots, world: PlayerCollisionWorld, deltaSeconds: number): void {
     this.teleportUpdate(rig, hands, world);
     this.snapTurnUpdate(rig, hands);
-    const left = hands.left.input;
+    const left = hands.off().input;
     const stickX = this.isLocked ? 0 : left.values.stickX;
     const stickY = this.isLocked ? 0 : left.values.stickY;
     const jump = left.isHeld('primary');
     this.body.controls.set(stickX, stickY, left.isHeld('stick'), jump && !this.isLocked);
-    this.body.steerYawSet(this.steerYawRead(hands.left));
+    this.body.steerYawSet(this.steerYawRead(hands.off()));
     this.body.update(rig, world, deltaSeconds);
   }
 
@@ -140,7 +140,7 @@ export class VrLocomotion {
    * @param world Level collision.
    */
   private teleportUpdate(rig: VrRig, hands: VrHandSlots, world: PlayerCollisionWorld): void {
-    const right = hands.right;
+    const right = hands.main();
     if (this.isLocked || !right.isConnected()) return this.teleport.cancel();
     right.copyRayOriginTo(this.origin);
     right.copyRayDirectionTo(this.direction);
@@ -155,7 +155,7 @@ export class VrLocomotion {
    * @param hands Hands.
    */
   private snapTurnUpdate(rig: VrRig, hands: VrHandSlots): void {
-    const turn = this.snapTurn.update(hands.right.input.values.stickX, this.teleport.getIsAiming());
+    const turn = this.snapTurn.update(hands.main().input.values.stickX, this.teleport.getIsAiming());
     if (turn !== 0) this.turnBy(rig, turn);
   }
 

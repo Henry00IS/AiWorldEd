@@ -1,6 +1,8 @@
 import type * as THREE from 'three';
 import type { VrRig } from '@/vr/rig/vr_rig.js';
+import { vrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.js';
 import { VrHandSlot, type VrHandedness } from './vr_hand_slot.js';
+import { vrInputSettings, type VrInputSettings } from './vr_input_settings.js';
 
 /** Controller indices the renderer offers (two hands). */
 const VR_HAND_SLOT_INDICES = [0, 1] as const;
@@ -26,8 +28,13 @@ export class VrHandSlots {
    *
    * @param left Left hand.
    * @param right Right hand.
+   * @param settings Input choices (the dominant hand).
    */
-  constructor(left: VrHandSlot, right: VrHandSlot) {
+  constructor(
+    left: VrHandSlot,
+    right: VrHandSlot,
+    private readonly settings: VrInputSettings = vrInputSettings,
+  ) {
     this.left = left;
     this.right = right;
     this.pair = [left, right];
@@ -48,6 +55,24 @@ export class VrHandSlots {
    *
    * @returns Left and right.
    */
+  /**
+   * Returns the dominant hand (laser, toolgun, teleport and turn).
+   *
+   * @returns Slot.
+   */
+  main(): VrHandSlot {
+    return this.get(this.settings.getDominant());
+  }
+
+  /**
+   * Returns the other hand (walks, jumps, grapples).
+   *
+   * @returns Slot.
+   */
+  off(): VrHandSlot {
+    return this.settings.getDominant() === 'left' ? this.right : this.left;
+  }
+
   both(): readonly VrHandSlot[] {
     return this.pair;
   }
@@ -107,6 +132,7 @@ export class VrHandSlots {
     source: XRInputSource,
     spaces: { ray: THREE.Object3D; grip: THREE.Object3D; hand: THREE.Object3D },
   ): void {
+    vrBreadcrumbs.add(`input connected: ${vrHandSlotsDescribe(source)}`);
     if (source.handedness !== 'left' && source.handedness !== 'right') return;
     this.get(source.handedness).bind(source, spaces);
   }
@@ -159,4 +185,21 @@ export class VrHandSlots {
     this.unbinders.forEach((unbind) => unbind());
     this.unbinders.length = 0;
   }
+}
+
+/**
+ * Describes an input source for the breadcrumbs: handedness, profiles, finger
+ * joints and the gamepad's buttons and axes.
+ *
+ * @param source Input source.
+ * @returns E.g. "right, profiles valve-index
+ *   generic-trigger-squeeze-touchpad-thumbstick, finger joints yes, gamepad
+ *   xr-standard 5 buttons 4 axes".
+ */
+export function vrHandSlotsDescribe(source: XRInputSource): string {
+  const profiles = [...(source.profiles ?? [])].join(' ') || 'none';
+  const joints = source.hand ? 'yes' : 'no';
+  const pad = source.gamepad;
+  const gamepad = pad ? `${pad.mapping || 'no mapping'} ${pad.buttons.length} buttons ${pad.axes.length} axes` : 'none';
+  return `${source.handedness}, profiles ${profiles}, finger joints ${joints}, gamepad ${gamepad}`;
 }

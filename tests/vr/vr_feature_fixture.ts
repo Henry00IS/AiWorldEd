@@ -87,6 +87,15 @@ export class VrFeatureFixture {
   }
 
   /**
+   * Makes a simulated hand stand for a bare tracked hand (gestures act).
+   *
+   * @param handedness Hand.
+   */
+  bareHand(handedness: VrHandedness): void {
+    this.slots.get(handedness).isSimulatedBareHand = true;
+  }
+
+  /**
    * Sets a hand's buttons for the next frame.
    *
    * @param handedness Hand.

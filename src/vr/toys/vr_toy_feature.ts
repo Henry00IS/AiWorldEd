@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { PhysicsToyKind } from '@/physics/ball/physics_ball_constants.js';
 import type { PlayerBallSystem } from '@/player/ball/player_ball_system.js';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
-import { playerToyMesh, playerToyMeshDispose } from '@/player/toy/player_toy_models.js';
+import { PLAYER_TOY_KINDS, playerToyMesh, playerToyMeshDispose } from '@/player/toy/player_toy_models.js';
 import type { VrHand } from '@/vr/hands/vr_hand.js';
 import { VR_HAPTIC_PRESS, VR_HAPTIC_TICK, vrHapticPulse, type VrHapticPulse } from '@/vr/input/vr_haptics.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
@@ -13,7 +13,7 @@ import { VrVelocityTracker } from './vr_velocity_tracker.js';
 export const VR_TOY_OWNER = 'toy';
 
 /** Reach from the palm to a toy's surface that still grabs it. */
-const VR_TOY_GRAB_REACH_METERS = 0.12;
+const VR_TOY_GRAB_REACH_METERS = 0.15;
 
 /**
  * Throws feel weak without the toy's weight; this makes them land (the release
@@ -50,9 +50,11 @@ class VrToyHand {
 }
 
 /**
- * Toys in VR: squeeze the grip near one of your toys to pick it up, or in empty
- * air to take a fresh one of the picked kind (tennis ball by default); let go
- * mid-swing and it flies off with the hand's real velocity.
+ * Toys in VR: squeeze the grip near one of your toys to pick it up (off the
+ * floor too); hold the grip and press A or X for a fresh one of the picked kind
+ * (tennis ball by default), or to swap the held toy for the next kind. Bare
+ * tracked hands take a fresh toy with a fist in empty air. Let go mid-swing and
+ * it flies off with the hand's real velocity.
  */
 export class VrToyFeature implements VrFeature {
   private readonly left = new VrToyHand();
@@ -93,6 +95,7 @@ export class VrToyFeature implements VrFeature {
     if (!hand.slot.isInputBlurred()) this.motionSample(context, hand, state);
     if (state.kind !== null && hand.owner !== VR_TOY_OWNER) return this.drop(state);
     if (state.kind === null && hand.owner === null && hand.grab.wasPressed()) this.pickUp(hand, state);
+    if (hand.slot.input.wasPressed('gripPrimary')) this.toyButton(hand, state);
     if (state.kind === null) return;
     if (!hand.grab.isHeld()) return this.throw(context, hand, state);
     this.holdPlace(hand, state);
@@ -114,14 +117,48 @@ export class VrToyFeature implements VrFeature {
   }
 
   /**
-   * Takes the nearest own toy into the hand, or a fresh one.
+   * Takes the nearest own toy in reach (off the floor too) into the hand. A
+   * bare tracked hand takes a fresh one when none is in reach; a controller
+   * takes fresh toys with the toy button instead, so a curled hand never spawns
+   * one.
    *
    * @param hand Hand.
    * @param state Toy state.
    */
   private pickUp(hand: VrHand, state: VrToyHand): void {
     const caught = this.balls.grabNearest(this.palm, VR_TOY_GRAB_REACH_METERS);
-    const kind = caught ?? this.balls.getHeld() ?? 'tennis';
+    if (caught === null && hand.slot.isController()) return;
+    this.take(hand, state, caught ?? this.balls.getHeld() ?? 'tennis', caught !== null);
+  }
+
+  /**
+   * The toy button (A or X while gripping, on controllers): a gripping empty
+   * hand takes a fresh toy of the picked kind; a hand holding a toy swaps it
+   * for the next kind, which grips then take.
+   *
+   * @param hand Hand.
+   * @param state Toy state.
+   */
+  private toyButton(hand: VrHand, state: VrToyHand): void {
+    if (state.kind === null) {
+      if (hand.owner === null) this.take(hand, state, this.balls.getHeld() ?? 'tennis', false);
+      return;
+    }
+    const next = vrToyNextKind(state.kind);
+    this.balls.setHeld(next);
+    this.drop(state);
+    this.take(hand, state, next, false);
+  }
+
+  /**
+   * Puts a toy in the hand.
+   *
+   * @param hand Hand.
+   * @param state Toy state.
+   * @param kind Toy kind.
+   * @param caught True when it was caught from the world (a firmer knock).
+   */
+  private take(hand: VrHand, state: VrToyHand, kind: PhysicsToyKind, caught: boolean): void {
     state.kind = kind;
     state.mesh = playerToyMesh(kind, this.balls.getOwnColor());
     this.layer.helperAdd(state.mesh);
@@ -197,4 +234,15 @@ export class VrToyFeature implements VrFeature {
     this.drop(this.left);
     this.drop(this.right);
   }
+}
+
+/**
+ * Returns the toy kind after the given one, wrapping around.
+ *
+ * @param kind Current kind.
+ * @returns Next kind.
+ */
+export function vrToyNextKind(kind: PhysicsToyKind): PhysicsToyKind {
+  const index = PLAYER_TOY_KINDS.indexOf(kind);
+  return PLAYER_TOY_KINDS[(index + 1) % PLAYER_TOY_KINDS.length] ?? 'tennis';
 }

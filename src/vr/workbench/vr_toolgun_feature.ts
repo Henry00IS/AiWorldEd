@@ -81,7 +81,7 @@ export class VrToolgunFeature implements VrFeature {
   update(context: VrFrameContext): void {
     this.displaySync();
     this.workingSync();
-    const hand = context.hands.right;
+    const hand = context.hands.main();
     if (this.holder && !this.holder.grab.isHeld()) this.putBack();
     if (!this.holder) this.restUpdate(hand);
     if (this.holder) this.heldUpdate(this.holder, context.nowSeconds);

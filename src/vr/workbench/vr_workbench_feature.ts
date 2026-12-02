@@ -153,7 +153,7 @@ export class VrWorkbenchFeature implements VrFeature, VrPointerPanel {
 
   /** @inheritdoc */
   update(context: VrFrameContext): void {
-    if (context.hands.right.slot.input.wasPressed('secondary')) this.summonToggle(context);
+    if (context.hands.main().slot.input.wasPressed('secondary')) this.summonToggle(context);
     if (!this.isShown) return;
     this.grab.update(context.hands.both);
     this.model.root.updateMatrixWorld(true);

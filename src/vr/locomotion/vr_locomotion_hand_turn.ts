@@ -103,7 +103,7 @@ export class VrLocomotionHandTurn implements VrFeature {
    * @returns True when eligible.
    */
   private isEligible(hand: VrHand, rig: VrRig, wasEdgeUp: boolean): boolean {
-    if (!hand.isTracked() || hand.owner !== null || hand.select.isHeld()) return false;
+    if (!hand.isGestureInput() || hand.owner !== null || hand.select.isHeld()) return false;
     if (!vrHandGestureEdgeUp(hand.pose, wasEdgeUp)) return false;
     const toHead = rig.copyHeadWorldTo(this.normal).sub(hand.copyPalmTo(this.palm)).normalize();
     return vrHandPalmNormal(hand.pose, hand.slot.handedness, this.palm).dot(toHead) < VR_HAND_TURN_FACING_HEAD;

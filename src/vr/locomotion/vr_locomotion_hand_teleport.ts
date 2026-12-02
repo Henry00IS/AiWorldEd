@@ -76,7 +76,7 @@ export class VrLocomotionHandTeleport implements VrFeature {
    */
   private edgeUpUpdate(hand: VrHand): void {
     const wasUp = this.edgeUp.get(hand) ?? false;
-    this.edgeUp.set(hand, hand.isTracked() && vrHandGestureEdgeUp(hand.pose, wasUp));
+    this.edgeUp.set(hand, hand.isGestureInput() && vrHandGestureEdgeUp(hand.pose, wasUp));
   }
 
   /**
@@ -123,7 +123,7 @@ export class VrLocomotionHandTeleport implements VrFeature {
    * @param context Frame context.
    */
   private aimUpdate(hand: VrHand, context: VrFrameContext): void {
-    const lost = !hand.isTracked() || hand.owner !== VR_HAND_TELEPORT_OWNER || this.locomotion.getIsLocked();
+    const lost = !hand.isGestureInput() || hand.owner !== VR_HAND_TELEPORT_OWNER || this.locomotion.getIsLocked();
     if (lost) return this.stop();
     this.aimRead(hand);
     const target = this.teleport.update(hand.select.isHeld() ? 1 : 0, this.origin, this.direction, context.world);

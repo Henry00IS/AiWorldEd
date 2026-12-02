@@ -53,6 +53,7 @@ describe('VrLocomotionHandTurn', () => {
 
   it('Turns 45 degrees right once on a fast swipe to the right with the hand on its edge', () => {
     const fixture = new VrFeatureFixture();
+    fixture.bareHand('right');
     const locomotion = new VrLocomotion(fixture.layer);
     const feature = new VrLocomotionHandTurn(locomotion);
     const before = fixture.rig.getYawRadians();
@@ -64,6 +65,7 @@ describe('VrLocomotionHandTurn', () => {
 
   it('Ignores slow moves, palm-down hands and pinching hands', () => {
     const fixture = new VrFeatureFixture();
+    fixture.bareHand('right');
     const locomotion = new VrLocomotion(fixture.layer);
     const feature = new VrLocomotionHandTurn(locomotion);
     const before = fixture.rig.getYawRadians();

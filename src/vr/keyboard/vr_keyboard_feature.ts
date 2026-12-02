@@ -76,7 +76,7 @@ export class VrKeyboardFeature implements VrFeature {
 
   /** @inheritdoc */
   update(context: VrFrameContext): void {
-    if (this.isToggleRequested || context.hands.left.slot.input.wasPressed('secondary')) this.toggle(context);
+    if (this.isToggleRequested || context.hands.off().slot.input.wasPressed('secondary')) this.toggle(context);
     this.isToggleRequested = false;
     const keyboard = this.balls.getKeyboards().getLocal();
     const pose = keyboard?.getPose();

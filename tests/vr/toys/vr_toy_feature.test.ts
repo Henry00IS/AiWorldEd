@@ -1,9 +1,24 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
-import { VrToyFeature, VR_TOY_OWNER, vrToyThrowHaptic } from '@/vr/toys/vr_toy_feature.js';
+import { VrToyFeature, VR_TOY_OWNER, vrToyNextKind, vrToyThrowHaptic } from '@/vr/toys/vr_toy_feature.js';
 import { VR_HAPTIC_PRESS, VR_HAPTIC_TICK } from '@/vr/input/vr_haptics.js';
 import { VrFeatureFixture } from '../vr_feature_fixture.js';
+
+/**
+ * Takes a fresh toy into the right controller hand: grip, then the toy button
+ * (A while gripping).
+ *
+ * @param fixture Fixture.
+ * @param toys Toy feature.
+ */
+function vrToyTestTake(fixture: VrFeatureFixture, toys: VrToyFeature): void {
+  fixture.buttons('right', { squeeze: 1 });
+  fixture.frame([toys]);
+  fixture.buttons('right', { primaryPressed: true });
+  fixture.frame([toys]);
+  fixture.buttons('right', { primaryPressed: false });
+}
 
 describe('VrToyFeature', () => {
   beforeAll(async () => {
@@ -15,8 +30,7 @@ describe('VrToyFeature', () => {
     const toys = new VrToyFeature(fixture.balls, fixture.layer);
     const bodies = (): number => fixture.balls.getAuthority().getBodies().length;
     fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3));
-    fixture.buttons('right', { squeeze: 1 });
-    fixture.frame([toys]);
+    vrToyTestTake(fixture, toys);
     expect(fixture.hands.right.owner).toBe(VR_TOY_OWNER);
     expect(bodies()).toBe(0);
     for (let frame = 1; frame <= 8; frame++) {
@@ -38,7 +52,7 @@ describe('VrToyFeature', () => {
     const toys = new VrToyFeature(fixture.balls, fixture.layer);
     const release = vi.spyOn(fixture.balls, 'releaseWithVelocity');
     fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3));
-    fixture.buttons('right', { squeeze: 1 });
+    vrToyTestTake(fixture, toys);
     for (let frame = 0; frame < 4; frame++) fixture.frame([toys]);
     toys.resume();
     fixture.handPlace('right', new THREE.Vector3(1.5, 1.0, -1.5));
@@ -85,8 +99,7 @@ describe('VrToyFeature', () => {
     const release = vi.spyOn(fixture.balls, 'releaseWithVelocity');
     const flick = (frame: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -frame * 0.1);
     fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3), flick(0));
-    fixture.buttons('right', { squeeze: 1 });
-    fixture.frame([toys]);
+    vrToyTestTake(fixture, toys);
     expect(fixture.hapticPulseList('right').at(-1)).toEqual(VR_HAPTIC_TICK);
     for (let frame = 1; frame <= 8; frame++) {
       fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3 - frame * 0.06), flick(frame));
@@ -126,8 +139,7 @@ describe('VrToyFeature focus loss', () => {
     const fixture = new VrFeatureFixture();
     const toys = new VrToyFeature(fixture.balls, fixture.layer);
     fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3));
-    fixture.buttons('right', { squeeze: 1 });
-    fixture.frame([toys]);
+    vrToyTestTake(fixture, toys);
     for (let frame = 1; frame <= 8; frame++) {
       fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3 - frame * 0.06));
       fixture.frame([toys]);
@@ -139,5 +151,48 @@ describe('VrToyFeature focus loss', () => {
     const thrown = fixture.balls.getAuthority().getBodies().at(-1);
     expect(thrown?.ball.velocity.z ?? 0).toBeLessThan(-4);
     toys.dispose();
+  });
+});
+
+describe('VrToyFeature on controllers', () => {
+  beforeAll(async () => {
+    await PhysicsRapierRuntime.ensureLoaded();
+  });
+
+  it('takes no fresh toy on a grip in empty air, but on the toy button, and swaps kinds with it', () => {
+    const fixture = new VrFeatureFixture();
+    const toys = new VrToyFeature(fixture.balls, fixture.layer);
+    fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3));
+    fixture.buttons('right', { squeeze: 1 });
+    fixture.frame([toys]);
+    fixture.frame([toys]);
+    expect(fixture.hands.right.owner).toBeNull();
+    fixture.buttons('right', { primaryPressed: true });
+    fixture.frame([toys]);
+    expect(fixture.hands.right.owner).toBe(VR_TOY_OWNER);
+    expect(fixture.helpers.getObjectByName('Tennis ball')).toBeDefined();
+    fixture.buttons('right', { primaryPressed: false });
+    fixture.frame([toys]);
+    fixture.buttons('right', { primaryPressed: true });
+    fixture.frame([toys]);
+    expect(fixture.balls.getHeld()).toBe(vrToyNextKind('tennis'));
+    expect(fixture.helpers.getObjectByName('Tennis ball')).toBeUndefined();
+    toys.dispose();
+  });
+
+  it('lets a bare tracked hand take a fresh toy with a fist in empty air', () => {
+    const fixture = new VrFeatureFixture();
+    fixture.bareHand('right');
+    const toys = new VrToyFeature(fixture.balls, fixture.layer);
+    fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3));
+    fixture.buttons('right', { squeeze: 1 });
+    fixture.frame([toys]);
+    expect(fixture.hands.right.owner).toBe(VR_TOY_OWNER);
+    toys.dispose();
+  });
+
+  it('cycles through every toy kind', () => {
+    expect(vrToyNextKind('tennis')).toBe('soccer');
+    expect(vrToyNextKind('plane')).toBe('tennis');
   });
 });

@@ -19,7 +19,9 @@ import { vrBreadcrumbs, type VrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.j
 import type { VrSafeStartMode } from '@/vr/session/vr_safe_start.js';
 import { webglXrReadyIsOn, webglXrReadySet } from '@/viewports/webgl/webgl_xr_ready.js';
 import type { VrSystem } from '@/vr/vr_system.js';
+import { vrInputSettings, type VrInputSettings } from '@/vr/input/vr_input_settings.js';
 import { VR_CONTROLS_HELP, VR_SIM_CONTROLS_HELP, type VrControlsHelpLine } from './vr_controls_help.js';
+import { VR_INPUT_TEST_MILLISECONDS, vrInputTestLines } from './vr_input_test.js';
 
 /** Numeric column of the figure tables. */
 const VR_TAB_NUMERIC = new Set([1]);
@@ -153,6 +155,18 @@ export class VrDebugMenuTab implements DebugMenuTab {
     ),
   };
   private unsubscribe: (() => void) | null = null;
+  private readonly inputTest = document.createElement('pre');
+  private inputTestTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly dominantButton = vrDebugMenuButton(
+    'Dominant Hand: Right',
+    'The hand with the laser, toolgun, teleport and turn; the other hand walks, jumps and grapples',
+    () => this.input.dominantSet(this.input.getDominant() === 'right' ? 'left' : 'right'),
+  );
+  private readonly gesturesButton = vrDebugMenuButton(
+    'Finger Gestures On Controllers: Off',
+    'Let pinch and fist act on finger-tracking controllers (Index Knuckles) too; off: only buttons act, fingers just move the hand',
+    () => this.input.controllerGesturesSet(!this.input.isControllerGesturesOn()),
+  );
 
   /**
    * Creates the tab.
@@ -161,12 +175,14 @@ export class VrDebugMenuTab implements DebugMenuTab {
    * @param comfort Comfort settings.
    * @param render Headset render choices.
    * @param crumbs Start-up trail of the last VR start.
+   * @param input Controller choices (dominant hand, gestures).
    */
   constructor(
     private readonly system: VrSystem,
     private readonly comfort: VrComfortSettings = vrComfortSettings,
     private readonly render: VrRenderSettings = vrRenderSettings,
     private readonly crumbs: VrBreadcrumbs = vrBreadcrumbs,
+    private readonly input: VrInputSettings = vrInputSettings,
   ) {
     this.element.style.cssText = 'flex:1;min-height:0;min-width:0;display:flex;flex-direction:column';
     this.body.style.padding = '6px 10px 10px';
@@ -263,8 +279,10 @@ export class VrDebugMenuTab implements DebugMenuTab {
       const stopSystem = this.system.subscribe(() => this.refresh());
       const stopComfort = this.comfort.subscribe(() => this.refresh());
       const stopRender = this.render.subscribe(() => this.refresh());
-      this.unsubscribe = () => (stopSystem(), stopComfort(), stopRender());
+      const stopInput = this.input.subscribe(() => this.refresh());
+      this.unsubscribe = () => (stopSystem(), stopComfort(), stopRender(), stopInput());
     }
+    this.inputTestStart();
     this.scroll.bind();
     if (this.system.getSupport() === null) void this.system.supportCheck();
     this.refresh();
@@ -274,6 +292,8 @@ export class VrDebugMenuTab implements DebugMenuTab {
   hide(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    if (this.inputTestTimer !== null) clearInterval(this.inputTestTimer);
+    this.inputTestTimer = null;
     this.body.replaceChildren();
     this.scroll.unbind();
   }
@@ -287,6 +307,8 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.vignetteButton.textContent = `Comfort Vignette: ${this.comfort.isVignetteOn() ? 'On' : 'Off'}`;
     this.moveButton.textContent = `Stick Walks: ${this.comfort.getMoveDirection() === 'hand' ? 'Where The Left Hand Points' : 'Where You Look'}`;
     this.armButton.textContent = `Full Arms: ${vrHandArmDebug.isFullArm ? 'On' : 'Off'}`;
+    this.dominantButton.textContent = `Dominant Hand: ${this.input.getDominant() === 'left' ? 'Left' : 'Right'}`;
+    this.gesturesButton.textContent = `Finger Gestures On Controllers: ${this.input.isControllerGesturesOn() ? 'On' : 'Off'}`;
     this.safeButtonsRefresh();
     this.xrReadyButton.textContent = `VR-Ready View: ${webglXrReadyIsOn() ? 'On' : 'Off'} (after reload)`;
     vrDebugMenuRenderLabels(this.render.get()).forEach((label, index) => {
@@ -361,7 +383,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
     ];
     const error = this.system.getLastError();
     if (error) nodes.push(debugMenuNote(error));
-    nodes.push(...this.statsBuild(), ...this.crumbsBuild(), ...this.controlsBuild());
+    nodes.push(...this.statsBuild(), ...this.inputTestBuild(), ...this.crumbsBuild(), ...this.controlsBuild());
     return nodes;
   }
 
@@ -416,8 +438,36 @@ export class VrDebugMenuTab implements DebugMenuTab {
   private comfortBuild(): HTMLElement {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0';
-    row.append(this.vignetteButton, this.moveButton, this.armButton);
+    row.append(this.vignetteButton, this.moveButton, this.armButton, this.dominantButton, this.gesturesButton);
     return row;
+  }
+
+  /** Starts the live Input Test readout. */
+  private inputTestStart(): void {
+    if (this.inputTestTimer !== null) return;
+    this.inputTest.style.cssText = 'margin:0;padding:4px 6px;font-size:11px;white-space:pre-wrap;user-select:text';
+    this.inputTest.style.color = ThemeCss.textColor;
+    this.inputTestTimer = setInterval(() => this.inputTestUpdate(), VR_INPUT_TEST_MILLISECONDS);
+  }
+
+  /** Writes both hands' live input into the readout. */
+  private inputTestUpdate(): void {
+    const runtime = this.system.getRuntime();
+    const slots = runtime?.slots;
+    if (!slots) return void (this.inputTest.textContent = 'Start VR, then press buttons to see them here.');
+    const lines = slots.both().flatMap((slot) => vrInputTestLines(slot, runtime.hands?.get(slot.handedness) ?? null));
+    this.inputTest.textContent = lines.join('\n');
+  }
+
+  /**
+   * Builds the Input Test section: what each hand's buttons, sticks and grip
+   * read right now.
+   *
+   * @returns Title and readout.
+   */
+  private inputTestBuild(): HTMLElement[] {
+    this.inputTestUpdate();
+    return [vrDebugMenuTitle('Input Test (Live, Per Hand)'), this.inputTest];
   }
 
   /**

@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { VrInputHand, vrInputValuesFromGamepad, vrInputValuesIdle, type VrInputValues } from './vr_input_hand.js';
+import {
+  VR_INPUT_ANALOG,
+  VR_INPUT_GRIP_FORCE,
+  VrInputHand,
+  vrInputValuesFromGamepad,
+  vrInputValuesIdle,
+  type VrInputValues,
+} from './vr_input_hand.js';
 
 /** Which hand a slot follows. */
 export type VrHandedness = 'left' | 'right';
@@ -23,6 +30,11 @@ export class VrHandSlot {
   source: XRInputSource | null = null;
   /** True while the hand is driven by the Debug Menu instead of a headset. */
   isSimulated = false;
+  /**
+   * True when a simulated hand stands for a bare tracked hand, not a
+   * controller.
+   */
+  isSimulatedBareHand = false;
   private readonly values: VrInputValues = vrInputValuesIdle();
   private isBlurred = false;
 
@@ -68,6 +80,7 @@ export class VrHandSlot {
     spaces: { ray: THREE.Object3D; grip: THREE.Object3D; hand: THREE.Object3D } | null,
   ): void {
     this.source = source;
+    this.input.gripThresholdsSet(vrHandSlotIsForceGrip(source) ? VR_INPUT_GRIP_FORCE : VR_INPUT_ANALOG);
     if (spaces) {
       this.ray = spaces.ray;
       this.grip = spaces.grip;
@@ -77,9 +90,22 @@ export class VrHandSlot {
   }
 
   /**
-   * Tells whether this hand is tracked fingers rather than a controller.
+   * Tells whether this hand holds a controller with buttons. Every action then
+   * comes from the buttons and sticks; finger tracking (Index Knuckles) only
+   * moves the drawn hand.
    *
-   * @returns True for hand tracking.
+   * @returns True for a controller or the simulator.
+   */
+  isController(): boolean {
+    if (this.isSimulated) return !this.isSimulatedBareHand;
+    return vrHandSlotIsController(this.source);
+  }
+
+  /**
+   * Tells whether the input source reports finger joints (bare hands, or
+   * controllers that track fingers such as Index Knuckles).
+   *
+   * @returns True with finger joints.
    */
   isHandTracked(): boolean {
     return this.source?.hand !== undefined && this.source?.hand !== null;
@@ -168,4 +194,27 @@ export class VrHandSlot {
   copyGripPositionTo(target: THREE.Vector3): THREE.Vector3 {
     return target.setFromMatrixPosition(this.grip.matrixWorld);
   }
+}
+
+/**
+ * Tells whether an input source is a controller: it has a gamepad and is not a
+ * bare hand (whose profiles name a hand, e.g. "generic-hand-select").
+ *
+ * @param source Input source, or null.
+ * @returns True for a controller.
+ */
+export function vrHandSlotIsController(source: XRInputSource | null): boolean {
+  if (!source?.gamepad) return false;
+  return !(source.profiles ?? []).some((profile) => /(^|-)hand(-|$)/.test(profile));
+}
+
+/**
+ * Tells whether an input source's grip reports force (Valve Index Knuckles):
+ * the squeeze value is then how hard the hand squeezes, not finger curl.
+ *
+ * @param source Input source, or null.
+ * @returns True for a force-sensing grip.
+ */
+export function vrHandSlotIsForceGrip(source: XRInputSource | null): boolean {
+  return (source?.profiles ?? []).includes('valve-index');
 }

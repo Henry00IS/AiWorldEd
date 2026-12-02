@@ -36,8 +36,8 @@ export class VrEditStickFeature implements VrFeature {
    * @param context Frame context.
    */
   update(context: VrFrameContext): void {
-    const right = context.slots.right;
-    if (!right.isConnected() || right.isHandTracked()) return;
+    const right = context.slots.main();
+    if (!right.isConnected() || !right.isController()) return;
     const values = right.input.values;
     if (this.isPulledBack(values.stickX, values.stickY)) this.run(right, 'undo');
     if (right.input.wasPressed('stick')) this.run(right, 'redo');

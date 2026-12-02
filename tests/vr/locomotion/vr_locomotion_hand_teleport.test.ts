@@ -34,6 +34,7 @@ describe('VrLocomotionHandTeleport', () => {
 
   it('aims with a handshake pinch and lands when the pinch lets go', () => {
     const fixture = new VrFeatureFixture();
+    fixture.bareHand('right');
     const locomotion = new VrLocomotion(fixture.layer);
     const feature = new VrLocomotionHandTeleport(locomotion, fixture.layer);
     const before = locomotion.body.getFeetPosition().clone();
@@ -53,6 +54,7 @@ describe('VrLocomotionHandTeleport', () => {
 
   it('leaves palm-down pinches, controllers and busy hands to the other features', () => {
     const fixture = new VrFeatureFixture();
+    fixture.bareHand('right');
     const locomotion = new VrLocomotion(fixture.layer);
     const feature = new VrLocomotionHandTeleport(locomotion, fixture.layer);
     const hand = fixture.hands.right;

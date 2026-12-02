@@ -99,7 +99,7 @@ export class VrPointerFeature implements VrFeature {
 
   /** @inheritdoc */
   update(context: VrFrameContext): void {
-    const hand = context.hands.right;
+    const hand = context.hands.main();
     if (!this.isAvailable(hand)) return this.off(hand);
     this.aimRead(hand);
     this.smoothing.update(this.rawOrigin, this.rawDirection, context.deltaSeconds);
