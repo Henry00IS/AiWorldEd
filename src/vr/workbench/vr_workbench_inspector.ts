@@ -15,7 +15,7 @@ export const VR_WORKBENCH_INSPECTOR = 'Inspector';
  */
 export interface VrTransformField {
   kind: 'position' | 'rotation' | 'scale';
-  axis: 'x' | 'y' | 'z';
+  axis: 'x' | 'y' | 'z' | 'xyz';
 }
 
 /** Grid snap steps the nudges use. */
@@ -57,9 +57,23 @@ const VR_TRANSFORM_FIELD_TITLES: Record<VrTransformField['kind'], string> = {
  * @returns Value.
  */
 export function vrTransformFieldRead(object: THREE.Object3D, field: VrTransformField): number {
-  if (field.kind === 'position') return object.position[field.axis];
-  if (field.kind === 'scale') return object.scale[field.axis];
-  return THREE.MathUtils.radToDeg(object.rotation[field.axis]);
+  const axis = field.axis === 'xyz' ? 'x' : field.axis;
+  if (field.kind === 'position') return object.position[axis];
+  if (field.kind === 'scale') return object.scale[axis];
+  return THREE.MathUtils.radToDeg(object.rotation[axis]);
+}
+
+/**
+ * Whether a field already holds a value (every axis of an all-axes field).
+ *
+ * @param object Object.
+ * @param field Field.
+ * @param value Value (degrees for rotation).
+ * @returns True when writing would change nothing.
+ */
+function vrTransformFieldHolds(object: THREE.Object3D, field: VrTransformField, value: number): boolean {
+  const axes = field.axis === 'xyz' ? (['x', 'y', 'z'] as const) : [field.axis];
+  return axes.every((axis) => Math.abs(vrTransformFieldRead(object, { kind: field.kind, axis }) - value) < 1e-9);
 }
 
 /**
@@ -76,10 +90,14 @@ function vrTransformFieldNext(
   field: VrTransformField,
   value: number,
 ): THREE.Vector3 | THREE.Euler {
-  if (field.kind === 'position') return object.position.clone().setComponent('xyz'.indexOf(field.axis), value);
-  if (field.kind === 'scale') return object.scale.clone().setComponent('xyz'.indexOf(field.axis), value);
+  const axes = field.axis === 'xyz' ? [0, 1, 2] : ['xyz'.indexOf(field.axis)];
+  if (field.kind !== 'rotation') {
+    const next = (field.kind === 'position' ? object.position : object.scale).clone();
+    axes.forEach((index) => next.setComponent(index, value));
+    return next;
+  }
   const rotation = new THREE.Euler(object.rotation.x, object.rotation.y, object.rotation.z, 'XYZ');
-  rotation[field.axis] = THREE.MathUtils.degToRad(value);
+  axes.forEach((index) => (rotation[(['x', 'y', 'z'] as const)[index] ?? 'x'] = THREE.MathUtils.degToRad(value)));
   return rotation;
 }
 
@@ -97,7 +115,7 @@ export function vrTransformFieldCommandBuild(
   field: VrTransformField,
   value: number,
 ): UndoCommand | null {
-  if (objects.every((object) => Math.abs(vrTransformFieldRead(object, field) - value) < 1e-9)) return null;
+  if (objects.every((object) => vrTransformFieldHolds(object, field, value))) return null;
   const next = objects.map((object) => vrTransformFieldNext(object, field, value));
   if (field.kind === 'rotation') return new CommandTransformRotationSet(objects, next as THREE.Euler[]);
   if (field.kind === 'scale') return new CommandTransformScaleSet(objects, next as THREE.Vector3[]);
@@ -119,7 +137,7 @@ export function vrTransformNumpadField(host: VrWorkbenchInspectorHost, field: Vr
   const step = { position: () => steps().move, rotation: () => steps().rotate, scale: () => steps().scale }[field.kind];
   return {
     key: `transform.${field.kind}.${field.axis}`,
-    title: `${VR_TRANSFORM_FIELD_TITLES[field.kind]} ${field.axis.toUpperCase()}`,
+    title: `${VR_TRANSFORM_FIELD_TITLES[field.kind]} ${field.axis === 'xyz' ? 'All' : field.axis.toUpperCase()}`,
     read: () => read(field),
     commit: (value) => set(field, value),
     step: () => Math.max(1e-4, step()),
@@ -155,19 +173,52 @@ export function vrNumpadFieldTool(
 }
 
 /**
- * Builds the Inspector tab: position, rotation and scale per axis, each typed
- * on the number pad.
+ * Builds an action tile that writes one value to every axis of a part (one undo
+ * step).
+ *
+ * @param host Editor.
+ * @param label Label.
+ * @param kind Part.
+ * @param value Value (degrees for rotation).
+ * @returns Tool.
+ */
+function vrTransformResetTool(
+  host: VrWorkbenchInspectorHost,
+  label: string,
+  kind: VrTransformField['kind'],
+  value: number,
+): VrWorkbenchTool {
+  const field: VrTransformField = { kind, axis: 'xyz' };
+  return {
+    id: vrWorkbenchToolId(VR_WORKBENCH_INSPECTOR, label),
+    category: VR_WORKBENCH_INSPECTOR,
+    label,
+    kind: 'action',
+    run: () => host.transformFieldSet?.(field, value),
+    isEnabled: () => host.transformFieldRead?.(field) !== null,
+  };
+}
+
+/**
+ * Builds the Inspector tab, one row of four per part so the axes line up: Pos
+ * X/Y/Z and Reset Pos, Rot X/Y/Z and Reset Rot, Scale X/Y/Z and Scale All
+ * (uniform). Every field is typed on the number pad.
  *
  * @param host Editor and pad.
  * @returns Tools (none without pad or editor support).
  */
 export function vrWorkbenchCatalogInspector(host: VrWorkbenchInspectorHost): VrWorkbenchTool[] {
-  if (!host.numpadOpen) return [];
-  const kinds: VrTransformField['kind'][] = ['position', 'rotation', 'scale'];
-  return kinds.flatMap((kind) =>
-    (['x', 'y', 'z'] as const).flatMap((axis) => {
+  if (!host.numpadOpen || !host.transformFieldSet) return [];
+  const fields = (kind: VrTransformField['kind'], axes: VrTransformField['axis'][]): VrWorkbenchTool[] =>
+    axes.flatMap((axis) => {
       const field = vrTransformNumpadField(host, { kind, axis });
       return field ? [vrNumpadFieldTool(host, VR_WORKBENCH_INSPECTOR, field)] : [];
-    }),
-  );
+    });
+  return [
+    ...fields('position', ['x', 'y', 'z']),
+    vrTransformResetTool(host, 'Reset Pos', 'position', 0),
+    ...fields('rotation', ['x', 'y', 'z']),
+    vrTransformResetTool(host, 'Reset Rot', 'rotation', 0),
+    ...fields('scale', ['x', 'y', 'z', 'xyz']),
+  ];
 }

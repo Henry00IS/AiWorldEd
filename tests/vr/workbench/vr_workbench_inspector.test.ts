@@ -43,7 +43,7 @@ describe('vrWorkbenchInspector', () => {
     expect(host.transformFieldSet).toHaveBeenCalledWith({ kind: 'position', axis: 'x' }, 3);
   });
 
-  it('shows nine field tiles that open the pad and light while it types into them', () => {
+  it('lays out one row of four per part, field tiles opening the pad and lit while it types into them', () => {
     let open: string | null = null;
     const host = {
       transformFieldRead: () => 1.25,
@@ -52,13 +52,40 @@ describe('vrWorkbenchInspector', () => {
       numpadFieldKey: () => open,
     };
     const tools = vrWorkbenchCatalogInspector(host);
-    expect(tools).toHaveLength(9);
-    expect(tools.every((tool) => tool.category === VR_WORKBENCH_INSPECTOR && tool.kind === 'toggle')).toBe(true);
-    expect(tools[0]?.label).toBe('Pos X: 1.25');
-    expect(tools[3]?.label).toBe('Rot X: 1.25°');
-    tools[4]?.run();
-    expect(tools[4]?.isOn?.()).toBe(true);
+    expect(tools.map((tool) => tool.label)).toEqual([
+      'Pos X: 1.25',
+      'Pos Y: 1.25',
+      'Pos Z: 1.25',
+      'Reset Pos',
+      'Rot X: 1.25°',
+      'Rot Y: 1.25°',
+      'Rot Z: 1.25°',
+      'Reset Rot',
+      'Scale X: 1.25',
+      'Scale Y: 1.25',
+      'Scale Z: 1.25',
+      'Scale All: 1.25',
+    ]);
+    expect(tools.every((tool) => tool.category === VR_WORKBENCH_INSPECTOR)).toBe(true);
+    tools[5]?.run();
+    expect(tools[5]?.isOn?.()).toBe(true);
     expect(tools[0]?.isOn?.()).toBe(false);
+    tools[7]?.run();
+    expect(host.transformFieldSet).toHaveBeenCalledWith({ kind: 'rotation', axis: 'xyz' }, 0);
     expect(vrWorkbenchCatalogInspector({})).toEqual([]);
+  });
+
+  it('writes every axis of an all-axes field as one undo step', () => {
+    const a = new THREE.Object3D();
+    a.scale.set(1, 2, 3);
+    a.rotation.set(0.3, 0.2, 0.1);
+    const scale = vrTransformFieldCommandBuild([a], { kind: 'scale', axis: 'xyz' }, 2);
+    scale?.execute();
+    expect(a.scale.toArray()).toEqual([2, 2, 2]);
+    expect(vrTransformFieldCommandBuild([a], { kind: 'scale', axis: 'xyz' }, 2)).toBeNull();
+    vrTransformFieldCommandBuild([a], { kind: 'rotation', axis: 'xyz' }, 0)?.execute();
+    expect([a.rotation.x, a.rotation.y, a.rotation.z]).toEqual([0, 0, 0]);
+    scale?.undo();
+    expect(a.scale.toArray()).toEqual([1, 2, 3]);
   });
 });
