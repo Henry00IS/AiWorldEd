@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
-import { vrHandSleeveFold, vrHandSleeveGeometry, vrHandWristGeometry } from '@/vr/hands/vr_hand_forearm_geometry.js';
+import {
+  vrHandProfileResample,
+  vrHandSleeveFold,
+  vrHandSleeveGeometry,
+  vrHandWristFlatten,
+  vrHandWristGeometry,
+} from '@/vr/hands/vr_hand_forearm_geometry.js';
 
 /**
  * Returns the largest radius of the vertices near a height.
@@ -36,10 +42,14 @@ function shadeRange(geometry: THREE.BufferGeometry): [number, number] {
 }
 
 describe('VR forearm geometry', () => {
-  it('narrows the wrist just behind the joint between the heel of the hand and the forearm', () => {
+  it('closes its palm end in a flat dome, rounds out behind the joint and widens toward the elbow', () => {
     const wrist = vrHandWristGeometry();
-    expect(radiusAt(wrist, -0.08)).toBeLessThan(radiusAt(wrist, -0.5));
-    expect(radiusAt(wrist, -0.08)).toBeLessThan(radiusAt(wrist, 0.5));
+    expect(vrHandWristFlatten(-0.5)).toBeLessThan(vrHandWristFlatten(0));
+    expect(vrHandWristFlatten(0)).toBeGreaterThan(0.95);
+    expect(radiusAt(wrist, -0.5) * 0.026).toBeLessThan(0.0125);
+    expect(radiusAt(wrist, -0.5)).toBeGreaterThan(0);
+    expect(radiusAt(wrist, -0.5)).toBeLessThan(radiusAt(wrist, 0.5));
+    expect(radiusAt(wrist, -0.5) * 0.026).toBeLessThan(0.0225);
     const [darkest, lightest] = shadeRange(wrist);
     expect(lightest).toBe(1);
     expect(darkest).toBeLessThan(0.8);
@@ -53,6 +63,21 @@ describe('VR forearm geometry', () => {
     expect(darkest).toBeLessThan(0.65);
     const normals = sleeve.getAttribute('normal');
     expect(Number.isFinite(normals.getX(0))).toBe(true);
+  });
+
+  it('resamples an outline into evenly spread smooth rings through its ends', () => {
+    const rows = vrHandProfileResample(
+      [
+        [1, -0.5],
+        [1.2, 0],
+        [1, 0.5],
+      ],
+      9,
+    );
+    expect(rows).toHaveLength(9);
+    expect(rows[0]?.[1]).toBeCloseTo(-0.5);
+    expect(rows[8]?.[1]).toBeCloseTo(0.5);
+    expect(rows[4]?.[0]).toBeCloseTo(1.2, 1);
   });
 
   it('folds the cloth behind the hem but keeps the hem itself round', () => {

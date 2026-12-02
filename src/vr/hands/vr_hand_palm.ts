@@ -27,7 +27,7 @@ const VR_HAND_PALM_CENTER_HALF = 0.016;
 const VR_HAND_PALM_INNER_AT = 0.45;
 
 /** How far the wrist corners sit to each side of the wrist joint (meters). */
-const VR_HAND_PALM_WRIST_HALF = 0.021;
+const VR_HAND_PALM_WRIST_HALF = 0.017;
 
 /**
  * Builds the shell's triangles: on each face a ring of quads from the rim to an

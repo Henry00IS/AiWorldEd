@@ -8,6 +8,7 @@ import { VR_HAND_MIDDLE_PROXIMAL, VR_HAND_WRIST } from './vr_hand_joints.js';
 import type { VrHandPose } from './vr_hand_pose.js';
 import { VrHandPalm } from './vr_hand_palm.js';
 import { vrHandSleeveGeometry, vrHandWristGeometry } from './vr_hand_forearm_geometry.js';
+import { vrHandSleeveNormalMap } from './vr_hand_sleeve_texture.js';
 
 /**
  * Wrist and forearm stub behind the palm (meters): length, half-width,
@@ -17,13 +18,21 @@ const VR_HAND_WRIST_LENGTH = 0.075;
 const VR_HAND_WRIST_WIDE = 0.026;
 const VR_HAND_WRIST_THICK = 0.018;
 
+/** How far the wrist reaches into the palm's heel (hides its open end). */
+const VR_HAND_WRIST_TUCK = 0.016;
+
 /** Sleeve over the forearm, its hem this far behind the wrist joint. */
-const VR_HAND_SLEEVE_START = 0.045;
+const VR_HAND_SLEEVE_START = 0.035;
 const VR_HAND_SLEEVE_LENGTH = 0.15;
 
-/** Sleeve cloth: a dark blue knit, matte. */
+/**
+ * Sleeve cloth: a dark blue knit, matte, with a soft fabric sheen at grazing
+ * angles.
+ */
 const VR_HAND_SLEEVE_COLOR = 0x2c3646;
-const VR_HAND_SLEEVE_ROUGHNESS = 0.96;
+const VR_HAND_SLEEVE_ROUGHNESS = 0.88;
+const VR_HAND_SLEEVE_SHEEN = 0x8ea4c8;
+const VR_HAND_SLEEVE_NORMAL_SCALE = 0.35;
 
 /** Skin: slightly glossy with a warm glow standing in for light under the skin. */
 const VR_HAND_SKIN_ROUGHNESS = 0.52;
@@ -57,11 +66,16 @@ function vrHandSkinMaterial(color: number, hasVertexColors: boolean): THREE.Mesh
  *
  * @returns Material.
  */
-function vrHandSleeveMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+function vrHandSleeveMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
     color: VR_HAND_SLEEVE_COLOR,
     roughness: VR_HAND_SLEEVE_ROUGHNESS,
     metalness: 0,
+    sheen: 1,
+    sheenRoughness: 0.55,
+    sheenColor: VR_HAND_SLEEVE_SHEEN,
+    normalMap: vrHandSleeveNormalMap(),
+    normalScale: new THREE.Vector2(VR_HAND_SLEEVE_NORMAL_SCALE, VR_HAND_SLEEVE_NORMAL_SCALE),
     vertexColors: true,
     side: THREE.DoubleSide,
   });
@@ -144,7 +158,7 @@ export class VrHandView {
     this.across.crossVectors(this.along, this.back).normalize();
     this.back.crossVectors(this.across, this.along);
     this.basis.makeBasis(this.across, this.along, this.back);
-    this.segmentPlace(this.wrist, VR_HAND_WRIST_LENGTH / 2 - 0.012, VR_HAND_WRIST_LENGTH, 1);
+    this.segmentPlace(this.wrist, VR_HAND_WRIST_LENGTH / 2 - VR_HAND_WRIST_TUCK, VR_HAND_WRIST_LENGTH, 1);
     this.segmentPlace(this.sleeve, VR_HAND_SLEEVE_START + VR_HAND_SLEEVE_LENGTH / 2, VR_HAND_SLEEVE_LENGTH, 1);
   }
 
@@ -172,5 +186,6 @@ export class VrHandView {
     this.palm.dispose();
     this.wrist.geometry.dispose();
     this.sleeve.geometry.dispose();
+    if (this.sleeve.material instanceof THREE.MeshPhysicalMaterial) this.sleeve.material.normalMap?.dispose();
   }
 }

@@ -1,17 +1,22 @@
 import * as THREE from 'three';
 
 /**
- * Wrist outline along its unit length, palm end first (radius as a share of the
- * wrist half-axes, height from -0.5 to 0.5): the heel of the hand, the narrow
- * wrist just behind the joint, then the forearm widening toward the elbow.
+ * Wrist outline along its unit length, palm end first: half-width and
+ * half-thickness as shares of the wrist half-axes, and height from -0.5 to 0.5.
+ * The palm end closes in a flat dome buried in the palm's heel (no open rim, so
+ * the hand flows into the wrist without a step), the wrist rounds out behind
+ * the joint, then the forearm widens toward the elbow.
  */
-const VR_HAND_WRIST_PROFILE: readonly [number, number][] = [
-  [1.1, -0.5],
-  [1.0, -0.3],
-  [0.93, -0.08],
-  [0.95, 0.1],
-  [1.02, 0.3],
-  [1.1, 0.5],
+const VR_HAND_WRIST_PROFILE: readonly [number, number, number][] = [
+  [0.3, 0.26, -0.5],
+  [0.72, 0.6, -0.44],
+  [0.88, 0.8, -0.36],
+  [0.92, 0.88, -0.28],
+  [0.91, 0.9, -0.18],
+  [0.93, 0.95, -0.02],
+  [0.97, 0.99, 0.15],
+  [1.03, 1.03, 0.32],
+  [1.1, 1.08, 0.5],
 ];
 
 /**
@@ -54,21 +59,60 @@ function vrHandLathe(profile: readonly [number, number][], segments: number): TH
 }
 
 /**
- * Builds the wrist: a unit-length turned skin surface narrowest just behind the
- * joint, shaded where it enters the sleeve.
+ * Builds the wrist: a unit-length skin surface, oval like a real wrist and flat
+ * where it leaves the palm, shaded where it enters the sleeve.
  *
  * @returns Geometry with vertex colors.
  */
 export function vrHandWristGeometry(): THREE.BufferGeometry {
-  const geometry = vrHandLathe(VR_HAND_WRIST_PROFILE, 20);
+  const rows = vrHandProfileResample(
+    VR_HAND_WRIST_PROFILE.map(([wide, , height]) => [wide, height]),
+    16,
+  );
+  const geometry = vrHandLathe(rows, 24);
   const position = geometry.getAttribute('position');
   const colors = new Float32Array(position.count * 3);
   for (let index = 0; index < position.count; index++) {
-    const deep = THREE.MathUtils.smoothstep(position.getY(index), 0.1, 0.5);
+    const height = position.getY(index);
+    position.setZ(index, position.getZ(index) * vrHandWristFlatten(height));
+    const deep = THREE.MathUtils.smoothstep(height, -0.1, 0.25);
     colors.fill(1 - (1 - VR_HAND_WRIST_SHADE) * deep, index * 3, index * 3 + 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
   return geometry;
+}
+
+/**
+ * Thickness over width of the wrist outline at a height (the oval's
+ * flattening), interpolated between outline points.
+ *
+ * @param height Height along the unit wrist.
+ * @returns Ratio.
+ */
+export function vrHandWristFlatten(height: number): number {
+  const profile = VR_HAND_WRIST_PROFILE;
+  for (let index = 1; index < profile.length; index++) {
+    const [wideB, thickB, heightB] = profile[index] ?? [1, 1, 0.5];
+    const [wideA, thickA, heightA] = profile[index - 1] ?? [1, 1, -0.5];
+    if (height > heightB && index < profile.length - 1) continue;
+    const t = THREE.MathUtils.clamp((height - heightA) / (heightB - heightA), 0, 1);
+    return THREE.MathUtils.lerp(thickA / wideA, thickB / wideB, t);
+  }
+  return 1;
+}
+
+/**
+ * Resamples an outline into evenly spread smooth rows (a turned surface gets
+ * one ring per outline point, so folds and curves need more of them).
+ *
+ * @param profile Outline points (radius, height).
+ * @param rows Ring count.
+ * @returns Smooth outline.
+ */
+export function vrHandProfileResample(profile: readonly [number, number][], rows: number): [number, number][] {
+  const curve = new THREE.SplineCurve(profile.map(([radius, height]) => new THREE.Vector2(radius, height)));
+  return curve.getSpacedPoints(rows - 1).map((point) => [point.x, point.y]);
 }
 
 /**
@@ -92,7 +136,7 @@ export function vrHandSleeveFold(angle: number, height: number): number {
  * @returns Geometry with vertex colors and normals.
  */
 export function vrHandSleeveGeometry(): THREE.BufferGeometry {
-  const geometry = vrHandLathe(VR_HAND_SLEEVE_PROFILE, 28);
+  const geometry = vrHandLathe(vrHandProfileResample(VR_HAND_SLEEVE_PROFILE, 26), 40);
   const position = geometry.getAttribute('position');
   const colors = new Float32Array(position.count * 3);
   for (let index = 0; index < position.count; index++) {
