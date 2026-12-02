@@ -10,7 +10,7 @@ import { VrHandPalm } from './vr_hand_palm.js';
 import { VR_HAND_FOREARM_LENGTH, VR_HAND_UPPER_ARM_LENGTH, vrHandElbow, vrHandForearmAxis } from './vr_hand_forearm.js';
 import { vrHandSleeveGeometry, vrHandUpperSleeveGeometry, vrHandWristGeometry } from './vr_hand_forearm_geometry.js';
 import { vrHandSkinMaterial, vrHandSleeveMaterial } from './vr_hand_materials.js';
-import { VrHandLocal } from './vr_hand_local.js';
+import { VR_HAND_LOCAL_EPSILON, VR_HAND_LOCAL_EPSILON_TRACKED, VrHandLocal } from './vr_hand_local.js';
 import { VrHandTipGlow } from './vr_hand_tip_glow.js';
 import { VrHandWristSkin, type VrHandWristFrame } from './vr_hand_wrist_skin.js';
 
@@ -143,7 +143,8 @@ export class VrHandView {
     this.group.visible = pose.isValid();
     if (!this.group.visible) return;
     this.frameRead(pose);
-    if (this.local.read(pose, this.inverse)) this.skinBuild();
+    const epsilon = pose.source === 'tracked' ? VR_HAND_LOCAL_EPSILON_TRACKED : VR_HAND_LOCAL_EPSILON;
+    if (this.local.read(pose, this.inverse, epsilon)) this.skinBuild();
     this.tipGlow.update(this.local.pose);
     this.forearmPlace(shoulder, isFullArm && shoulder !== null);
     this.upperArmPlace(isFullArm ? shoulder : null);
