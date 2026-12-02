@@ -89,7 +89,7 @@ Every point of a path has a **twist**: how far whatever follows the path, such a
 - **Type it**: the inspector's **Twist** row shows the twist of the selected points, or a dash where they differ; a typed twist goes to all of them.
 - **Step it**: the **−45°** and **+45°** path tools, or **[** and **]**, turn the selected points, or the whole path, by 45°; with **Shift** they turn by 15°.
 - A point can twist up to 3600° (ten turns) either way.
-- A script reads the twists as the path's **Tilts**, as if **Set Tilt** had set them, and **Sweep Along Path** adds its own **Twist** on top.
+- A script reads the twists as the path's **Tilts**, as if **Set Tilt** had set them. **Sweep Along Path** turns its profile by them and adds its own **Twist** on top. **Array Along Path** with **Align** on rolls each copy about the way the path runs by the tilt at its spot, counter-clockwise looking back along the path and blended between points as a sweep blends it, counted from the tilt at the start, so the original stays as it is; with **Align** off, or a path without tilts, nothing rolls. **Points From Path** can write the tilt at each point to **Tilts**, for **Place At Points** to use.
 - A path with no twist is stored exactly as before.
 - Online, dragging a point, handle or twist holds the object for you, as dragging a gizmo does; if someone else already holds it, the drag is taken back.
 

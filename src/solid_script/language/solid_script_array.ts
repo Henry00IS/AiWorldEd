@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { solidScriptPathDirection, solidScriptPathResample } from './solid_script_path.js';
+import {
+  solidScriptPathDirection,
+  solidScriptPathResample,
+  solidScriptPathResampleValues,
+} from './solid_script_path.js';
 
 /** How Array lays out its copies. */
 export const SOLID_SCRIPT_ARRAY_SHAPES = ['Line', 'Circle', 'Along Path'] as const;
@@ -30,6 +34,11 @@ export interface SolidScriptArrayLayout {
   closed: boolean;
   /** Whether copies along a Path turn with it. */
   align: boolean;
+  /**
+   * Tilt in degrees of each point of the Path, as a sweep turns by it; none
+   * when the Path has none.
+   */
+  tilts: number[];
 }
 
 /**
@@ -67,8 +76,44 @@ function solidScriptArrayCircle(layout: SolidScriptArrayLayout): THREE.Matrix4[]
 }
 
 /**
+ * Gives the tilt of the Path at each spot a copy goes, in degrees: the tilt of
+ * each point blended evenly by length between the two points a spot lies
+ * between, as a sweep blends it along a stretch. Empty when the Path has none,
+ * or does not give one per point.
+ *
+ * @param layout Layout.
+ * @param path Points walked, the first again at the end of a closed Path.
+ * @param spots How many spots there are.
+ * @returns Tilt per spot, or none.
+ */
+function solidScriptArrayTilts(layout: SolidScriptArrayLayout, path: number[][], spots: number): number[] {
+  const first = layout.tilts[0];
+  if (!layout.align || first === undefined || layout.tilts.length !== layout.path.length) return [];
+  const walked = layout.closed ? [...layout.tilts, first] : layout.tilts;
+  return solidScriptPathResampleValues(path, walked, spots);
+}
+
+/**
+ * Turns a copy from the way the Path runs at its start to the way it runs at
+ * its spot, then rolls it about that way by how far the tilt has changed since
+ * the start, counter-clockwise looking back along the Path, as a sweep rolls
+ * its profile by tilt. The original stays as it is, so its own tilt is the
+ * start.
+ *
+ * @param from Unit direction at the start.
+ * @param to Unit direction at the spot.
+ * @param roll Degrees of tilt gained since the start, 0 for none.
+ * @returns Turn.
+ */
+function solidScriptArrayTurn(from: THREE.Vector3, to: THREE.Vector3, roll: number): THREE.Matrix4 {
+  const turn = new THREE.Quaternion().setFromUnitVectors(from, to);
+  if (roll !== 0) turn.premultiply(new THREE.Quaternion().setFromAxisAngle(to, THREE.MathUtils.degToRad(roll)));
+  return new THREE.Matrix4().makeRotationFromQuaternion(turn);
+}
+
+/**
  * Moves of each copy along a Path, evenly by length from its start, and turned
- * with the Path when Align is on.
+ * with the Path, and rolled by its tilt, when Align is on.
  *
  * @param layout Layout.
  * @returns Matrix of copies 1 and on.
@@ -79,14 +124,13 @@ function solidScriptArrayPath(layout: SolidScriptArrayLayout): THREE.Matrix4[] {
   if (path.length < 2) throw new Error(`${usage} needs a Path of at least 2 points`);
   const spots = layout.closed ? layout.count + 1 : layout.count;
   const points = solidScriptPathResample(path, spots).map(([x = 0, y = 0, z = 0]) => new THREE.Vector3(x, y, z));
+  const tilts = solidScriptArrayTilts(layout, path, spots);
   const start = points[0] ?? new THREE.Vector3();
   const way = (index: number): THREE.Vector3 =>
     new THREE.Vector3(...solidScriptPathDirection(path, spots > 1 ? index / (spots - 1) : 0, usage));
   return points.slice(1, layout.count).map((point, index) => {
     const turn = layout.align
-      ? new THREE.Matrix4().makeRotationFromQuaternion(
-          new THREE.Quaternion().setFromUnitVectors(way(0), way(index + 1)),
-        )
+      ? solidScriptArrayTurn(way(0), way(index + 1), tilts.length > 0 ? (tilts[index + 1] ?? 0) - (tilts[0] ?? 0) : 0)
       : new THREE.Matrix4();
     return new THREE.Matrix4()
       .makeTranslation(point)

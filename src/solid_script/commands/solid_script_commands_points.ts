@@ -14,6 +14,7 @@ import { solidScriptGeometryFacesOutside } from '@/solid_script/language/solid_s
 import { solidScriptValueNumber, type SolidScriptValue } from '@/solid_script/language/solid_script_value.js';
 import {
   solidScriptPathPointsSpread,
+  solidScriptPathTiltsOf,
   solidScriptPathWalked,
   type SolidScriptPathSpread,
 } from '@/solid_script/language/solid_script_points_from_path.js';
@@ -99,18 +100,20 @@ function solidScriptPathSpreadRead(run: SolidScriptBlockRun): SolidScriptPathSpr
 }
 
 /**
- * Runs Points From Path: writes the points, and the directions and amounts when
- * asked.
+ * Runs Points From Path: writes the points, and the directions, amounts and
+ * tilts when asked.
  *
  * @param run Running line.
  */
 function solidScriptPointsFromPathRun(run: SolidScriptBlockRun): void {
   const { walked, closed } = solidScriptPathWalked(run.value('path'));
-  const spread = solidScriptPathPointsSpread(walked, closed, solidScriptPathSpreadRead(run));
+  const tilts = solidScriptPathTiltsOf(run.values('path'), walked.length);
+  const spread = solidScriptPathPointsSpread(walked, closed, solidScriptPathSpreadRead(run), tilts);
   solidScriptListLimitCheck(spread.points);
   solidScriptFaceWrite(run, 'into', spread.points);
   solidScriptFaceWrite(run, 'directions', spread.directions);
   solidScriptFaceWrite(run, 'amounts', spread.amounts);
+  solidScriptFaceWrite(run, 'tilts', spread.tilts);
 }
 
 /** A Where for the hint of each kind of Points From line. */
@@ -159,7 +162,7 @@ export const SOLID_SCRIPT_COMMANDS_POINTS: readonly SolidScriptCommand[] = [
     category: 'Points',
     description: 'Spread points along a path, with the way it runs',
     manual:
-      'Spreads points along a Path or a list of points and writes them to Into. By Count puts Count points evenly from start to end; By Spacing puts one every Spacing metres from the start, keeping the end. A closed Path does not repeat its start at the end. Directions, when named, gets the way the path runs at each point, and Amounts how far along each one is, from 0 at the start to 1 at the end; times PathLength([Path]) that is the distance along. Example: Path Arc Into [Rail], Points From Path [Rail] By Spacing 0.5 Into [Posts] Directions [Ways], then Place At Points At [Posts] Forward [Ways] with a Cube inside, stands a post every half metre, each facing along the rail.',
+      'Spreads points along a Path or a list of points and writes them to Into. By Count puts Count points evenly from start to end; By Spacing puts one every Spacing metres from the start, keeping the end. A closed Path does not repeat its start at the end. Directions, when named, gets the way the path runs at each point, and Amounts how far along each one is, from 0 at the start to 1 at the end; times PathLength([Path]) that is the distance along. Tilts, when named, gets the tilt of the Path at each point in degrees: the twist set in the path tools or by Set Tilt, blended between its points as Sweep Along Path blends it, and 0 for a list of points or a Path without tilts. To roll each copy about the way it faces by it, give Place At Points Rotation [=Vector(0, 0, [Tilts([$Index])])] together with Forward, which turns the front (Z) of the copy along the path counter-clockwise looking back along it, as a sweep rolls by tilt. Example: Path Arc Into [Rail], Points From Path [Rail] By Spacing 0.5 Into [Posts] Directions [Ways], then Place At Points At [Posts] Forward [Ways] with a Cube inside, stands a post every half metre, each facing along the rail.',
     stops: ['A Path with fewer than 2 points.', 'A Count that is not a whole number from 1, or a Spacing below 0.01.'],
     parameters: [
       solidScriptParameter(
@@ -215,6 +218,12 @@ export const SOLID_SCRIPT_COMMANDS_POINTS: readonly SolidScriptCommand[] = [
         label: 'Amounts',
         hint: 'Optional: variable to write how far along each point is, 0 to 1, such as Amounts; left off writes none.',
       },
+      {
+        ...solidScriptParameterInto('the tilt at each point, a list of numbers', 'Number List', 'tilts', 'label'),
+        key: 'tilts',
+        label: 'Tilts',
+        hint: "Optional: variable to write the path's tilt at each point in degrees, such as Tilts; left off writes none.",
+      },
     ],
     listing: (read) => [
       'Points From Path',
@@ -230,6 +239,7 @@ export const SOLID_SCRIPT_COMMANDS_POINTS: readonly SolidScriptCommand[] = [
       ' Into ',
       read.value('into'),
       ...(read.text('directions') === '' ? [] : [' Directions ', read.value('directions')]),
+      ...(read.text('tilts') === '' ? [] : [' Tilts ', read.value('tilts')]),
     ],
     execute: (run) => {
       solidScriptPointsFromPathRun(run);

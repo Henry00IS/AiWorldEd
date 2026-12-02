@@ -21,7 +21,7 @@ import {
 } from '@/solid_script/language/solid_script_array.js';
 import type { SolidScriptShape } from '@/solid_script/language/solid_script_shape.js';
 import type { SolidScriptBlockRun } from '@/solid_script/language/solid_script_machine_types.js';
-import { solidScriptPathSample } from '@/solid_script/language/solid_script_path_model.js';
+import { solidScriptPathSample, solidScriptPathSampleTilts } from '@/solid_script/language/solid_script_path_model.js';
 import { solidScriptShapeClone } from '@/solid_script/language/solid_script_shape_clone.js';
 import { solidScriptShapeTransform } from '@/solid_script/language/solid_script_reshape.js';
 import type { SolidScriptGeometryLeaf } from '@/solid_script/language/solid_script_geometry.js';
@@ -33,16 +33,22 @@ import {
 import { SolidScriptPathElement } from '@/solid_script/language/solid_script_value.js';
 
 /**
- * Reads the Path of Along Path: a drawn Path, or a list of points.
+ * Reads the Path of Along Path: a drawn Path with its tilts, or a list of
+ * points.
  *
  * @param run Running line.
- * @returns Points and whether the Path is closed.
+ * @returns Points, whether the Path is closed, and the tilt of each point, none
+ *   when the Path has no tilt.
  */
-function solidScriptArrayPathOf(run: SolidScriptBlockRun): { path: number[][]; closed: boolean } {
+function solidScriptArrayPathOf(run: SolidScriptBlockRun): { path: number[][]; closed: boolean; tilts: number[] } {
   const given = run.values('path');
   const drawn = given.length === 1 && given[0] instanceof SolidScriptPathElement ? given[0] : undefined;
-  if (drawn) return { path: solidScriptPathSample(drawn.path), closed: drawn.path.closed };
-  return { path: run.value('path') as number[][], closed: false };
+  if (drawn) {
+    const tilted = drawn.path.tilts?.some((tilt) => tilt !== 0) === true;
+    const tilts = tilted ? solidScriptPathSampleTilts(drawn.path) : [];
+    return { path: solidScriptPathSample(drawn.path), closed: drawn.path.closed, tilts };
+  }
+  return { path: run.value('path') as number[][], closed: false, tilts: [] };
 }
 
 /**
@@ -62,7 +68,7 @@ function solidScriptArrayLayoutOf(
   if (count < 1 || count > SOLID_SCRIPT_ARRAY_COUNT_MAX)
     throw new Error(`Count must be 1 to ${SOLID_SCRIPT_ARRAY_COUNT_MAX}, not ${count}`);
   const vector = (key: string): THREE.Vector3 => new THREE.Vector3(...fields.vector(key, [0, 0, 0]));
-  const along = shape === 'Along Path' ? solidScriptArrayPathOf(run) : { path: [], closed: false };
+  const along = shape === 'Along Path' ? solidScriptArrayPathOf(run) : { path: [], closed: false, tilts: [] };
   return {
     count,
     shape,
@@ -278,7 +284,7 @@ export const SOLID_SCRIPT_COMMANDS_ARRAY: readonly SolidScriptCommand[] = [
     shape: 'Along Path',
     description: 'Copy objects evenly along a path',
     manual:
-      'The copies spread evenly along Path by length, the original at its start; with Align on each copy turns as the Path turns. Example: Array Along Path 6 [Rail] Align Yes.',
+      "The copies spread evenly along Path by length, the original at its start; with Align on each copy turns as the Path turns, and rolls about the way the Path runs by the Path's tilt (the twist set in the path tools or by Set Tilt, blended between points as Sweep Along Path blends it, counter-clockwise looking back along the Path), counted from the tilt at the start, so the original stays as it is. Without tilts, or with Align off, the copies are not rolled. Example: Array Along Path 6 [Rail] Align Yes.",
     stops: ['A Path with fewer than 2 points.'],
     fields: [
       solidScriptParameter(
@@ -293,7 +299,7 @@ export const SOLID_SCRIPT_COMMANDS_ARRAY: readonly SolidScriptCommand[] = [
         'Align',
         'boolean',
         'No',
-        'Yes: turn each copy as the Path turns. No: only move them. Type Yes or No, such as Yes.',
+        "Yes: turn each copy as the Path turns, and roll it by the Path's tilt. No: only move them. Type Yes or No, such as Yes.",
       ),
     ],
     listing: (read) =>
