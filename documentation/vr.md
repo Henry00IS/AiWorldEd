@@ -155,6 +155,12 @@ The toolgun rests in a cradle on the workbench. Squeeze the dominant grip near i
 
 A click (hand or toolgun) lands where the laser pointed when the trigger started down: while the trigger travels, the laser holds still for up to 0.35 s, and the press may wobble about 2° before it counts as a drag. The release reaches the editor with the same camera as the press, so a hand that shakes while pulling still selects what it pointed at.
 
+The laser works over the whole 3D view even when a desktop window (the Debug Menu, a dialog, a floating panel) covers the middle of the view on the monitor; only the desktop mouse is blocked by such windows. While you drag a gizmo or a bounds handle, the cursor follows the laser at the distance where the press started.
+
+The laser ends where it hits the level (walls, floor, brushes in the collision world), or 6 m out when it hits nothing. While the trigger is held it keeps the length it had at the press (3 m when the press pointed at nothing), so the line getting shorter when you pull is normal. No stick or trackpad changes the laser's length.
+
+The trigger counts as pulled from about 55% travel (and lets go below 35%), or as soon as the controller reports it pressed (its click), whichever comes first.
+
 ### Valve Index (Knuckles), right-handed
 
 Chrome's Valve Index mapping (profiles `valve-index`, `generic-trigger-squeeze-touchpad-thumbstick`) has trigger, grip, trackpad, thumbstick and A, but **no B button** ([Chromium source](https://chromium.googlesource.com/chromium/src/+/HEAD/device/vr/openxr/openxr_interaction_profiles.cc)). A firm **trackpad press** therefore stands in for B. The grip reads squeeze **force**: it grabs from about 30% force and lets go below about 12%, so fingers resting curled around the handle don't count.
@@ -171,6 +177,8 @@ Chrome's Valve Index mapping (profiles `valve-index`, `generic-trigger-squeeze-t
 | Finger tracking               | Moves the drawn fingers only                                 | Moves the drawn fingers only                                                                               |
 
 To check a binding, open **Debug Menu > VR > Input Test (Live, Per Hand)** while VR runs. It shows each hand's profile, whether it counts as a controller, trigger and grip values (with the grip's press and release levels), stick and trackpad, and the buttons held. Each connected input source is also logged to the start-up steps as `input connected: right, profiles valve-index …, finger joints yes, gamepad xr-standard 5 buttons 4 axes`.
+
+To see what the headset really sends, open **Debug Menu > VR** and set **Raw Input Log: Recording**, then press the buttons. The **Raw Input Log** section lists every change of each button (value in 0.1 steps, touched, pressed) and each stick or trackpad axis (0.25 steps) per hand, with where it went: `right button 0 value 1.00 pressed touched -> laser click / toolgun fire`, followed by what happened (`trigger -> laser click at 2.6 m`, `trigger -> no laser (hand busy: …)`…). It keeps the last 400 lines. **Copy Raw Input Log** copies them together with the start-up steps; if the copy fails, select the text in the section instead.
 
 ## Hand tracking (no controllers)
 
