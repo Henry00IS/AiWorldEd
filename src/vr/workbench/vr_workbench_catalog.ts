@@ -5,7 +5,11 @@ import { PLAYER_TOY_KINDS, PLAYER_TOY_LABELS } from '@/player/toy/player_toy_mod
 import { EditorComponentMode } from '@/types/editor_component_mode.js';
 import { SolidOperation } from '@/solid/types/solid_operation.js';
 import type { VrPointerModifiers } from '@/vr/pointer/vr_pointer_events.js';
-import { vrWorkbenchCatalogEdit, vrWorkbenchCatalogQuick, type VrWorkbenchEditHost } from './vr_workbench_catalog_edit.js';
+import {
+  vrWorkbenchCatalogEdit,
+  vrWorkbenchCatalogQuick,
+  type VrWorkbenchEditHost,
+} from './vr_workbench_catalog_edit.js';
 import { vrWorkbenchCatalogMenus } from './vr_workbench_catalog_menus.js';
 import { vrWorkbenchToolId, type VrWorkbenchTool, type VrWorkbenchToolKind } from './vr_workbench_tool.js';
 import type { VrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';

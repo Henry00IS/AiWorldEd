@@ -1,24 +1,28 @@
 import type * as THREE from 'three';
 import { CommandModifierStackSet } from '@/modifier/stack/command_modifier_stack_set.js';
 import { modifierStackKinds } from '@/modifier/stack/modifier_stack_catalog.js';
-import { modifierStackAdd, modifierStackRemove } from '@/modifier/stack/modifier_stack_operations.js';
+import {
+  modifierStackAdd,
+  modifierStackMove,
+  modifierStackParameterSet,
+  modifierStackPatch,
+  modifierStackRemove,
+} from '@/modifier/stack/modifier_stack_operations.js';
 import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
 import { modifierStackOwnerCandidate } from '@/modifier/stack/owner/modifier_stack_owner.js';
 import { MODIFIER_STACK_ADD_MENU_SECTIONS } from '@/modifier/stack/ui/panel_properties_modifier_stack_section.js';
-import type { ModifierStackSettings } from '@/modifier/stack/modifier_stack_types.js';
+import type { ModifierStackEntry, ModifierStackSettings } from '@/modifier/stack/modifier_stack_types.js';
+import type { VrWorkbenchInspectorHost } from './vr_workbench_inspector.js';
+import { vrModifierCardTools } from './vr_workbench_modifier_card.js';
+import {
+  VR_WORKBENCH_MODIFIERS,
+  vrModifierTool,
+  type VrModifierEdit,
+  type VrWorkbenchModifierHost,
+} from './vr_workbench_modifier_types.js';
 import { vrWorkbenchToolId, type VrWorkbenchTool } from './vr_workbench_tool.js';
 
-/** Bench tab of the inspector's Add Modifier menu. */
-export const VR_WORKBENCH_MODIFIERS = 'Modifiers';
-
-/** A stack edit the bench asks for. */
-export type VrModifierEdit = { kind: 'add'; id: string } | { kind: 'removeLast' };
-
-/** What the modifier tiles need from the editor. */
-export interface VrWorkbenchModifierHost {
-  /** Edits the stack of the selected brush, group or modifier volume. */
-  modifierEdit?: (edit: VrModifierEdit) => void;
-}
+export { VR_WORKBENCH_MODIFIERS, type VrModifierEdit, type VrWorkbenchModifierHost };
 
 /**
  * Finds the object whose stack the inspector edits for a selection: the only
@@ -42,8 +46,26 @@ export function vrModifierTarget(objects: readonly THREE.Object3D[]): THREE.Obje
  */
 function vrModifierNext(stack: ModifierStackSettings, edit: VrModifierEdit): ModifierStackSettings {
   if (edit.kind === 'add') return modifierStackAdd(stack, edit.id);
+  if (edit.kind === 'remove') return modifierStackRemove(stack, edit.id);
+  if (edit.kind === 'enabled') return modifierStackPatch(stack, edit.id, { enabled: edit.value });
+  if (edit.kind === 'param') return modifierStackParameterSet(stack, edit.id, edit.key, edit.value);
+  if (edit.kind === 'move') return vrModifierMoved(stack, edit.id, edit.delta);
   const last = stack.modifiers.at(-1);
   return last ? modifierStackRemove(stack, last.id) : stack;
+}
+
+/**
+ * Moves a modifier up (earlier) or down (later) in its stack.
+ *
+ * @param stack Stack.
+ * @param id Modifier id.
+ * @param delta -1 up, 1 down.
+ * @returns Next stack (unchanged at either end).
+ */
+function vrModifierMoved(stack: ModifierStackSettings, id: string, delta: number): ModifierStackSettings {
+  const index = stack.modifiers.findIndex((entry) => entry.id === id);
+  if (index < 0) return stack;
+  return modifierStackMove(stack, id, index + delta);
 }
 
 /**
@@ -62,31 +84,64 @@ export function vrModifierCommandBuild(target: THREE.Object3D, edit: VrModifierE
 }
 
 /**
- * Builds a modifier tile.
- *
- * @param label Label.
- * @param run Action.
- * @returns Tool.
- */
-function vrModifierTool(label: string, run: () => void): VrWorkbenchTool {
-  const category = VR_WORKBENCH_MODIFIERS;
-  return { id: vrWorkbenchToolId(category, label), category, label, kind: 'action', run, isEnabled: () => true };
-}
-
-/**
- * Builds the Modifiers tab: every kind of the inspector's Add Modifier menu,
- * then Remove Last Modifier.
+ * Builds the Modifiers tab: the selected stack's modifiers (poke one to open
+ * its card), every kind of the inspector's Add Modifier menu, then Remove Last
+ * Modifier; or, with a card open, that card's tiles.
  *
  * @param host Editor.
  * @returns Tools, or none when the editor cannot edit stacks.
  */
-export function vrWorkbenchCatalogModifiers(host: VrWorkbenchModifierHost): VrWorkbenchTool[] {
+export function vrWorkbenchCatalogModifiers(
+  host: VrWorkbenchModifierHost & VrWorkbenchInspectorHost,
+): VrWorkbenchTool[] {
   const edit = host.modifierEdit;
   if (!edit) return [];
+  const entries = host.modifierStack?.() ?? [];
+  const card = host.modifierCard;
+  const open = card ? entries.find((entry) => entry.id === card.id) : undefined;
+  if (card && open) return vrModifierCardTools(host, edit, card, open);
   const sections = new Set<string>(MODIFIER_STACK_ADD_MENU_SECTIONS.map(([category]) => category));
   const kinds = modifierStackKinds.filter((kind) => sections.has(kind.category));
   return [
+    ...(card ? entries.map((entry, index) => vrModifierCardOpenTool(card, entry, index)) : []),
     ...kinds.map((kind) => vrModifierTool(`Add ${kind.label}`, () => edit({ kind: 'add', id: kind.id }))),
     vrModifierTool('Remove Last Modifier', () => edit({ kind: 'removeLast' })),
   ];
+}
+
+/**
+ * Builds the tile that opens one modifier's card.
+ *
+ * @param card Open-card holder.
+ * @param entry Modifier.
+ * @param index Its place in the stack.
+ * @returns Tool.
+ */
+function vrModifierCardOpenTool(
+  card: { id: string | null },
+  entry: ModifierStackEntry,
+  index: number,
+): VrWorkbenchTool {
+  const label = `${index + 1}. ${entry.name}${entry.enabled ? '' : ' (Off)'} ▸`;
+  return {
+    ...vrModifierTool(label, () => (card.id = entry.id)),
+    kind: 'toggle',
+    id: vrWorkbenchToolId(VR_WORKBENCH_MODIFIERS, `card:${entry.id}`),
+  };
+}
+
+/**
+ * Describes a stack edit for the status bar.
+ *
+ * @param edit Edit.
+ * @param isDone False when the stack would not change.
+ * @returns Message.
+ */
+export function vrModifierEditStatus(edit: VrModifierEdit, isDone: boolean): string {
+  if (!isDone) return edit.kind === 'add' ? 'The modifier stack is full' : 'Nothing to change';
+  if (edit.kind === 'add') return 'Added a modifier';
+  if (edit.kind === 'removeLast' || edit.kind === 'remove') return 'Removed the modifier';
+  if (edit.kind === 'move') return edit.delta < 0 ? 'Moved the modifier up' : 'Moved the modifier down';
+  if (edit.kind === 'enabled') return edit.value ? 'Turned the modifier on' : 'Turned the modifier off';
+  return `${edit.label ?? edit.key}: ${String(edit.value)}`;
 }

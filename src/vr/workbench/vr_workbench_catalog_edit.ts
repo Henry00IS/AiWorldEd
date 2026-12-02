@@ -55,7 +55,8 @@ export interface VrWorkbenchTexture {
 
 /** What the editing tabs need from the editor (each optional: tabs shrink). */
 export interface VrWorkbenchEditHost
-  extends VrWorkbenchColorHost,
+  extends
+    VrWorkbenchColorHost,
     VrWorkbenchSolidHost,
     VrWorkbenchTransformHost,
     VrWorkbenchModifierHost,
@@ -93,9 +94,9 @@ const VR_WORKBENCH_QUICK_ACTIONS: ReadonlyArray<readonly [KeyboardShortcutAction
 ];
 
 /**
- * Keyboard-only commands not on another tab (Save and the single snap steps
- * are on File and Toolbar). Load, Export and the camera framing shortcuts are
- * left out: they open desktop dialogs or move the desktop camera, which VR has
+ * Keyboard-only commands not on another tab (Save and the single snap steps are
+ * on File and Toolbar). Load, Export and the camera framing shortcuts are left
+ * out: they open desktop dialogs or move the desktop camera, which VR has
  * borrowed.
  */
 const VR_WORKBENCH_SHORTCUT_ACTIONS: ReadonlyArray<readonly [KeyboardShortcutAction, string]> = [
@@ -148,8 +149,8 @@ function vrWorkbenchShortcutTools(
 }
 
 /**
- * Builds the Shapes tab: box and wedge brushes, every shape generator, then
- * the CSG order and Convert Shape To Brushes.
+ * Builds the Shapes tab: box and wedge brushes, every shape generator, then the
+ * CSG order and Convert Shape To Brushes.
  *
  * @param host Editor.
  * @returns Tools.

@@ -7,6 +7,7 @@ import {
 } from '@/vr/workbench/vr_workbench_inspector.js';
 import {
   vrModifierCommandBuild,
+  vrModifierEditStatus,
   vrModifierTarget,
   type VrModifierEdit,
 } from '@/vr/workbench/vr_workbench_modifiers.js';
@@ -18,6 +19,7 @@ import {
   vrTransformIsScale,
   type VrTransformAction,
 } from '@/vr/workbench/vr_workbench_transform.js';
+import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
 import { CommandModifierVolumeBake } from '@/modifier/stack/bake/command_modifier_volume_bake.js';
 import { modifierStackHelpersSync } from '@/modifier/stack/helpers/modifier_stack_helpers.js';
 import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
@@ -1403,6 +1405,10 @@ export abstract class ViewportLayoutCore {
       invertedWorldSet: (inverted) => this.solidModelController?.setInvertedWorldForSelection(inverted),
       transformApply: (action) => this.vrTransformApply(action),
       modifierEdit: (edit) => this.vrModifierEdit(edit),
+      modifierStack: () => {
+        const target = vrModifierTarget(this.selectionManager.getAllSelectedObjectsAsArray());
+        return target ? ModifierVolume.read(target).modifiers : null;
+      },
       transformFieldRead: (field) => {
         const first = this.selectionManager.getFirstSelectedObject();
         return first ? vrTransformFieldRead(first, field) : null;
@@ -1491,11 +1497,9 @@ export abstract class ViewportLayoutCore {
     const target = vrModifierTarget(this.selectionManager.getAllSelectedObjectsAsArray());
     if (!target) return this.showStatusMessage('Select one brush, group or modifier volume');
     const command = vrModifierCommandBuild(target, edit);
-    if (!command)
-      return this.showStatusMessage(edit.kind === 'add' ? 'The modifier stack is full' : 'No modifier to remove');
-    this.commandStack.push(command);
-    this.refreshAfterWorldMutation();
-    this.showStatusMessage(edit.kind === 'add' ? 'Added a modifier' : 'Removed the last modifier');
+    if (command) this.commandStack.push(command);
+    if (command) this.refreshAfterWorldMutation();
+    this.showStatusMessage(vrModifierEditStatus(edit, command !== null));
   }
 
   /**

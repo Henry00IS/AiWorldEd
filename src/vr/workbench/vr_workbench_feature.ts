@@ -110,6 +110,12 @@ export class VrWorkbenchFeature implements VrFeature, VrPointerPanel {
   );
   private isShown = false;
   private refreshAt = 0;
+
+  /**
+   * Whether a tool ran since the catalog was last read (its tiles may have
+   * changed).
+   */
+  private isCatalogStale = false;
   private isDrawPending = false;
   private readonly prewarmQueue: { index: number; text: string }[] = [];
   private isDisposed = false;
@@ -140,8 +146,9 @@ export class VrWorkbenchFeature implements VrFeature, VrPointerPanel {
     this.model.root.updateMatrixWorld(true);
     this.inverse.copy(this.model.root.matrixWorld).invert();
     this.pokeUpdate(context.hands.both);
-    if (this.isDrawPending || context.nowSeconds >= this.refreshAt)
-      this.refresh(context.nowSeconds, !this.isDrawPending);
+    if (this.isDrawPending || this.isCatalogStale || context.nowSeconds >= this.refreshAt)
+      this.refresh(context.nowSeconds, !this.isDrawPending || this.isCatalogStale);
+    this.isCatalogStale = false;
   }
 
   /**
@@ -298,7 +305,10 @@ export class VrWorkbenchFeature implements VrFeature, VrPointerPanel {
   private toolUse(tool: VrWorkbenchTool | null, hand: VrHand): void {
     if (!tool) return;
     if (!tool.isEnabled()) return this.host.showStatusMessage(`${tool.label} is not available right now`);
-    this.host.defer(tool.run);
+    this.host.defer(() => {
+      tool.run();
+      this.isCatalogStale = true;
+    });
     if (tool.kind !== 'toggle') this.host.load.set(tool);
     vrHapticPulse(hand.slot, VR_HAPTIC_PRESS);
     this.host.showStatusMessage(`VR: ${tool.label}`);

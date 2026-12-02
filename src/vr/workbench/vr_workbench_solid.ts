@@ -9,7 +9,10 @@ export interface VrWorkbenchSolidHost {
   brushOrderSet?: (end: SolidBrushOrderEnd) => void;
   /** Replaces the selected shape generators with the brushes they build. */
   generatorBake?: () => void;
-  /** Whether the active solid model starts solid, so subtractive brushes carve rooms. */
+  /**
+   * Whether the active solid model starts solid, so subtractive brushes carve
+   * rooms.
+   */
   invertedWorldIsOn?: () => boolean;
   /** Turns inverted world on or off for the active solid model. */
   invertedWorldSet?: (inverted: boolean) => void;

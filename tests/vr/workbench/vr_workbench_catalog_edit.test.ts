@@ -34,6 +34,8 @@ function editHost(): Required<VrWorkbenchEditHost> {
     invertedWorldSet: vi.fn(),
     transformApply: vi.fn(),
     modifierEdit: vi.fn(),
+    modifierStack: () => null,
+    modifierCard: { id: null },
     transformFieldRead: () => 1.5,
     transformFieldSet: vi.fn(),
     snapSteps: () => ({ move: 0.25, rotate: 15, scale: 0.1 }),

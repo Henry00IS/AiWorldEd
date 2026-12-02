@@ -75,6 +75,8 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     invertedWorldSet: (inverted) => host.invertedWorldSet?.(inverted),
     transformApply: (action) => host.transformApply?.(action),
     modifierEdit: (edit) => host.modifierEdit?.(edit),
+    modifierStack: () => host.modifierStack?.() ?? null,
+    modifierCard: { id: null },
     transformFieldRead: (field) => host.transformFieldRead?.(field) ?? null,
     transformFieldSet: (field, value) => host.transformFieldSet?.(field, value),
     snapSteps: () => host.snapSteps?.() ?? { move: 0.25, rotate: 15, scale: 0.25 },

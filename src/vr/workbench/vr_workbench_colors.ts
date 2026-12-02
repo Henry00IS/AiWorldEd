@@ -69,7 +69,10 @@ function vrColorMaterial(mesh: THREE.Mesh): THREE.MeshStandardMaterial | null {
  * @param colorHex New color.
  * @returns Command, or null when nothing would change.
  */
-export function vrColorCommandBuild(objects: readonly THREE.Object3D[], colorHex: number): CommandObjectColorSet | null {
+export function vrColorCommandBuild(
+  objects: readonly THREE.Object3D[],
+  colorHex: number,
+): CommandObjectColorSet | null {
   const meshes = vrColorMeshes(objects);
   const originals = meshes.map((mesh) => vrColorMaterial(mesh)?.color.getHex() ?? colorHex);
   if (originals.every((original) => original === colorHex)) return null;

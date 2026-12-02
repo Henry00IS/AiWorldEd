@@ -274,8 +274,8 @@ export class VrWorkbenchModel {
   }
 
   /**
-   * Returns a key style with a color bar under the text (made once per look
-   * and color).
+   * Returns a key style with a color bar under the text (made once per look and
+   * color).
    *
    * @param look Look.
    * @param swatch CSS color of the bar.
