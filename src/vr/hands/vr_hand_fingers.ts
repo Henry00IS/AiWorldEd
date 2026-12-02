@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { VrHandedness } from '@/vr/input/vr_hand_slot.js';
 import { vrHandPalmNormal } from './vr_hand_gestures.js';
+import { vrHandNormalsCompute } from './vr_hand_normals.js';
 import type { VrHandPose } from './vr_hand_pose.js';
 
 /**
@@ -34,6 +35,14 @@ const VR_HAND_FINGER_ROOT_SPAN = 0.4;
 
 /** Vertices around each ring. */
 const VR_HAND_FINGER_SIDES = 12;
+
+/** Sine and cosine of each ring vertex's angle. */
+const VR_HAND_FINGER_SIN = Float32Array.from({ length: VR_HAND_FINGER_SIDES }, (_, index) =>
+  Math.sin((index / VR_HAND_FINGER_SIDES) * Math.PI * 2),
+);
+const VR_HAND_FINGER_COS = Float32Array.from({ length: VR_HAND_FINGER_SIDES }, (_, index) =>
+  Math.cos((index / VR_HAND_FINGER_SIDES) * Math.PI * 2),
+);
 
 /** Rings along the bones, from the start to the tip joint. */
 const VR_HAND_FINGER_BODY_RINGS = 12;
@@ -134,6 +143,16 @@ function vrHandNailIndices(): number[] {
 }
 
 /**
+ * Makes a dynamic normal attribute.
+ *
+ * @param length Float count.
+ * @returns Attribute.
+ */
+export function vrHandNormalAttribute(length: number): THREE.BufferAttribute {
+  return new THREE.BufferAttribute(new Float32Array(length), 3).setUsage(THREE.DynamicDrawUsage);
+}
+
+/**
  * Makes a dynamic mesh over a position buffer.
  *
  * @param positions Position buffer.
@@ -162,6 +181,7 @@ export class VrHandFingers {
   readonly skin: THREE.Mesh;
   readonly nails: THREE.Mesh;
   private readonly positions = new Float32Array(VR_HAND_FINGER_CHAINS.length * VR_HAND_FINGER_VERTICES * 3);
+  private readonly normals = new Float32Array(VR_HAND_FINGER_CHAINS.length * VR_HAND_FINGER_VERTICES * 3);
   private readonly colors = new Float32Array(VR_HAND_FINGER_CHAINS.length * VR_HAND_FINGER_VERTICES * 3);
   private readonly nailPositions = new Float32Array(
     VR_HAND_FINGER_CHAINS.length * VR_HAND_NAIL_COLUMNS * VR_HAND_NAIL_ROWS * 3,
@@ -179,6 +199,7 @@ export class VrHandFingers {
   };
   private readonly side = new THREE.Vector3();
   private readonly point = new THREE.Vector3();
+  private readonly ringNormal = new Float32Array(3);
 
   /**
    * Creates the meshes.
@@ -197,9 +218,14 @@ export class VrHandFingers {
     this.skin = vrHandDynamicMesh(this.positions, vrHandFingerIndices(), skinMaterial);
     for (let index = 0; index < this.colors.length; index += 3) skinColor.toArray(this.colors, index);
     this.skin.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
+    this.skin.geometry.setAttribute(
+      'normal',
+      new THREE.BufferAttribute(this.normals, 3).setUsage(THREE.DynamicDrawUsage),
+    );
     this.skin.name = 'VR Fingers';
     this.nails = vrHandDynamicMesh(this.nailPositions, vrHandNailIndices(), nailMaterial);
     this.nails.name = 'VR Nails';
+    this.nails.geometry.setAttribute('normal', vrHandNormalAttribute(this.nailPositions.length));
   }
 
   /**
@@ -214,8 +240,8 @@ export class VrHandFingers {
     VR_HAND_FINGER_CHAINS.forEach((chain, index) => this.chainWrite(pose, chain, index));
     this.skin.geometry.getAttribute('position').needsUpdate = true;
     this.nails.geometry.getAttribute('position').needsUpdate = true;
-    this.skin.geometry.computeVertexNormals();
-    this.nails.geometry.computeVertexNormals();
+    this.skin.geometry.getAttribute('normal').needsUpdate = true;
+    vrHandNormalsCompute(this.nails.geometry);
   }
 
   /**
@@ -300,20 +326,28 @@ export class VrHandFingers {
   }
 
   /**
-   * Writes the current ring's vertices.
+   * Writes the current ring's vertices and their normals (the ellipse's own,
+   * leaning toward the axis on the rounded tip).
    *
    * @param vertex First vertex index.
+   * @param lean How far the normals lean toward the axis (radians).
    */
-  private ringWrite(vertex: number): void {
+  private ringWrite(vertex: number, lean = 0): void {
     const { center, axis, up, wide, thick } = this.ring;
-    this.side.crossVectors(axis, up);
-    for (let side = 0; side < VR_HAND_FINGER_SIDES; side++) {
-      const angle = (side / VR_HAND_FINGER_SIDES) * Math.PI * 2;
-      this.point
-        .copy(center)
-        .addScaledVector(this.side, Math.sin(angle) * wide)
-        .addScaledVector(up, Math.cos(angle) * thick)
-        .toArray(this.positions, (vertex + side) * 3);
+    const side = this.side.crossVectors(axis, up);
+    const [round, tilt] = [Math.cos(lean), Math.sin(lean)];
+    for (let index = 0; index < VR_HAND_FINGER_SIDES; index++) {
+      const [sin, cos] = [VR_HAND_FINGER_SIN[index] ?? 0, VR_HAND_FINGER_COS[index] ?? 0];
+      const offset = (vertex + index) * 3;
+      for (let k = 0; k < 3; k++) {
+        const [s, u] = [side.getComponent(k), up.getComponent(k)];
+        this.positions[offset + k] = center.getComponent(k) + s * sin * wide + u * cos * thick;
+        this.ringNormal[k] = s * sin * thick + u * cos * wide;
+      }
+      const scale = round / Math.hypot(this.ringNormal[0] ?? 0, this.ringNormal[1] ?? 0, this.ringNormal[2] ?? 0);
+      for (let k = 0; k < 3; k++) {
+        this.normals[offset + k] = (this.ringNormal[k] ?? 0) * scale + axis.getComponent(k) * tilt;
+      }
     }
   }
 
@@ -332,10 +366,11 @@ export class VrHandFingers {
       const angle = (ring / (VR_HAND_FINGER_CAP_RINGS + 1)) * Math.PI * 0.5;
       this.ring.center.copy(tip).addScaledVector(this.ring.axis, Math.sin(angle) * radius * 0.9);
       this.ringShape(up, radius * Math.cos(angle));
-      this.ringWrite(first + (ring - 1) * VR_HAND_FINGER_SIDES);
+      this.ringWrite(first + (ring - 1) * VR_HAND_FINGER_SIDES, angle);
     }
     this.point.copy(tip).addScaledVector(this.ring.axis, radius * 0.9);
     this.point.toArray(this.positions, (base + VR_HAND_FINGER_RINGS * VR_HAND_FINGER_SIDES) * 3);
+    this.ring.axis.toArray(this.normals, (base + VR_HAND_FINGER_RINGS * VR_HAND_FINGER_SIDES) * 3);
   }
 
   /**

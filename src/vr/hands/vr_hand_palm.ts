@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { VR_HAND_MIDDLE_PROXIMAL, VR_HAND_WRIST } from './vr_hand_joints.js';
+import { vrHandNormalAttribute } from './vr_hand_fingers.js';
+import { vrHandNormalsCompute } from './vr_hand_normals.js';
 import type { VrHandPose } from './vr_hand_pose.js';
 
 /**
@@ -221,6 +223,7 @@ export class VrHandPalm {
     const geometry = new THREE.BufferGeometry();
     this.attribute.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('position', this.attribute);
+    geometry.setAttribute('normal', vrHandNormalAttribute(this.positions.length));
     geometry.setIndex(this.indicesForward);
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.frustumCulled = false;
@@ -247,7 +250,7 @@ export class VrHandPalm {
     this.pairWrite(this.center, VR_HAND_PALM_CENTER_HALF, vrHandPalmMiddle(false), vrHandPalmMiddle(true));
     this.windingSet();
     this.attribute.needsUpdate = true;
-    this.mesh.geometry.computeVertexNormals();
+    vrHandNormalsCompute(this.mesh.geometry);
   }
 
   /**

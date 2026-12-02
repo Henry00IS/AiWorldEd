@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { vrHandNormalsCompute } from './vr_hand_normals.js';
 
 /**
  * Where the wrist bend starts and ends, measured behind the wrist joint
@@ -6,6 +7,12 @@ import * as THREE from 'three';
  */
 const VR_HAND_WRIST_SKIN_BEND_START = 0;
 const VR_HAND_WRIST_SKIN_BEND_END = 0.03;
+
+/**
+ * How much any entry of the forearm's frame must change before the wrist is
+ * re-skinned (about half a degree: too little to see on a wrist).
+ */
+const VR_HAND_WRIST_SKIN_EPSILON = 0.008;
 
 /** One frame of the wrist piece: where it sits and how it is sized. */
 export interface VrHandWristFrame {
@@ -34,6 +41,9 @@ export class VrHandWristSkin {
   private readonly inArm = new THREE.Vector3();
   private readonly axisHand = new THREE.Vector3();
   private readonly axisArm = new THREE.Vector3();
+  private readonly built = new THREE.Matrix4();
+  private readonly hand = new THREE.Matrix4();
+  private hasBuilt = false;
 
   /**
    * Keeps the rest shape of a unit wrist geometry (height -0.5 to 0.5 on +Y).
@@ -45,19 +55,27 @@ export class VrHandWristSkin {
   }
 
   /**
-   * Writes this frame's bent shape.
+   * Writes this frame's bent shape, unless the frames match the last one built
+   * (then the shape already stands).
    *
    * @param frame Wrist frame.
+   * @returns True when it re-skinned.
    */
-  update(frame: VrHandWristFrame): void {
+  update(frame: VrHandWristFrame): boolean {
+    if (this.hasBuilt && vrHandMatrixNear(frame.forearm, this.built) && vrHandMatrixNear(frame.hand, this.hand)) {
+      return false;
+    }
+    this.built.copy(frame.forearm);
+    this.hand.copy(frame.hand);
+    this.hasBuilt = true;
     const position = this.geometry.getAttribute('position');
     for (let index = 0; index < position.count; index++) {
       this.vertexPlace(index, frame);
       position.setXYZ(index, this.inHand.x, this.inHand.y, this.inHand.z);
     }
     position.needsUpdate = true;
-    this.geometry.computeVertexNormals();
-    this.geometry.computeBoundingSphere();
+    vrHandNormalsCompute(this.geometry);
+    return true;
   }
 
   /**
@@ -93,4 +111,18 @@ export class VrHandWristSkin {
  */
 export function vrHandWristBendWeight(distance: number): number {
   return THREE.MathUtils.smoothstep(distance, VR_HAND_WRIST_SKIN_BEND_START, VR_HAND_WRIST_SKIN_BEND_END);
+}
+
+/**
+ * Tells whether two matrices match within the wrist's epsilon.
+ *
+ * @param a First.
+ * @param b Second.
+ * @returns True when every entry is close.
+ */
+export function vrHandMatrixNear(a: THREE.Matrix4, b: THREE.Matrix4): boolean {
+  for (let index = 0; index < 16; index++) {
+    if (Math.abs((a.elements[index] ?? 0) - (b.elements[index] ?? 0)) > VR_HAND_WRIST_SKIN_EPSILON) return false;
+  }
+  return true;
 }
