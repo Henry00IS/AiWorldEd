@@ -218,9 +218,9 @@ export class VrHandView {
    */
   private basisAlong(direction: THREE.Vector3): void {
     this.along.copy(direction);
-    this.across.crossVectors(this.along, this.palmBack).normalize();
+    vrHandVectorNormalize(this.across.crossVectors(this.along, this.palmBack));
     this.back.crossVectors(this.across, this.along);
-    this.basis.makeBasis(this.across, this.along, this.back);
+    vrHandBasisWrite(this.basis, this.across, this.along, this.back);
   }
 
   /**
@@ -274,4 +274,41 @@ export class VrHandView {
     this.tipGlow.dispose();
     for (const mesh of [this.wrist, this.sleeve, this.upperSleeve]) mesh.geometry.dispose();
   }
+}
+
+/**
+ * Scales a vector to unit length in place (a zero vector stays zero), without
+ * the calls that would box loose numbers.
+ *
+ * @param vector Vector.
+ */
+export function vrHandVectorNormalize(vector: THREE.Vector3): void {
+  const length = Math.sqrt(vector.x * vector.x + vector.y * vector.y + vector.z * vector.z) || 1;
+  vector.x /= length;
+  vector.y /= length;
+  vector.z /= length;
+}
+
+/**
+ * Writes a rotation matrix from three axes (as `makeBasis`, but straight into
+ * the elements so no loose numbers get boxed).
+ *
+ * @param matrix Destination.
+ * @param x X axis.
+ * @param y Y axis.
+ * @param z Z axis.
+ */
+export function vrHandBasisWrite(matrix: THREE.Matrix4, x: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3): void {
+  const e = matrix.elements;
+  e[0] = x.x;
+  e[1] = x.y;
+  e[2] = x.z;
+  e[4] = y.x;
+  e[5] = y.y;
+  e[6] = y.z;
+  e[8] = z.x;
+  e[9] = z.y;
+  e[10] = z.z;
+  e[3] = e[7] = e[11] = e[12] = e[13] = e[14] = 0;
+  e[15] = 1;
 }

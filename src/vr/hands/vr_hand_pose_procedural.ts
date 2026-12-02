@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { VrHandedness } from '@/vr/input/vr_hand_slot.js';
 import type { VrInputValues } from '@/vr/input/vr_input_hand.js';
 import { VR_HAND_JOINT_COUNT } from './vr_hand_joints.js';
-import { type VrHandPose, vrHandAffineWrite } from './vr_hand_pose.js';
+import { type VrHandPose, vrHandAffineApply } from './vr_hand_pose.js';
 
 /** One finger of the controller hand, in the grip space of a right hand. */
 interface VrHandFingerTemplate {
@@ -52,9 +52,6 @@ const VR_HAND_THUMB_REST = new THREE.Vector3(-0.62, 0.2, -0.76).normalize();
 /** Wrist position in the grip space. */
 const VR_HAND_WRIST_LOCAL: readonly [number, number, number] = [0.02, 0.0, 0.085];
 
-/** Axis the fingers bend around. */
-const VR_HAND_CURL_AXIS = new THREE.Vector3(0, 1, 0);
-
 /**
  * Returns the curl a finger moves toward.
  *
@@ -76,9 +73,8 @@ export function vrHandCurlTarget(values: VrInputValues, finger: number): number 
  */
 export class VrHandPoseProcedural {
   private readonly curls = new Float32Array(5).fill(VR_HAND_REST_CURL);
-  private readonly local = new THREE.Vector3();
-  private readonly cursor = new THREE.Vector3();
-  private readonly direction = new THREE.Vector3();
+  private readonly cursor = new Float64Array(3);
+  private readonly point = new Float64Array(3);
   private mirror = 1;
 
   /**
@@ -99,11 +95,11 @@ export class VrHandPoseProcedural {
   ): void {
     this.mirror = handedness === 'left' ? -1 : 1;
     this.curlsFollow(values, deltaSeconds);
-    this.jointWrite(pose, grip, 0, this.local.fromArray(VR_HAND_WRIST_LOCAL), VR_HAND_RADIUS_WRIST);
+    this.jointWrite(pose, grip, 0, VR_HAND_WRIST_LOCAL, VR_HAND_RADIUS_WRIST);
     this.thumbBuild(pose, grip);
     for (let index = 0; index < VR_HAND_FINGERS.length; index++) {
       const finger = VR_HAND_FINGERS[index];
-      if (finger) this.fingerBuild(pose, grip, finger, this.curls[index + 1] ?? 0);
+      if (finger) this.fingerBuild(pose, grip, finger, index + 1);
     }
     pose.source = 'procedural';
   }
@@ -123,24 +119,29 @@ export class VrHandPoseProcedural {
   }
 
   /**
-   * Writes the four fingers' joints along their curled bones.
+   * Writes the four fingers' joints along their curled bones (each bone bends
+   * around +Y from -Z).
    *
    * @param pose Destination.
    * @param grip Grip matrix.
    * @param finger Finger template.
-   * @param curl Curl 0 to 1.
+   * @param curlIndex Index of the finger's curl (passed instead of the curl so
+   *   no loose number gets boxed).
    */
-  private fingerBuild(pose: VrHandPose, grip: THREE.Matrix4, finger: VrHandFingerTemplate, curl: number): void {
-    this.jointWrite(pose, grip, finger.firstJoint, this.local.fromArray(finger.base), VR_HAND_RADIUS_JOINT);
-    this.cursor.fromArray(finger.knuckle);
-    this.jointWrite(pose, grip, finger.firstJoint + 1, this.cursor, VR_HAND_RADIUS_JOINT);
+  private fingerBuild(pose: VrHandPose, grip: THREE.Matrix4, finger: VrHandFingerTemplate, curlIndex: number): void {
+    const cursor = this.cursor;
+    const curl = this.curls[curlIndex] ?? 0;
+    this.jointWrite(pose, grip, finger.firstJoint, finger.base, VR_HAND_RADIUS_JOINT);
+    cursor.set(finger.knuckle);
+    this.jointWrite(pose, grip, finger.firstJoint + 1, cursor, VR_HAND_RADIUS_JOINT);
     let angle = 0;
     for (let bone = 0; bone < finger.lengths.length; bone++) {
       angle += (VR_HAND_CURL_ANGLES[bone] ?? 0) * curl;
-      this.direction.set(0, 0, -1).applyAxisAngle(VR_HAND_CURL_AXIS, angle);
-      this.cursor.addScaledVector(this.direction, finger.lengths[bone] ?? 0);
+      const length = finger.lengths[bone] ?? 0;
+      cursor[0] = (cursor[0] ?? 0) - Math.sin(angle) * length;
+      cursor[2] = (cursor[2] ?? 0) - Math.cos(angle) * length;
       const radius = bone === 2 ? VR_HAND_RADIUS_TIP : VR_HAND_RADIUS_JOINT;
-      this.jointWrite(pose, grip, finger.firstJoint + 2 + bone, this.cursor, radius);
+      this.jointWrite(pose, grip, finger.firstJoint + 2 + bone, cursor, radius);
     }
   }
 
@@ -151,13 +152,10 @@ export class VrHandPoseProcedural {
    * @param grip Grip matrix.
    */
   private thumbBuild(pose: VrHandPose, grip: THREE.Matrix4): void {
-    const curl = this.curls[0] ?? 0;
-    this.cursor.fromArray(VR_HAND_THUMB_BASE);
+    this.cursor.set(VR_HAND_THUMB_BASE);
     this.jointWrite(pose, grip, 1, this.cursor, VR_HAND_RADIUS_JOINT);
     for (let bone = 1; bone < VR_HAND_THUMB_LENGTHS.length; bone++) {
-      this.direction.copy(VR_HAND_THUMB_OPEN).lerp(VR_HAND_THUMB_REST, curl).normalize();
-      this.direction.applyAxisAngle(VR_HAND_CURL_AXIS, 0.25 * bone * curl);
-      this.cursor.addScaledVector(this.direction, VR_HAND_THUMB_LENGTHS[bone - 1] ?? 0);
+      vrHandThumbStep(this.cursor, this.curls, bone);
       const radius = bone === VR_HAND_THUMB_LENGTHS.length - 1 ? VR_HAND_RADIUS_TIP : VR_HAND_RADIUS_JOINT;
       this.jointWrite(pose, grip, 1 + bone, this.cursor, radius);
     }
@@ -169,12 +167,47 @@ export class VrHandPoseProcedural {
    * @param pose Destination.
    * @param grip Grip matrix.
    * @param joint Joint index.
-   * @param local Position in a right hand's grip space.
+   * @param local Position in a right hand's grip space (x, y, z).
    * @param radius Joint radius.
    */
-  private jointWrite(pose: VrHandPose, grip: THREE.Matrix4, joint: number, local: THREE.Vector3, radius: number): void {
+  private jointWrite(
+    pose: VrHandPose,
+    grip: THREE.Matrix4,
+    joint: number,
+    local: ArrayLike<number>,
+    radius: number,
+  ): void {
     if (joint >= VR_HAND_JOINT_COUNT) return;
-    vrHandAffineWrite(grip.elements, local.x * this.mirror, local.y, local.z, pose.positions, joint * 3);
+    this.point[0] = (local[0] ?? 0) * this.mirror;
+    this.point[1] = local[1] ?? 0;
+    this.point[2] = local[2] ?? 0;
+    vrHandAffineApply(grip.elements, this.point, 0, pose.positions, joint * 3);
     pose.radii[joint] = radius;
   }
+}
+
+/**
+ * Moves the thumb cursor along one bone: the direction blends from lifted to
+ * resting with the thumb's curl, then turns around +Y a little more for each
+ * bone. Takes the curls array (not the curl) so no loose number gets boxed.
+ *
+ * @param cursor Joint position, moved in place.
+ * @param curls Finger curls, thumb first.
+ * @param bone Bone index (from 1).
+ */
+export function vrHandThumbStep(cursor: Float64Array, curls: Float32Array, bone: number): void {
+  const curl = curls[0] ?? 0;
+  const length = VR_HAND_THUMB_LENGTHS[bone - 1] ?? 0;
+  const open = VR_HAND_THUMB_OPEN;
+  const rest = VR_HAND_THUMB_REST;
+  const x = open.x + (rest.x - open.x) * curl;
+  const y = open.y + (rest.y - open.y) * curl;
+  const z = open.z + (rest.z - open.z) * curl;
+  const scale = length / (Math.sqrt(x * x + y * y + z * z) || 1);
+  const angle = 0.25 * bone * curl;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  cursor[0] = (cursor[0] ?? 0) + (x * cos + z * sin) * scale;
+  cursor[1] = (cursor[1] ?? 0) + y * scale;
+  cursor[2] = (cursor[2] ?? 0) + (-x * sin + z * cos) * scale;
 }

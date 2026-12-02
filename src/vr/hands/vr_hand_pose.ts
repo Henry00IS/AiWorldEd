@@ -90,10 +90,48 @@ export function vrHandAffineWrite(
   x: number,
   y: number,
   z: number,
-  out: Float32Array,
+  out: Float32Array | Float64Array,
   offset: number,
 ): void {
   out[offset] = (m[0] ?? 0) * x + (m[4] ?? 0) * y + (m[8] ?? 0) * z + (m[12] ?? 0);
   out[offset + 1] = (m[1] ?? 0) * x + (m[5] ?? 0) * y + (m[9] ?? 0) * z + (m[13] ?? 0);
   out[offset + 2] = (m[2] ?? 0) * x + (m[6] ?? 0) * y + (m[10] ?? 0) * z + (m[14] ?? 0);
+}
+
+/**
+ * Transforms a point read from an array by an affine matrix (the same as
+ * {@link vrHandAffineWrite}, but taking only arrays and indices so hot loops
+ * pass no loose numbers that the engine would have to box).
+ *
+ * @param m Matrix elements (column-major, affine).
+ * @param input Source array.
+ * @param inOffset Index of x in the source.
+ * @param out Destination array.
+ * @param outOffset Index of x in the destination.
+ */
+export function vrHandAffineApply(
+  m: ArrayLike<number>,
+  input: ArrayLike<number>,
+  inOffset: number,
+  out: Float32Array | Float64Array,
+  outOffset: number,
+): void {
+  const x = input[inOffset] ?? 0;
+  const y = input[inOffset + 1] ?? 0;
+  const z = input[inOffset + 2] ?? 0;
+  out[outOffset] = (m[0] ?? 0) * x + (m[4] ?? 0) * y + (m[8] ?? 0) * z + (m[12] ?? 0);
+  out[outOffset + 1] = (m[1] ?? 0) * x + (m[5] ?? 0) * y + (m[9] ?? 0) * z + (m[13] ?? 0);
+  out[outOffset + 2] = (m[2] ?? 0) * x + (m[6] ?? 0) * y + (m[10] ?? 0) * z + (m[14] ?? 0);
+}
+
+/**
+ * Transforms many points by an affine matrix.
+ *
+ * @param m Matrix elements (column-major, affine).
+ * @param input Source points, three numbers each.
+ * @param out Destination points.
+ * @param count Number of points.
+ */
+export function vrHandAffineBatch(m: ArrayLike<number>, input: Float64Array, out: Float64Array, count: number): void {
+  for (let index = 0; index < count; index++) vrHandAffineApply(m, input, index * 3, out, index * 3);
 }
