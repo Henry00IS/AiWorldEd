@@ -67,6 +67,27 @@ describe('VrHandFingers', () => {
   });
 });
 
+describe('VrHandFingers nails', () => {
+  it('ends each nail before the rounded fingertip so it never stands off the skin', () => {
+    const pose = poseBuilt('right', 0);
+    const fingers = new VrHandFingers(
+      'right',
+      new THREE.MeshBasicMaterial(),
+      new THREE.MeshBasicMaterial(),
+      new THREE.Color(),
+    );
+    fingers.update(pose);
+    const [distal, tip] = [pose.copyJointTo(8, new THREE.Vector3()), pose.copyJointTo(9, new THREE.Vector3())];
+    const axis = tip.clone().sub(distal).normalize();
+    const nails = fingers.nails.geometry.getAttribute('position');
+    const point = new THREE.Vector3();
+    for (let vertex = 12; vertex < 24; vertex++) {
+      expect(point.fromBufferAttribute(nails, vertex).sub(tip).dot(axis)).toBeLessThan(0);
+    }
+    fingers.dispose();
+  });
+});
+
 describe('vrHandChainRadius', () => {
   it("gives the thumb's root the thumb base's radius instead of the wrist's", () => {
     const pose = new VrHandPose();

@@ -51,12 +51,17 @@ const VR_HAND_FINGER_VERTICES = VR_HAND_FINGER_RINGS * VR_HAND_FINGER_SIDES + 1;
 const VR_HAND_FINGER_WIDE = 1.08;
 const VR_HAND_FINGER_THICK = 0.9;
 
-/** Nail patch grid (across x along) and where it sits on the last bone. */
+/**
+ * Nail patch grid (across x along), where it starts and ends on the last bone
+ * (ending before the rounded tip, so it never stands off it), its arc and how
+ * far it sits over the skin there (share of the skin's radius).
+ */
 const VR_HAND_NAIL_COLUMNS = 4;
 const VR_HAND_NAIL_ROWS = 3;
 const VR_HAND_NAIL_START = 0.4;
+const VR_HAND_NAIL_END = 0.97;
 const VR_HAND_NAIL_ARC = 1.15;
-const VR_HAND_NAIL_LIFT = 1.07;
+const VR_HAND_NAIL_LIFT = 1.05;
 
 /** One ring placement: centre, axis, the ring's back direction and half-axes. */
 interface VrHandRing {
@@ -344,13 +349,14 @@ export class VrHandFingers {
   private nailWrite(pose: VrHandPose, chain: readonly number[], index: number, up: THREE.Vector3): void {
     const from = this.joints[VR_HAND_FINGER_BONES - 1] ?? this.point;
     const to = this.joints[VR_HAND_FINGER_BONES] ?? this.point;
-    const radius = pose.radii[chain[VR_HAND_FINGER_BONES] ?? 0] ?? 0.008;
+    const base = vrHandChainRadius(pose, chain, VR_HAND_FINGER_BONES - 1);
+    const tip = vrHandChainRadius(pose, chain, VR_HAND_FINGER_BONES);
     this.ring.axis.copy(this.segment[VR_HAND_FINGER_BONES - 1] ?? up);
-    this.ringShape(up, radius * VR_HAND_NAIL_LIFT);
-    this.side.crossVectors(this.ring.axis, this.ring.up);
     const first = index * VR_HAND_NAIL_COLUMNS * VR_HAND_NAIL_ROWS;
     for (let row = 0; row < VR_HAND_NAIL_ROWS; row++) {
-      const along = VR_HAND_NAIL_START + ((1.05 - VR_HAND_NAIL_START) * row) / (VR_HAND_NAIL_ROWS - 1);
+      const along = VR_HAND_NAIL_START + ((VR_HAND_NAIL_END - VR_HAND_NAIL_START) * row) / (VR_HAND_NAIL_ROWS - 1);
+      this.ringShape(up, THREE.MathUtils.lerp(base, tip, along) * VR_HAND_NAIL_LIFT);
+      this.side.crossVectors(this.ring.axis, this.ring.up);
       this.ring.center.lerpVectors(from, to, along);
       for (let column = 0; column < VR_HAND_NAIL_COLUMNS; column++) {
         const angle = (column / (VR_HAND_NAIL_COLUMNS - 1) - 0.5) * VR_HAND_NAIL_ARC;

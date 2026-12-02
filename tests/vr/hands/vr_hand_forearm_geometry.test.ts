@@ -43,14 +43,13 @@ function shadeRange(geometry: THREE.BufferGeometry): [number, number] {
 }
 
 describe('VR forearm geometry', () => {
-  it('closes its palm end in a flat dome, stays slim at the joint, rounds out behind it and widens toward the elbow', () => {
+  it("closes its palm end in a dome, meets the palm's heel as thick as it at the joint and narrows inside the sleeve", () => {
     const wrist = vrHandWristGeometry();
-    expect(vrHandWristFlatten(-0.5)).toBeLessThan(vrHandWristFlatten(0.5));
-    expect(vrHandWristFlatten(-0.1)).toBeLessThan(0.85);
-    expect(vrHandWristFlatten(0.5)).toBeGreaterThan(0.95);
+    expect(vrHandWristFlatten(-0.08) * 0.78 * 0.0165).toBeGreaterThan(0.0125);
     expect(radiusAt(wrist, -0.5) * 0.026).toBeLessThan(0.0125);
     expect(radiusAt(wrist, -0.5)).toBeGreaterThan(0);
     expect(radiusAt(wrist, -0.5)).toBeLessThan(radiusAt(wrist, 0.5));
+    expect(radiusAt(wrist, 0.5)).toBeLessThan(radiusAt(wrist, 0.1));
     expect(radiusAt(wrist, -0.5) * 0.026).toBeLessThan(0.0225);
     const [darkest, lightest] = shadeRange(wrist);
     expect(lightest).toBe(1);

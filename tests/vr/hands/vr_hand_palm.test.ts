@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { VrHandPalm, vrHandPalmRimHalf } from '@/vr/hands/vr_hand_palm.js';
+import { VrHandPalm, vrHandCatmullRom, vrHandPalmRimHalf } from '@/vr/hands/vr_hand_palm.js';
 import { VrHandPose } from '@/vr/hands/vr_hand_pose.js';
 import { VrHandPoseProcedural } from '@/vr/hands/vr_hand_pose_procedural.js';
 import { vrInputValuesIdle } from '@/vr/input/vr_input_hand.js';
@@ -51,16 +51,27 @@ describe('vrHandPalmRimHalf', () => {
     expect(vrHandPalmRimHalf(0)).toBeGreaterThan(rim);
     expect(vrHandPalmRimHalf(9)).toBeGreaterThan(vrHandPalmRimHalf(0));
   });
-  it('rounds its edge: the faces end inside an edge ring that runs through the rim', () => {
+  it('rounds its edge: each face starts just inside an edge ring that runs through the rim', () => {
     const palm = new VrHandPalm(new THREE.MeshBasicMaterial());
     palm.update(poseOpen('right'));
     const position = palm.mesh.geometry.getAttribute('position');
-    const rimCount = (position.count - 2) / 5;
-    const edge = new THREE.Vector3().fromBufferAttribute(position, 4 * rimCount + 2 + 3);
-    const back = new THREE.Vector3().fromBufferAttribute(position, 3);
-    const front = new THREE.Vector3().fromBufferAttribute(position, rimCount + 3);
+    const rimCount = (position.count - 2) / 9;
+    const edge = new THREE.Vector3().fromBufferAttribute(position, 3);
+    const back = new THREE.Vector3().fromBufferAttribute(position, rimCount + 3);
+    const front = new THREE.Vector3().fromBufferAttribute(position, 5 * rimCount + 3);
     const middle = back.clone().add(front).multiplyScalar(0.5);
-    expect(edge.distanceTo(middle)).toBeGreaterThan(0.005);
-    expect(edge.distanceTo(back)).toBeLessThan(0.02);
+    expect(edge.distanceTo(middle)).toBeGreaterThan(0.0015);
+    expect(edge.distanceTo(back)).toBeLessThan(0.012);
+    expect(back.distanceTo(front)).toBeGreaterThan(0.01);
+  });
+});
+
+describe('vrHandCatmullRom', () => {
+  it('runs a smooth segment from its start to its end point', () => {
+    const [a, b, c, d] = [-1, 0, 1, 2].map((x) => new THREE.Vector3(x, x * x * 0.1, 0));
+    const point = new THREE.Vector3();
+    expect(vrHandCatmullRom(a ?? point, b ?? point, c ?? point, d ?? point, 0, point).x).toBeCloseTo(0);
+    expect(vrHandCatmullRom(a ?? point, b ?? point, c ?? point, d ?? point, 1, point).x).toBeCloseTo(1);
+    expect(vrHandCatmullRom(a ?? point, b ?? point, c ?? point, d ?? point, 0.5, point).x).toBeCloseTo(0.5);
   });
 });

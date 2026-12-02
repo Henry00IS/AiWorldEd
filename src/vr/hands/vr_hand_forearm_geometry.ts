@@ -3,21 +3,21 @@ import * as THREE from 'three';
 /**
  * Wrist outline along its unit length, palm end first: half-width and
  * half-thickness as shares of the wrist half-axes, and height from -0.5 to 0.5.
- * The palm end closes in a flat dome buried in the palm's heel (no open rim, so
- * the hand flows into the wrist without a step), slimmer than the palm's heel
- * at the joint (it slips under the heel without poking through), then rounding
- * out behind it and widening toward the elbow.
+ * The palm end closes in a dome buried in the palm's heel (no open rim, so the
+ * hand flows into the wrist without a step), about as thick as the heel at the
+ * joint (no ledge where they meet), then narrowing again inside the sleeve so a
+ * bent wrist never pokes through the cuff.
  */
 const VR_HAND_WRIST_PROFILE: readonly [number, number, number][] = [
-  [0.3, 0.26, -0.5],
-  [0.56, 0.44, -0.44],
-  [0.66, 0.5, -0.34],
-  [0.72, 0.55, -0.2],
-  [0.78, 0.62, -0.08],
-  [0.88, 0.76, 0.06],
-  [0.95, 0.9, 0.2],
-  [0.98, 0.96, 0.35],
-  [1.0, 0.98, 0.5],
+  [0.3, 0.3, -0.5],
+  [0.56, 0.58, -0.44],
+  [0.66, 0.7, -0.34],
+  [0.72, 0.76, -0.2],
+  [0.78, 0.8, -0.08],
+  [0.88, 0.84, 0.06],
+  [0.9, 0.82, 0.2],
+  [0.8, 0.7, 0.35],
+  [0.68, 0.6, 0.5],
 ];
 
 /**

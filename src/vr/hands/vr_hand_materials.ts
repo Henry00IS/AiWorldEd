@@ -14,8 +14,21 @@ const VR_HAND_SLEEVE_SHEEN = 0x7f93b4;
  * Where along the unit sleeve (-0.5 at the hem, 0.5 at the back) the short
  * sleeve starts and finishes dissolving.
  */
-export const VR_HAND_SLEEVE_FADE_FROM = 0.08;
+export const VR_HAND_SLEEVE_FADE_FROM = 0.22;
 export const VR_HAND_SLEEVE_FADE_TO = 0.47;
+
+/**
+ * Where along the unit sleeve the cloth starts darkening, and how dark it is
+ * where it has dissolved (so the dither's last grains sit on a dark color).
+ */
+const VR_HAND_SLEEVE_DARK_FROM = 0.0;
+const VR_HAND_SLEEVE_DARK_END = 0.35;
+
+/**
+ * Interleaved gradient noise: an even, fine screen-space dither threshold
+ * (blue-noise like, no texture).
+ */
+const VR_HAND_SLEEVE_DITHER = 'fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))';
 
 /**
  * View distances where the full-arm upper sleeve starts and finishes fading in
@@ -53,9 +66,9 @@ export function vrHandSkinMaterial(color: number, hasVertexColors: boolean): THR
 
 /**
  * Builds the sleeve cloth material (seen from inside at the hem too). The short
- * sleeve dissolves toward its back end with a dithered (hashed) alpha that
- * writes depth like any solid: no sorting, no visible open end. The full-arm
- * upper sleeve fades smoothly close to the eyes instead.
+ * sleeve darkens and dissolves toward its back end with a fine screen dither
+ * that writes depth like any solid: no sorting, no visible open end. The
+ * full-arm upper sleeve fades smoothly close to the eyes instead.
  *
  * @param fade How it fades.
  * @returns Material.
@@ -70,7 +83,6 @@ export function vrHandSleeveMaterial(fade: VrHandSleeveFade): THREE.MeshPhysical
     sheenColor: VR_HAND_SLEEVE_SHEEN,
     vertexColors: true,
     side: THREE.DoubleSide,
-    alphaHash: fade === 'back',
     transparent: fade === 'near',
   });
   material.onBeforeCompile = fade === 'back' ? vrHandSleeveBackFade : vrHandSleeveNearFade;
@@ -78,21 +90,28 @@ export function vrHandSleeveMaterial(fade: VrHandSleeveFade): THREE.MeshPhysical
 }
 
 /**
- * Dissolves the sleeve along its length toward the back end.
+ * Darkens and dissolves the sleeve along its length toward the back end.
  *
  * @param shader Shader about to compile.
  */
 export function vrHandSleeveBackFade(shader: VrHandShaderSource): void {
   const from = VR_HAND_SLEEVE_FADE_FROM.toFixed(3);
   const to = VR_HAND_SLEEVE_FADE_TO.toFixed(3);
+  const darkFrom = VR_HAND_SLEEVE_DARK_FROM.toFixed(3);
+  const dark = VR_HAND_SLEEVE_DARK_END.toFixed(3);
   shader.vertexShader = `varying float vSleeveAlong;\n${shader.vertexShader}`.replace(
     '#include <begin_vertex>',
     '#include <begin_vertex>\nvSleeveAlong = position.y;',
   );
-  shader.fragmentShader = `varying float vSleeveAlong;\n${shader.fragmentShader}`.replace(
-    '#include <alphahash_fragment>',
-    `diffuseColor.a *= 1.0 - smoothstep(${from}, ${to}, vSleeveAlong);\n#include <alphahash_fragment>`,
-  );
+  shader.fragmentShader = `varying float vSleeveAlong;\n${shader.fragmentShader}`
+    .replace(
+      '#include <alphahash_fragment>',
+      `if (1.0 - smoothstep(${from}, ${to}, vSleeveAlong) < ${VR_HAND_SLEEVE_DITHER}) discard;\n#include <alphahash_fragment>`,
+    )
+    .replace(
+      '#include <opaque_fragment>',
+      `outgoingLight *= mix(1.0, ${dark}, smoothstep(${darkFrom}, ${to}, vSleeveAlong));\n#include <opaque_fragment>`,
+    );
 }
 
 /**

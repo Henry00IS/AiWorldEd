@@ -28,7 +28,7 @@ const VR_HAND_WRIST_TUCK = 0.02;
  * Sleeve over the forearm, its hem this far behind the wrist joint, and how
  * long the short sleeve runs before it has dissolved.
  */
-const VR_HAND_SLEEVE_START = 0.02;
+const VR_HAND_SLEEVE_START = 0.012;
 const VR_HAND_SLEEVE_LENGTH = 0.16;
 
 /** How far the upper sleeve's elbow cap reaches over the forearm sleeve's end. */

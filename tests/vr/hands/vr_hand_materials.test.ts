@@ -9,22 +9,27 @@ import { vrHandSleeveBackFade, vrHandSleeveMaterial, vrHandSleeveNearFade } from
 function source(): { vertexShader: string; fragmentShader: string } {
   return {
     vertexShader: 'v\n#include <begin_vertex>\nw',
-    fragmentShader: 'a\n#include <alphahash_fragment>\nb',
+    fragmentShader: 'a\n#include <alphahash_fragment>\nb\n#include <opaque_fragment>',
   };
 }
 
 describe('VR hand sleeve materials', () => {
-  it('dissolves the short sleeve along its length with a dithered alpha that writes depth', () => {
+  it('darkens and dissolves the short sleeve along its length with a fine dither that writes depth', () => {
     const material = vrHandSleeveMaterial('back');
-    expect(material.alphaHash).toBe(true);
     expect(material.transparent).toBe(false);
     expect(material.normalMap).toBeNull();
     const shader = source();
     vrHandSleeveBackFade(shader);
     expect(shader.vertexShader).toContain('vSleeveAlong = position.y;');
-    const fade = shader.fragmentShader.indexOf('1.0 - smoothstep(0.080, 0.470, vSleeveAlong)');
+    const fade = shader.fragmentShader.indexOf('1.0 - smoothstep(0.220, 0.470, vSleeveAlong)');
     expect(fade).toBeGreaterThan(0);
-    expect(fade).toBeLessThan(shader.fragmentShader.indexOf('#include <alphahash_fragment>'));
+    expect(shader.fragmentShader).toContain('gl_FragCoord');
+    expect(shader.fragmentShader.indexOf('discard')).toBeLessThan(
+      shader.fragmentShader.indexOf('#include <alphahash_fragment>'),
+    );
+    const dark = shader.fragmentShader.indexOf('outgoingLight *= mix(1.0, 0.350');
+    expect(dark).toBeGreaterThan(fade);
+    expect(dark).toBeLessThan(shader.fragmentShader.indexOf('#include <opaque_fragment>'));
   });
 
   it('fades the debug upper sleeve by view distance before the alpha is used', () => {

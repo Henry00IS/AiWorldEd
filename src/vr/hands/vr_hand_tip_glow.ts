@@ -3,10 +3,10 @@ import { VR_HAND_TIPS } from './vr_hand_joints.js';
 import type { VrHandPose } from './vr_hand_pose.js';
 
 /** Glow size around a lit fingertip, as a share of the tip's radius. */
-const VR_HAND_TIP_GLOW_SCALE = 2.6;
+const VR_HAND_TIP_GLOW_SCALE = 3.0;
 
 /** Glow strength (added light). */
-const VR_HAND_TIP_GLOW_STRENGTH = 1.2;
+const VR_HAND_TIP_GLOW_STRENGTH = 1.5;
 
 /**
  * Halo shader: brightest where it faces the eye, fading to nothing at its rim,
