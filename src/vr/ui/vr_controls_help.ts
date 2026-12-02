@@ -42,7 +42,8 @@ export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
   },
   {
     input: 'Dominant Grip On The Toolgun',
-    action: 'Pick up the toolgun: the laser leaves its muzzle; trigger fires a loaded action',
+    action:
+      'Squeeze to take the toolgun (it stays in hand; squeeze again to put it back). Trigger: a tool mode clicks, an action fires; fired at an object, a selection action picks it first',
   },
   {
     input: 'Fingertips On The Keys',

@@ -1,7 +1,9 @@
-import { vi } from 'vitest';
+import { vi, type Mock } from 'vitest';
 import * as THREE from 'three';
 import { VR_HAND_INDEX_TIP, VR_HAND_JOINT_COUNT } from '@/vr/hands/vr_hand_joints.js';
 import type { VrHand } from '@/vr/hands/vr_hand.js';
+import type { VrPointerClickListener } from '@/vr/pointer/vr_pointer_feature.js';
+import type { VrToolgunLaser } from '@/vr/workbench/vr_toolgun_feature.js';
 import type { VrWorkbenchTool, VrWorkbenchToolKind } from '@/vr/workbench/vr_workbench_tool.js';
 
 /**
@@ -36,4 +38,21 @@ export function vrIndexAt(hand: VrHand, tip: THREE.Vector3): void {
  */
 export function vrTestTool(category: string, label: string, kind: VrWorkbenchToolKind = 'action'): VrWorkbenchTool {
   return { id: `${category}/${label}`, category, label, kind, run: vi.fn(), isEnabled: () => true };
+}
+
+/**
+ * Builds a stand-in editing laser for the toolgun; an aimed click lands at a
+ * given distance.
+ *
+ * @param hit Where aimed clicks land (meters), or null for a miss.
+ * @returns Laser with a spied click request.
+ */
+export function vrTestLaser(hit: number | null = null): VrToolgunLaser & { aimClickRequest: Mock } {
+  return {
+    emitter: null,
+    carrier: null,
+    suppressClicks: false,
+    clickListener: null,
+    aimClickRequest: vi.fn((listener: VrPointerClickListener) => listener(hit, false)),
+  };
 }

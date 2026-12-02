@@ -1,3 +1,4 @@
+import { vrSelectionDescribe } from '@/vr/workbench/vr_toolgun_report.js';
 import type { UndoCommand } from '@/commands/command_undo.js';
 import { solidScriptSystemHostInstall } from '@/solid_script/ui/solid_script_system_host.js';
 import {
@@ -1367,6 +1368,8 @@ export abstract class ViewportLayoutCore {
         componentModeSet: (mode) => this.toolsPaletteController?.setComponentMode(mode),
         brushOperationSet: (operation) => this.solidModelController?.setOperationOnSelection(operation),
         isEditorWorking: () => this.csgActionHandler?.isBooleanWorking() ?? false,
+        selectionDescribe: () =>
+          vrSelectionDescribe(this.selectionManager.getAllSelectedObjectsAsArray().map((object) => object.name)),
         widgetAt: vrPointerGizmoWidgetFinder(
           () => ({ gizmo: this.transformGizmo, raycaster: this.gizmoRaycaster }),
           () => this.getPrimaryPerspectiveViewport(),

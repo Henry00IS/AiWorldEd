@@ -167,6 +167,11 @@ export class VrDebugMenuTab implements DebugMenuTab {
     'Let pinch and fist act on finger-tracking controllers (Index Knuckles) too; off: only buttons act, fingers just move the hand',
     () => this.input.controllerGesturesSet(!this.input.isControllerGesturesOn()),
   );
+  private readonly toolgunGripButton = vrDebugMenuButton(
+    'Toolgun Grip: Toggle',
+    'Toggle: a squeeze takes the toolgun, it stays in the hand, the next squeeze puts it back; hold: it stays only while the grip is held',
+    () => this.input.toolgunGripSet(this.input.getToolgunGrip() === 'toggle' ? 'hold' : 'toggle'),
+  );
 
   /**
    * Creates the tab.
@@ -298,6 +303,13 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.scroll.unbind();
   }
 
+  /** Labels the input choice buttons. */
+  private inputButtonsRefresh(): void {
+    this.dominantButton.textContent = `Dominant Hand: ${this.input.getDominant() === 'left' ? 'Left' : 'Right'}`;
+    this.gesturesButton.textContent = `Finger Gestures On Controllers: ${this.input.isControllerGesturesOn() ? 'On' : 'Off'}`;
+    this.toolgunGripButton.textContent = `Toolgun Grip: ${this.input.getToolgunGrip() === 'hold' ? 'Hold' : 'Toggle'}`;
+  }
+
   /** Rebuilds the contents. */
   refresh(): void {
     this.toggleButton.textContent = this.toggleLabel();
@@ -307,8 +319,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.vignetteButton.textContent = `Comfort Vignette: ${this.comfort.isVignetteOn() ? 'On' : 'Off'}`;
     this.moveButton.textContent = `Stick Walks: ${this.comfort.getMoveDirection() === 'hand' ? 'Where The Left Hand Points' : 'Where You Look'}`;
     this.armButton.textContent = `Full Arms: ${vrHandArmDebug.isFullArm ? 'On' : 'Off'}`;
-    this.dominantButton.textContent = `Dominant Hand: ${this.input.getDominant() === 'left' ? 'Left' : 'Right'}`;
-    this.gesturesButton.textContent = `Finger Gestures On Controllers: ${this.input.isControllerGesturesOn() ? 'On' : 'Off'}`;
+    this.inputButtonsRefresh();
     this.safeButtonsRefresh();
     this.xrReadyButton.textContent = `VR-Ready View: ${webglXrReadyIsOn() ? 'On' : 'Off'} (after reload)`;
     vrDebugMenuRenderLabels(this.render.get()).forEach((label, index) => {
@@ -438,7 +449,14 @@ export class VrDebugMenuTab implements DebugMenuTab {
   private comfortBuild(): HTMLElement {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0';
-    row.append(this.vignetteButton, this.moveButton, this.armButton, this.dominantButton, this.gesturesButton);
+    row.append(
+      this.vignetteButton,
+      this.moveButton,
+      this.armButton,
+      this.dominantButton,
+      this.gesturesButton,
+      this.toolgunGripButton,
+    );
     return row;
   }
 

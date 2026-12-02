@@ -27,6 +27,8 @@ import {
   VR_WORKBENCH_WIDTH,
 } from '@/vr/workbench/vr_workbench_layout.js';
 import { VrToolgunLoad } from '@/vr/workbench/vr_toolgun_load.js';
+import { vrToolgunAimText } from '@/vr/workbench/vr_toolgun_report.js';
+import { vrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.js';
 import { VrWorkbenchFeature } from '@/vr/workbench/vr_workbench_feature.js';
 
 /**
@@ -138,7 +140,12 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     defer,
     () => host.editorWindow()?.isToolBusy ?? false,
     () => host.isEditorWorking?.() ?? false,
+    () => host.selectionDescribe?.() ?? 'selection unknown',
   );
+  pointer.clickListener = (hit, onPanel) =>
+    vrBreadcrumbs.add(
+      `laser click ${vrToolgunAimText(hit, onPanel)}: ${host.selectionDescribe?.() ?? 'selection unknown'}`,
+    );
   return [
     new VrLookFeature(),
     new VrLocomotionHandTeleport(runtime.locomotion, runtime.layer),

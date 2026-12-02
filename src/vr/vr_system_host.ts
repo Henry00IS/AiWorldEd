@@ -50,6 +50,11 @@ export interface VrSystemHost extends VrWorkbenchEditHost {
    * boolean).
    */
   isEditorWorking?: () => boolean;
+  /**
+   * Describes the selection for the VR breadcrumbs ('nothing selected',
+   * '"Brush"', '3 objects (...)').
+   */
+  selectionDescribe?: () => string;
   /** Finds the editor widget under the VR laser (hover highlight). */
   widgetAt?: VrPointerWidgetFinder;
   /** Makes the selected solid brushes and groups add, subtract or intersect. */

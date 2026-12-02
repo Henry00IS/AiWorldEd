@@ -7,16 +7,29 @@ export const VR_INPUT_DOMINANT_KEY = `${EDITOR_STORAGE_KEY_PREFIX}vr.dominantHan
 /** Storage key of the finger-gesture switch for controllers. */
 export const VR_INPUT_CONTROLLER_GESTURES_KEY = `${EDITOR_STORAGE_KEY_PREFIX}vr.controllerGestures`;
 
+/** Storage key of how the grip holds the toolgun. */
+export const VR_INPUT_TOOLGUN_GRIP_KEY = `${EDITOR_STORAGE_KEY_PREFIX}vr.toolgunGrip`;
+
+/**
+ * How the grip holds the toolgun: toggle (a squeeze takes it, it stays in the
+ * hand after letting go, the next squeeze puts it back) or hold (it stays only
+ * while the grip is held).
+ */
+export type VrToolgunGrip = 'toggle' | 'hold';
+
 /**
  * How the controllers are used: which hand is dominant (it holds the laser, the
  * toolgun, teleport and turn; the other hand walks, jumps and grapples), and
  * whether finger gestures (pinch, fist) also act on controllers that track
  * fingers, such as Valve Index Knuckles. Off by default: there every action
- * comes from buttons, and finger tracking only moves the drawn hand.
+ * comes from buttons, and finger tracking only moves the drawn hand. Also
+ * whether the toolgun stays in the hand after the grip opens (toggle, the
+ * default) or only while it is held.
  */
 export class VrInputSettings {
   private dominant: VrHandedness;
   private isGestures: boolean;
+  private toolgunGrip: VrToolgunGrip;
   private readonly listeners = new Set<() => void>();
 
   /**
@@ -27,6 +40,26 @@ export class VrInputSettings {
   constructor(private readonly storage: Storage | null = vrInputStorage()) {
     this.dominant = this.read(VR_INPUT_DOMINANT_KEY) === 'left' ? 'left' : 'right';
     this.isGestures = this.read(VR_INPUT_CONTROLLER_GESTURES_KEY) === 'on';
+    this.toolgunGrip = this.read(VR_INPUT_TOOLGUN_GRIP_KEY) === 'hold' ? 'hold' : 'toggle';
+  }
+
+  /**
+   * Returns how the grip holds the toolgun.
+   *
+   * @returns Toggle or hold.
+   */
+  getToolgunGrip(): VrToolgunGrip {
+    return this.toolgunGrip;
+  }
+
+  /**
+   * Sets how the grip holds the toolgun.
+   *
+   * @param grip Toggle or hold.
+   */
+  toolgunGripSet(grip: VrToolgunGrip): void {
+    this.toolgunGrip = grip;
+    this.write(VR_INPUT_TOOLGUN_GRIP_KEY, grip);
   }
 
   /**

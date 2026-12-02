@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { EditorWindow } from '@/editor/window/editor_window.js';
 import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js';
 import { VR_POINTER_NO_MODIFIERS } from '@/vr/pointer/vr_pointer_events.js';
-import { VR_TOOLGUN_OWNER, VrToolgunFeature, type VrToolgunLaser } from '@/vr/workbench/vr_toolgun_feature.js';
+import { VR_TOOLGUN_OWNER, VrToolgunFeature } from '@/vr/workbench/vr_toolgun_feature.js';
 import { VrToolgunLoad } from '@/vr/workbench/vr_toolgun_load.js';
 import { VR_WORKBENCH_LASER, vrWorkbenchCatalog, vrWorkbenchCategories } from '@/vr/workbench/vr_workbench_catalog.js';
 import {
@@ -28,7 +28,9 @@ import {
   vrWorkbenchSummonLift,
 } from '@/vr/workbench/vr_workbench_model.js';
 import { VrFeatureFixture } from '../vr_feature_fixture.js';
-import { vrHandAt, vrIndexAt, vrTestTool } from './vr_workbench_test_tools.js';
+import { vrHandAt, vrIndexAt, vrTestLaser, vrTestTool } from './vr_workbench_test_tools.js';
+import { VrInputSettings } from '@/vr/input/vr_input_settings.js';
+import { vrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.js';
 
 /**
  * Builds a bench on a fixture with a spying editor.
@@ -275,6 +277,125 @@ describe('VrWorkbenchFeature', () => {
   });
 });
 
+/**
+ * Builds a toolgun with a fixed selection description and given input choices.
+ *
+ * @param fixture Fixture.
+ * @param bench Bench.
+ * @param laser Laser.
+ * @param load Loaded tool.
+ * @param settings Input choices.
+ * @returns Gun.
+ */
+function vrTestGun(
+  fixture: VrFeatureFixture,
+  bench: VrWorkbenchFeature,
+  laser: ReturnType<typeof vrTestLaser>,
+  load: VrToolgunLoad,
+  settings: VrInputSettings,
+): VrToolgunFeature {
+  const describe = (): string => '"Brush"';
+  return new VrToolgunFeature(
+    bench,
+    laser,
+    load,
+    fixture.layer,
+    vi.fn(),
+    (run) => run(),
+    () => false,
+    () => false,
+    describe,
+    settings,
+  );
+}
+
+/**
+ * Takes the gun from the bench with the right grip and lets the grip open.
+ *
+ * @param fixture Fixture.
+ * @param bench Bench.
+ * @param features Features.
+ */
+function vrTestGunTake(
+  fixture: VrFeatureFixture,
+  bench: VrWorkbenchFeature,
+  features: (VrWorkbenchFeature | VrToolgunFeature)[],
+): void {
+  pressB(fixture, features);
+  const rest = new THREE.Vector3();
+  bench.holsterWorld(rest, new THREE.Quaternion());
+  fixture.buttons('right', { squeeze: 1 });
+  fixture.frame(features, 1 / 90, () => vrHandAt(fixture.hands.right, rest));
+  fixture.buttons('right', { squeeze: 0 });
+  fixture.frame(features);
+}
+
+describe('VrToolgunFeature grip and shots', () => {
+  beforeAll(async () => {
+    await PhysicsRapierRuntime.ensureLoaded();
+  });
+
+  it('stays in the hand after the grip opens and goes back on the next squeeze (toggle grip)', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench, load } = benchBuild(fixture);
+    const laser = vrTestLaser();
+    const gun = vrTestGun(fixture, bench, laser, load, new VrInputSettings(null));
+    const features = [bench, gun];
+    vrTestGunTake(fixture, bench, features);
+    expect(gun.isHeld()).toBe(true);
+    expect(fixture.hands.right.owner).toBe(VR_TOOLGUN_OWNER);
+    fixture.buttons('right', { squeeze: 1 });
+    fixture.frame(features);
+    expect(gun.isHeld()).toBe(false);
+    expect(laser.emitter).toBeNull();
+    expect(fixture.hands.right.owner).toBe(VR_TOOLGUN_OWNER);
+    fixture.buttons('right', { squeeze: 0 });
+    fixture.frame(features);
+    expect(fixture.hands.right.owner).toBeNull();
+    expect(gun.isHeld()).toBe(false);
+    gun.dispose();
+    bench.dispose();
+  });
+
+  it('fired at a brush, a selection action picks the brush first and leaves a breadcrumb', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench, load } = benchBuild(fixture);
+    const laser = vrTestLaser(3.14);
+    const gun = vrTestGun(fixture, bench, laser, load, new VrInputSettings(null));
+    const features = [bench, gun];
+    vrTestGunTake(fixture, bench, features);
+    const subtract = vrTestTool('Brush', 'Brush: Subtract');
+    load.set(subtract);
+    fixture.buttons('right', { trigger: 1 });
+    fixture.frame(features);
+    expect(laser.aimClickRequest).toHaveBeenCalledOnce();
+    expect(subtract.run).toHaveBeenCalledOnce();
+    expect(vrBreadcrumbs.read().at(-1)).toMatch(
+      /toolgun fired Brush: Subtract at 3\.1 m \(picked it\) on "Brush": ran$/,
+    );
+    gun.dispose();
+    bench.dispose();
+  });
+
+  it('fires Undo without clicking the scene (it keeps the selection)', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench, load } = benchBuild(fixture);
+    const laser = vrTestLaser(2);
+    const gun = vrTestGun(fixture, bench, laser, load, new VrInputSettings(null));
+    const features = [bench, gun];
+    vrTestGunTake(fixture, bench, features);
+    const undo = vrTestTool('Quick', 'Undo');
+    load.set(undo);
+    fixture.buttons('right', { trigger: 1 });
+    fixture.frame(features);
+    expect(laser.aimClickRequest).not.toHaveBeenCalled();
+    expect(undo.run).toHaveBeenCalledOnce();
+    expect(vrBreadcrumbs.read().at(-1)).toMatch(/toolgun fired Undo on "Brush": ran$/);
+    gun.dispose();
+    bench.dispose();
+  });
+});
+
 describe('VrToolgunFeature', () => {
   beforeAll(async () => {
     await PhysicsRapierRuntime.ensureLoaded();
@@ -283,8 +404,10 @@ describe('VrToolgunFeature', () => {
   it('is taken from the bench, carries the laser and fires a loaded action', () => {
     const fixture = new VrFeatureFixture();
     const { bench, load } = benchBuild(fixture);
-    const laser: VrToolgunLaser = { emitter: null, carrier: null, suppressClicks: false };
-    const gun = new VrToolgunFeature(bench, laser, load, fixture.layer, vi.fn());
+    const laser = vrTestLaser();
+    const settings = new VrInputSettings(null);
+    settings.toolgunGripSet('hold');
+    const gun = vrTestGun(fixture, bench, laser, load, settings);
     const features = [bench, gun];
     pressB(fixture, features);
     const rest = new THREE.Vector3();
@@ -317,7 +440,7 @@ describe('VrToolgunFeature', () => {
   it('Holds the firing press back, then lets the next press confirm the editor tool it started', () => {
     const fixture = new VrFeatureFixture();
     const { bench, load } = benchBuild(fixture);
-    const laser: VrToolgunLaser = { emitter: null, carrier: null, suppressClicks: false };
+    const laser = vrTestLaser();
     let isBusy = false;
     const gun = new VrToolgunFeature(
       bench,
@@ -356,7 +479,7 @@ describe('VrToolgunFeature', () => {
   it('Shows Working on the display while the editor computes a fired tool, then ticks the hand', () => {
     const fixture = new VrFeatureFixture();
     const { bench, load } = benchBuild(fixture);
-    const laser: VrToolgunLaser = { emitter: null, carrier: null, suppressClicks: false };
+    const laser = vrTestLaser();
     let isWorking = false;
     const gun = new VrToolgunFeature(
       bench,
