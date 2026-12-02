@@ -9,9 +9,9 @@ const VR_WORKBENCH_SKIPPED_MENUS = new Set(['Collaborate']);
 const VR_WORKBENCH_DIALOG_LABEL = /(\u2026|\.\.\.)$/;
 
 /**
- * Check mark a menu puts before its current choice. Left off on the bench: the
- * tile names stay the same whichever choice is current, and the glyph would
- * need a fallback font on the toolgun's screen.
+ * Check mark a menu puts before its current choice. Left off the bench's names
+ * (they stay the same whichever choice is current, and the glyph would need a
+ * fallback font on the toolgun's screen); the tile lights up instead.
  */
 const VR_WORKBENCH_CHECK_MARK = /^\u2713\s*/;
 
@@ -37,7 +37,8 @@ function vrWorkbenchMenuCollect(
       continue;
     }
     if (!isMenuAction(entry) || (entry.isVisible && !entry.isVisible())) continue;
-    const label = (entry.labelLive?.() ?? entry.label).replace(VR_WORKBENCH_CHECK_MARK, '');
+    const live = (): string => entry.labelLive?.() ?? entry.label;
+    const label = live().replace(VR_WORKBENCH_CHECK_MARK, '');
     if (VR_WORKBENCH_DIALOG_LABEL.test(label)) continue;
     const name = prefix && !label.startsWith(prefix) ? `${prefix}: ${label}` : label;
     tools.push({
@@ -47,6 +48,7 @@ function vrWorkbenchMenuCollect(
       kind: 'action',
       run: () => entry.onClick(),
       isEnabled: () => (entry.isEnabled ? entry.isEnabled() : true),
+      isOn: () => VR_WORKBENCH_CHECK_MARK.test(live()),
     });
   }
 }

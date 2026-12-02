@@ -36,6 +36,29 @@ function catalogHost(): { host: VrWorkbenchCatalogHost; editor: Record<string, R
 }
 
 describe('vrWorkbenchCatalogMenus', () => {
+  it('lights the menu choice the desktop checks, by its live label', () => {
+    let mode = 'Object';
+    const menus: MenuRegistration[] = [
+      {
+        path: 'Mode',
+        agentRunnable: true,
+        entries: () => [
+          {
+            label: 'Object Mode',
+            labelLive: () => `${mode === 'Object' ? '\u2713 ' : ''}Object Mode`,
+            onClick: vi.fn(),
+          },
+          { label: 'Edit Mode', labelLive: () => `${mode === 'Edit' ? '\u2713 ' : ''}Edit Mode`, onClick: vi.fn() },
+        ],
+      },
+    ];
+    const [object, edit] = vrWorkbenchCatalogMenus(menus);
+    expect([object?.label, edit?.label]).toEqual(['Object Mode', 'Edit Mode']);
+    expect([object?.isOn?.(), edit?.isOn?.()]).toEqual([true, false]);
+    mode = 'Edit';
+    expect([object?.isOn?.(), edit?.isOn?.()]).toEqual([false, true]);
+  });
+
   it('lists runnable menu items with submenu paths and skips dialogs, hidden items and Collaborate', () => {
     const addCube = vi.fn();
     const menus: MenuRegistration[] = [

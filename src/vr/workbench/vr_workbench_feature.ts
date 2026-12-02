@@ -89,6 +89,7 @@ export class VrWorkbenchFeature implements VrFeature {
   );
   private isShown = false;
   private refreshAt = 0;
+  private isDrawPending = false;
 
   /**
    * Creates the bench (hidden until summoned) and draws its labels now, before
@@ -113,7 +114,8 @@ export class VrWorkbenchFeature implements VrFeature {
     this.model.root.updateMatrixWorld(true);
     this.inverse.copy(this.model.root.matrixWorld).invert();
     this.pokeUpdate(context.hands.both);
-    if (context.nowSeconds >= this.refreshAt) this.refresh(context.nowSeconds, false);
+    if (this.isDrawPending || context.nowSeconds >= this.refreshAt)
+      this.refresh(context.nowSeconds, !this.isDrawPending);
   }
 
   /**
@@ -222,10 +224,12 @@ export class VrWorkbenchFeature implements VrFeature {
   }
 
   /**
-   * Redraws the labels that changed (tool states follow the editor), after
-   * reading the catalog again when asked (opening and navigating only: menus
-   * are rebuilt then, never on the periodic refresh). A new page of long names
-   * draws over a few frames within a time budget, so turning it never hitches.
+   * Redraws the labels that changed, after reading the catalog again when
+   * asked: on opening, navigating and the periodic refresh (a fraction of a
+   * millisecond), so menu choices checked on the desktop, such as the current
+   * mode, light their tiles; never while finishing a page's labels. A new page
+   * of long names draws over a few frames within a time budget, so turning it
+   * never hitches.
    *
    * @param now Time in seconds.
    * @param isCatalogRead Whether to read the catalog again.
@@ -242,7 +246,7 @@ export class VrWorkbenchFeature implements VrFeature {
       },
       budgetMs,
     );
-    if (!drawn) this.refreshAt = 0;
+    this.isDrawPending = !drawn;
     const loaded = this.host.load.get();
     this.model.display.draw(`${loaded ? `Toolgun: ${loaded.label}` : 'Poke A Tool'}   ·   ${this.pages.describe()}`, {
       background: VR_THEME.displayBackground,
