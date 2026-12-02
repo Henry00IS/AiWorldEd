@@ -145,8 +145,9 @@ describe('project history store', () => {
   });
 
   it('keeps a starred save and its day past the retention, and empties a day without one', async () => {
+    const clock = { now: START };
     const folder = new ProjectHistoryFolderMemory();
-    const store = new ProjectHistoryStore(folder);
+    const store = new ProjectHistoryStore(folder, () => clock.now);
     const starred = await store.add(record(START));
     await store.star(starred, true);
     const snapshot = await store.add(record(START + 1000));
@@ -155,6 +156,7 @@ describe('project history store', () => {
     const plainAutosave = await store.add(record(START + DAY + 1000, { kind: 'autosave', path: 'maps/b.aiworld' }));
     await folder.write('2026-11-02/20261102-120000-000.webp', 'orphan');
     expect((await store.entries()).length).toBe(5);
+    clock.now = START + 30 * DAY;
     await store.add(record(START + 30 * DAY, { path: 'maps/other.aiworld' }));
     const left = await store.entries();
     expect(left.map((entry) => entry.id)).not.toContain(snapshot.id);
@@ -164,6 +166,7 @@ describe('project history store', () => {
     expect(left.find((entry) => entry.id === autosave.id)).toMatchObject({ kind: 'autosave' });
     expect((await folder.list('')).map((item) => item.name).sort()).toEqual(['2026-11-01', '2026-12-01']);
     await store.star(starred, false);
+    clock.now = START + 31 * DAY;
     await store.add(record(START + 31 * DAY, { path: 'maps/other.aiworld' }));
     expect((await folder.list('')).map((item) => item.name)).toEqual(['2026-12-01', '2026-12-02']);
   });
