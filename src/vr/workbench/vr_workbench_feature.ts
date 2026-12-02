@@ -32,6 +32,12 @@ const VR_WORKBENCH_SUMMON_DISTANCE = 0.45;
 /** How often the labels follow the editor (enabled states, live menus). */
 const VR_WORKBENCH_REFRESH_SECONDS = 0.5;
 
+/**
+ * Label drawing time per frame in milliseconds: a page of long names draws over
+ * a few frames instead of one long one.
+ */
+const VR_WORKBENCH_DRAW_BUDGET_MS = 3;
+
 /** Arrow labels by role and step. */
 const VR_WORKBENCH_ARROWS: Readonly<Record<string, string>> = {
   'tabs:-1': '◀',
@@ -96,7 +102,7 @@ export class VrWorkbenchFeature implements VrFeature {
     this.model.root.visible = false;
     this.grab = new VrWorkbenchGrab(this.model);
     host.layer.helperAdd(this.model.root);
-    this.refresh(0, true);
+    this.refresh(0, true, Infinity);
   }
 
   /** @inheritdoc */
@@ -200,7 +206,8 @@ export class VrWorkbenchFeature implements VrFeature {
   }
 
   /**
-   * Runs a tool and loads it into the toolgun.
+   * Runs a tool and loads it into the toolgun; a toggle only flips (the toolgun
+   * keeps its tool, as firing a switch on every trigger pull would be a trap).
    *
    * @param tool Tool on the tile, or null.
    * @param hand Poking hand.
@@ -209,7 +216,7 @@ export class VrWorkbenchFeature implements VrFeature {
     if (!tool) return;
     if (!tool.isEnabled()) return this.host.showStatusMessage(`${tool.label} is not available right now`);
     this.host.defer(tool.run);
-    this.host.load.set(tool);
+    if (tool.kind !== 'toggle') this.host.load.set(tool);
     vrHapticPulse(hand.slot, VR_HAPTIC_PRESS);
     this.host.showStatusMessage(`VR: ${tool.label}`);
   }
@@ -217,15 +224,25 @@ export class VrWorkbenchFeature implements VrFeature {
   /**
    * Redraws the labels that changed (tool states follow the editor), after
    * reading the catalog again when asked (opening and navigating only: menus
-   * are rebuilt then, never on the periodic refresh).
+   * are rebuilt then, never on the periodic refresh). A new page of long names
+   * draws over a few frames within a time budget, so turning it never hitches.
    *
    * @param now Time in seconds.
    * @param isCatalogRead Whether to read the catalog again.
+   * @param budgetMs Drawing time allowed now; the rest follows next frame.
    */
-  private refresh(now: number, isCatalogRead: boolean): void {
+  private refresh(now: number, isCatalogRead: boolean, budgetMs = VR_WORKBENCH_DRAW_BUDGET_MS): void {
     this.refreshAt = now + VR_WORKBENCH_REFRESH_SECONDS;
     if (isCatalogRead) this.pages.catalogSet(vrWorkbenchCatalog(this.host));
-    this.layout.forEach((button, index) => this.buttonDraw(index, button.role));
+    const drawn = vrWorkbenchDrawWithin(
+      this.layout.length,
+      (index) => {
+        const button = this.layout[index];
+        if (button) this.buttonDraw(index, button.role);
+      },
+      budgetMs,
+    );
+    if (!drawn) this.refreshAt = 0;
     const loaded = this.host.load.get();
     this.model.display.draw(`${loaded ? `Toolgun: ${loaded.label}` : 'Poke A Tool'}   ·   ${this.pages.describe()}`, {
       background: VR_THEME.displayBackground,
@@ -259,6 +276,29 @@ export class VrWorkbenchFeature implements VrFeature {
     this.host.layer.helperRemove(this.model.root);
     this.model.dispose();
   }
+}
+
+/**
+ * Draws items in order until a time budget runs out (at least one per call).
+ *
+ * @param count Item count.
+ * @param draw Draws one item (cheap when unchanged).
+ * @param budgetMs Time allowed in milliseconds.
+ * @param clock Millisecond clock.
+ * @returns True when every item was drawn.
+ */
+export function vrWorkbenchDrawWithin(
+  count: number,
+  draw: (index: number) => void,
+  budgetMs: number,
+  clock: () => number = () => performance.now(),
+): boolean {
+  const start = clock();
+  for (let index = 0; index < count; index++) {
+    draw(index);
+    if (index < count - 1 && clock() - start > budgetMs) return false;
+  }
+  return true;
 }
 
 /**

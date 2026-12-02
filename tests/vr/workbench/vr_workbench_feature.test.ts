@@ -5,10 +5,12 @@ import { PhysicsRapierRuntime } from '@/physics/rapier/physics_rapier_runtime.js
 import { VR_POINTER_NO_MODIFIERS } from '@/vr/pointer/vr_pointer_events.js';
 import { VR_TOOLGUN_OWNER, VrToolgunFeature, type VrToolgunLaser } from '@/vr/workbench/vr_toolgun_feature.js';
 import { VrToolgunLoad } from '@/vr/workbench/vr_toolgun_load.js';
-import { VrWorkbenchFeature, vrWorkbenchToolLook } from '@/vr/workbench/vr_workbench_feature.js';
+import { VR_WORKBENCH_LASER, vrWorkbenchCatalog, vrWorkbenchCategories } from '@/vr/workbench/vr_workbench_catalog.js';
+import { VrWorkbenchFeature, vrWorkbenchDrawWithin, vrWorkbenchToolLook } from '@/vr/workbench/vr_workbench_feature.js';
 import { VR_WORKBENCH_OWNER } from '@/vr/workbench/vr_workbench_grab.js';
 import {
   VR_WORKBENCH_BUTTON_HEIGHT,
+  VR_WORKBENCH_TABS,
   VR_WORKBENCH_TOP_HEIGHT,
   VR_WORKBENCH_WIDTH,
   vrWorkbenchButtons,
@@ -32,18 +34,44 @@ function benchBuild(fixture: VrFeatureFixture) {
   const editor = { userSwitchToBoundsTool: vi.fn() };
   const load = new VrToolgunLoad();
   const status = vi.fn();
-  const bench = new VrWorkbenchFeature({
+  const modifiers = { ...VR_POINTER_NO_MODIFIERS };
+  const host = {
     editor: () => editor as unknown as EditorWindow,
     toolbarClick: () => true,
-    modifiers: { ...VR_POINTER_NO_MODIFIERS },
+    modifiers,
     keyboardToggle: vi.fn(),
     toySelect: vi.fn(),
     layer: fixture.layer,
     load,
     showStatusMessage: status,
     defer: (run: () => void) => run(),
-  });
-  return { bench, load, editor, status };
+  };
+  const bench = new VrWorkbenchFeature(host);
+  return { bench, load, editor, status, modifiers, host };
+}
+
+/**
+ * Pokes a bench button with the right index fingertip, then pulls the finger
+ * away.
+ *
+ * @param fixture Fixture.
+ * @param bench Bench.
+ * @param match Picks the button by its role.
+ */
+function poke(
+  fixture: VrFeatureFixture,
+  bench: VrWorkbenchFeature,
+  match: (role: ReturnType<typeof vrWorkbenchButtons>[number]['role']) => boolean,
+): void {
+  const tile = vrWorkbenchButtons().find((button) => match(button.role));
+  const tip = bench.model.root.localToWorld(
+    new THREE.Vector3(tile?.x, VR_WORKBENCH_TOP_HEIGHT + VR_WORKBENCH_BUTTON_HEIGHT + 0.002, tile?.z),
+  );
+  fixture.frame([bench], 1 / 90, () => vrIndexAt(fixture.hands.right, tip));
+  fixture.frame([bench], 1 / 90, () => vrIndexAt(fixture.hands.right, tip));
+  const away = tip.clone().setY(tip.y + 0.2);
+  fixture.frame([bench], 1 / 90, () => vrIndexAt(fixture.hands.right, away));
+  fixture.frame([bench], 1 / 90, () => vrIndexAt(fixture.hands.right, away));
 }
 
 /**
@@ -94,6 +122,22 @@ describe('VrWorkbenchFeature', () => {
     expect(status).toHaveBeenCalledWith('VR: Bounds');
   });
 
+  it('flips a poked toggle without loading it into the toolgun', () => {
+    const fixture = new VrFeatureFixture();
+    const { bench, load, modifiers, host } = benchBuild(fixture);
+    pressB(fixture, [bench]);
+    poke(fixture, bench, (role) => role.kind === 'tool' && role.slot === 0);
+    expect(load.get()?.label).toBe('Bounds');
+    const categories = vrWorkbenchCategories(vrWorkbenchCatalog(host));
+    const laser = categories.indexOf(VR_WORKBENCH_LASER);
+    const offset = Math.max(0, laser - VR_WORKBENCH_TABS + 1);
+    for (let step = 0; step < offset; step++) poke(fixture, bench, (role) => role.kind === 'tabs' && role.step === 1);
+    poke(fixture, bench, (role) => role.kind === 'tab' && role.slot === laser - offset);
+    poke(fixture, bench, (role) => role.kind === 'tool' && role.slot === 0);
+    expect(modifiers.shiftKey).toBe(true);
+    expect(load.get()?.label).toBe('Bounds');
+  });
+
   it('is carried by a side handle', () => {
     const fixture = new VrFeatureFixture();
     const { bench } = benchBuild(fixture);
@@ -137,6 +181,21 @@ describe('VrWorkbenchFeature', () => {
     expect(vrWorkbenchToolLook({ ...tool, isOn: () => true })).toBe('on');
     expect(vrWorkbenchToolLook({ ...tool, isEnabled: () => false })).toBe('disabled');
     expect(vrWorkbenchToolLook(null)).toBe('empty');
+  });
+
+  it('draws labels until the frame budget runs out, then carries on next call', () => {
+    let time = 0;
+    const drawn: number[] = [];
+    const draw = (index: number): void => {
+      if (!drawn.includes(index)) time += 2;
+      drawn.push(index);
+    };
+    expect(vrWorkbenchDrawWithin(5, draw, 3, () => time)).toBe(false);
+    expect(drawn).toEqual([0, 1]);
+    expect(vrWorkbenchDrawWithin(5, draw, 3, () => time)).toBe(false);
+    expect(vrWorkbenchDrawWithin(5, draw, 3, () => time)).toBe(true);
+    expect(new Set(drawn).size).toBe(5);
+    expect(vrWorkbenchDrawWithin(0, draw, 3, () => time)).toBe(true);
   });
 
   it('lights the tool mode loaded in the toolgun, never a loaded action', () => {

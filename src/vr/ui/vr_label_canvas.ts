@@ -26,8 +26,14 @@ function vrLabelFont(context: CanvasRenderingContext2D, size: number): void {
   context.font = `600 ${size}px system-ui, sans-serif`;
 }
 
+/** Smallest label font size in pixels. */
+const VR_LABEL_SIZE_MIN = 10;
+
 /**
- * Finds the largest size (down from a start) at which every line fits.
+ * Finds the largest size (down from a start) at which every line fits: one
+ * measure at the start size scales straight to the fitting size (text width
+ * grows with the font size), then a pixel at a time absorbs rounding, so a page
+ * of long tool names draws in a frame instead of dozens of measures each.
  *
  * @param context Canvas context.
  * @param lines Lines.
@@ -35,16 +41,19 @@ function vrLabelFont(context: CanvasRenderingContext2D, size: number): void {
  * @param maxWidth Width the lines must fit.
  * @returns Pixel size.
  */
-function vrLabelFit(
+export function vrLabelFit(
   context: CanvasRenderingContext2D,
   lines: readonly string[],
   size: number,
   maxWidth: number,
 ): number {
-  let fitted = size;
+  vrLabelFont(context, size);
+  const widest = (): number => Math.max(0, ...lines.map((line) => context.measureText(line).width));
+  const first = widest();
+  let fitted = first > maxWidth ? Math.max(VR_LABEL_SIZE_MIN, Math.floor((size * maxWidth) / first)) : size;
   vrLabelFont(context, fitted);
-  while (fitted > 10 && lines.some((line) => context.measureText(line).width > maxWidth)) {
-    fitted -= 2;
+  while (fitted > VR_LABEL_SIZE_MIN && widest() > maxWidth) {
+    fitted -= 1;
     vrLabelFont(context, fitted);
   }
   return fitted;
