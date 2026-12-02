@@ -42,8 +42,13 @@ export class HashedVertexTable {
    */
   private readonly indexOfStored = new Map<THREE.Vector3, number>();
   private queryLog: THREE.Vector3[] | null = null;
-  /** Vertex appended to the query log last; asking for it again adds nothing. */
-  private lastLogged: THREE.Vector3 | null = null;
+  /**
+   * Query log session each vertex was last logged in, by vertex index. A vertex
+   * is logged once per session, the first time a weld resolves to it.
+   */
+  private loggedSession = new Int32Array(256);
+  /** Current query log session; 0 matches no vertex. */
+  private logSession = 0;
   private readonly cellSize: number;
   private readonly bucketSize: number;
   private readonly sqrEqualEpsilon: number;
@@ -77,8 +82,7 @@ export class HashedVertexTable {
     const closestIndex = this.indexOfFiniteStored(point) ?? this.findClosestIndex(point);
     const index = closestIndex >= 0 ? closestIndex : this.insertNewVertex(point);
     const stored = this.vertices[index];
-    if (this.queryLog && stored && stored !== this.lastLogged) {
-      this.lastLogged = stored;
+    if (this.queryLog && stored && this.markLogged(index)) {
       this.queryLog.push(stored);
     }
     return index;
@@ -102,14 +106,42 @@ export class HashedVertexTable {
 
   /**
    * Installs or removes a log that receives the stored vertex every {@link add}
-   * call resolves to, in call order; a call that resolves to the vertex the
-   * previous call resolved to is not logged again.
+   * call resolves to, in order of first appearance; a vertex already in the log
+   * (or logged before this log was installed) is not logged again.
    *
    * @param log Array to append to, or null to stop logging.
    */
   setQueryLog(log: THREE.Vector3[] | null): void {
     this.queryLog = log;
-    this.lastLogged = log && log.length > 0 ? (log[log.length - 1] ?? null) : null;
+    this.logSession++;
+    if (!log) {
+      return;
+    }
+    for (const vertex of log) {
+      const index = this.indexOfStored.get(vertex);
+      if (index !== undefined) {
+        this.markLogged(index);
+      }
+    }
+  }
+
+  /**
+   * Marks a vertex as logged in the current session.
+   *
+   * @param index Vertex index.
+   * @returns True when the vertex was not logged in this session before.
+   */
+  private markLogged(index: number): boolean {
+    if (index >= this.loggedSession.length) {
+      const grown = new Int32Array(Math.max(index + 1, this.loggedSession.length * 2));
+      grown.set(this.loggedSession);
+      this.loggedSession = grown;
+    }
+    if (this.loggedSession[index] === this.logSession) {
+      return false;
+    }
+    this.loggedSession[index] = this.logSession;
+    return true;
   }
 
   /**
@@ -168,6 +200,7 @@ export class HashedVertexTable {
     this.bucketZ.length = 0;
     this.buckets.clear();
     this.indexOfStored.clear();
+    this.logSession++;
   }
 
   /**

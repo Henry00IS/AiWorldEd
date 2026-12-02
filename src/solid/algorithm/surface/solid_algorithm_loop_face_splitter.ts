@@ -91,15 +91,22 @@ export class SolidAlgorithmLoopFaceSplitter {
    * @param fragments Current face fragments.
    * @param loopVertices Welded convex loop vertices.
    * @param vertexTable Welder for clip intersections.
-   * @returns Updated fragments.
+   * @param spare Optional list nobody else refers to whose storage the result
+   *   may reuse (it is emptied first). Must not be `fragments`.
+   * @returns Updated fragments: `spare` when given, else a new list.
    */
   static splitFragmentsByOneLoop(
     fragments: readonly THREE.Vector3[][],
     loopVertices: readonly THREE.Vector3[],
     vertexTable: HashedVertexTable,
+    spare?: THREE.Vector3[][],
   ): THREE.Vector3[][] {
     const loopBounds = this.loopBoundsExpanded(loopVertices);
-    const next: THREE.Vector3[][] = [];
+    let next: THREE.Vector3[][] = [];
+    if (spare) {
+      spare.length = 0;
+      next = spare;
+    }
     const planeCache = this.newPlaneCache(loopVertices);
     for (const fragment of fragments) {
       if (!this.fragmentOverlapsBounds(fragment, loopBounds)) {
@@ -157,37 +164,25 @@ export class SolidAlgorithmLoopFaceSplitter {
     if (fragment.length === 0) {
       return false;
     }
-    return (
-      this.axisOverlaps(fragment, 'x', loopBounds.min.x, loopBounds.max.x) &&
-      this.axisOverlaps(fragment, 'y', loopBounds.min.y, loopBounds.max.y) &&
-      this.axisOverlaps(fragment, 'z', loopBounds.min.z, loopBounds.max.z)
-    );
-  }
-
-  /**
-   * Returns whether the extent of a fragment along one axis overlaps an
-   * interval, without allocating bounds.
-   *
-   * @param fragment Non-empty fragment vertices.
-   * @param axis Axis to test.
-   * @param low Interval start.
-   * @param high Interval end.
-   * @returns True when the closed extents overlap.
-   */
-  private static axisOverlaps(
-    fragment: readonly THREE.Vector3[],
-    axis: 'x' | 'y' | 'z',
-    low: number,
-    high: number,
-  ): boolean {
-    let fragmentLow = Infinity;
-    let fragmentHigh = -Infinity;
+    let lowX = Infinity;
+    let lowY = Infinity;
+    let lowZ = Infinity;
+    let highX = -Infinity;
+    let highY = -Infinity;
+    let highZ = -Infinity;
     for (const vertex of fragment) {
-      const value = vertex[axis];
-      if (value < fragmentLow) fragmentLow = value;
-      if (value > fragmentHigh) fragmentHigh = value;
+      const x = vertex.x;
+      const y = vertex.y;
+      const z = vertex.z;
+      if (x < lowX) lowX = x;
+      if (x > highX) highX = x;
+      if (y < lowY) lowY = y;
+      if (y > highY) highY = y;
+      if (z < lowZ) lowZ = z;
+      if (z > highZ) highZ = z;
     }
-    return !(fragmentHigh < low || fragmentLow > high);
+    const { min, max } = loopBounds;
+    return !(highX < min.x || lowX > max.x) && !(highY < min.y || lowY > max.y) && !(highZ < min.z || lowZ > max.z);
   }
 
   /**

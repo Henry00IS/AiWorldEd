@@ -28,21 +28,27 @@ export interface SolidSurfaceReplaySplit {
 }
 
 /**
- * Lists each stored vertex of a weld query log once, in order of first
- * appearance. Replay only asks whether some queried vertex lies near a weld
- * difference, so repeats add nothing, and a face queries the same few thousand
- * vertices millions of times.
+ * Copies a weld query log into an exactly sized list. The table logs each
+ * stored vertex once, in order of first appearance, and replay only asks
+ * whether some queried vertex lies near a weld difference, so the log already
+ * lists every vertex once.
  *
- * @param log Stored vertex of every weld query, in call order.
- * @returns Distinct stored vertices, a new list.
+ * @param log Distinct stored vertices a face queried, in order of first
+ *   appearance.
+ * @returns A new list.
  */
 function distinctWeldQueries(log: readonly THREE.Vector3[]): THREE.Vector3[] {
-  return Array.from(new Set(log));
+  return log.slice();
 }
 
 /** Mutable state threaded through one checkpointed split. */
 interface SolidSurfaceReplaySplitState {
   fragments: THREE.Vector3[][];
+  /**
+   * Previous fragment list, owned by the split alone, whose storage the next
+   * loop reuses.
+   */
+  spareFragments: THREE.Vector3[][] | undefined;
   weldQueries: THREE.Vector3[];
   firstVertexIndex: number;
   checkpoint: SolidSurfaceReplayCheckpoint | null;
@@ -110,6 +116,7 @@ export class SolidSurfaceReplayFaceSplitter {
       vertexTable.appendUnwelded(resumeFrom.insertedVertices);
       return {
         fragments: resumeFrom.fragments.slice(),
+        spareFragments: undefined,
         weldQueries: resumeFrom.weldQueries.slice(),
         firstVertexIndex,
         checkpoint: null,
@@ -118,7 +125,7 @@ export class SolidSurfaceReplayFaceSplitter {
     const weldQueries: THREE.Vector3[] = [];
     vertexTable.setQueryLog(weldQueries);
     const seed = SolidAlgorithmLoopFaceSplitter.weldPolygon(faceVertices, vertexTable);
-    return { fragments: [seed], weldQueries, firstVertexIndex, checkpoint: null };
+    return { fragments: [seed], spareFragments: undefined, weldQueries, firstVertexIndex, checkpoint: null };
   }
 
   /**
@@ -137,7 +144,14 @@ export class SolidSurfaceReplayFaceSplitter {
       return;
     }
     const weldedLoop = SolidAlgorithmLoopFaceSplitter.weldPolygon(loop.loopVertices, vertexTable);
-    state.fragments = SolidAlgorithmLoopFaceSplitter.splitFragmentsByOneLoop(state.fragments, weldedLoop, vertexTable);
+    const finished = state.fragments;
+    state.fragments = SolidAlgorithmLoopFaceSplitter.splitFragmentsByOneLoop(
+      finished,
+      weldedLoop,
+      vertexTable,
+      state.spareFragments,
+    );
+    state.spareFragments = finished;
   }
 
   /**

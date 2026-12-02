@@ -125,7 +125,7 @@ describe('HashedVertexTable stored vertex re-welds', () => {
 });
 
 describe('HashedVertexTable replay helpers', () => {
-  it('logs the stored vertex each add resolves to, leaving out a repeat of the previous one', () => {
+  it('logs each stored vertex the adds resolve to once, in order of first appearance', () => {
     const table = new HashedVertexTable();
     const log: THREE.Vector3[] = [];
     table.setQueryLog(log);
@@ -135,8 +135,39 @@ describe('HashedVertexTable replay helpers', () => {
     table.add(new THREE.Vector3(1, 0, 0));
     table.setQueryLog(null);
     table.add(new THREE.Vector3(5, 0, 0));
-    expect(log.map((vertex) => vertex.x)).toEqual([1, 2, 1]);
-    expect(log[0]).toBe(log[2]);
+    expect(log.map((vertex) => vertex.x)).toEqual([1, 2]);
+    expect(log[0]).toBe(table.get(table.add(new THREE.Vector3(1, 0, 0))));
+  });
+
+  it('does not log again a vertex already in an installed log, and logs afresh per log', () => {
+    const table = new HashedVertexTable();
+    const first: THREE.Vector3[] = [];
+    table.setQueryLog(first);
+    table.add(new THREE.Vector3(1, 0, 0));
+    table.add(new THREE.Vector3(2, 0, 0));
+    table.setQueryLog(null);
+    const resumed = first.slice();
+    table.setQueryLog(resumed);
+    table.add(new THREE.Vector3(2, 0, 0));
+    table.add(new THREE.Vector3(3, 0, 0));
+    table.add(new THREE.Vector3(1, 0, 0));
+    table.setQueryLog(null);
+    expect(resumed.map((vertex) => vertex.x)).toEqual([1, 2, 3]);
+    const fresh: THREE.Vector3[] = [];
+    table.setQueryLog(fresh);
+    table.add(new THREE.Vector3(3, 0, 0));
+    table.add(new THREE.Vector3(1, 0, 0));
+    expect(fresh.map((vertex) => vertex.x)).toEqual([3, 1]);
+  });
+
+  it('forgets what was logged when the table is cleared', () => {
+    const table = new HashedVertexTable();
+    const log: THREE.Vector3[] = [];
+    table.setQueryLog(log);
+    table.add(new THREE.Vector3(1, 0, 0));
+    table.clear();
+    table.add(new THREE.Vector3(9, 0, 0));
+    expect(log.map((vertex) => vertex.x)).toEqual([1, 9]);
   });
 
   it('appends unwelded vertices in order and slices them back', () => {
