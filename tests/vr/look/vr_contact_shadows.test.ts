@@ -48,7 +48,7 @@ describe('VR contact shadows', () => {
     expect(vrContactLook(-0.05, VR_CONTACT_TIP)).toBeNull();
   });
 
-  it('puts a dot under the fingertip on a plate, darker as it comes down, beside it along the light', () => {
+  it('glows straight under the fingertip on a plate, brighter as it comes down, with the palm shadow beside it along the light', () => {
     const fixture = new VrFeatureFixture();
     const plate: VrContactPlate = { root: new THREE.Group(), width: 0.4, depth: 0.3, top: 0.9 };
     const toy = new THREE.Mesh(new THREE.SphereGeometry(0.067));
@@ -59,17 +59,22 @@ describe('VR contact shadows', () => {
       toolgun: () => null,
       toys: () => [toy],
     });
+    const glow = (): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined =>
+      shown(fixture).find((mesh) => mesh.material.blending === THREE.AdditiveBlending);
     const opacity = (height: number): number => {
       fixture.frame([feature], 1 / 90, () => {
         vrIndexAt(fixture.hands.left, new THREE.Vector3(0, 5, 0));
         vrIndexAt(fixture.hands.right, new THREE.Vector3(0.05, 0.9 + height, 0));
       });
-      return shown(fixture)[0]?.material.opacity ?? 0;
+      return glow()?.material.opacity ?? 0;
     };
     expect(opacity(0.06)).toBeLessThan(opacity(0.01));
-    const dot = shown(fixture)[0];
-    expect(dot?.position.y).toBeCloseTo(0.9, 2);
-    expect(Math.sign((dot?.position.x ?? 0) - 0.05)).toBe(Math.sign(VR_CONTACT_FALL.x));
+    expect(glow()?.position.y).toBeCloseTo(0.9, 2);
+    expect(glow()?.position.x).toBeCloseTo(0.05, 3);
+    expect(glow()?.position.z).toBeCloseTo(0, 3);
+    const palm = shown(fixture).find((mesh) => mesh.material.blending !== THREE.AdditiveBlending);
+    const palmX = palm?.position.x ?? 0;
+    expect(Math.sign(palmX - (glow()?.position.x ?? 0))).toBe(Math.sign(VR_CONTACT_FALL.x));
     expect(opacity(0.3)).toBe(0);
     feature.dispose();
   });

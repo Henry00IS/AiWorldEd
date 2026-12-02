@@ -115,7 +115,8 @@ export class VrContactShadowFeature implements VrFeature {
   }
 
   /**
-   * Casts a hand's palm shadow and its fingertip dot.
+   * Casts a hand's palm shadow and its fingertip glow (straight below the tip,
+   * as light from the tip would land, so the finger never hides it).
    *
    * @param hand Hand.
    */
@@ -123,7 +124,7 @@ export class VrContactShadowFeature implements VrFeature {
     if (!hand.pose.isValid()) return;
     this.cast(hand.copyPalmTo(this.caster), VR_CONTACT_HAND, 1);
     hand.pose.copyJointTo(VR_HAND_INDEX_TIP, this.caster);
-    if (this.plateFind(this.caster, VR_CONTACT_TIP.reach)) this.blobPlace(VR_CONTACT_TIP, 1);
+    if (this.plateFind(this.caster, VR_CONTACT_TIP.reach, true)) this.blobPlace(VR_CONTACT_TIP, 1);
   }
 
   /**
@@ -182,16 +183,17 @@ export class VrContactShadowFeature implements VrFeature {
    *
    * @param caster Caster position (world).
    * @param reach Reach.
+   * @param isStraight Lay the spot straight below rather than along the fall.
    * @returns True when found (the spot is set).
    */
-  private plateFind(caster: THREE.Vector3, reach: number): boolean {
+  private plateFind(caster: THREE.Vector3, reach: number, isStraight = false): boolean {
     let isFound = false;
     for (const plate of this.plates) {
       plate.root.updateMatrixWorld();
       this.local.copy(caster).applyMatrix4(this.inverse.copy(plate.root.matrixWorld).invert());
       const height = this.local.y - plate.top;
       if (!vrContactIsOver(this.local, plate) || height > reach || (isFound && height >= this.spot.height)) continue;
-      this.spotSet(plate, height);
+      this.spotSet(plate, height, isStraight);
       isFound = true;
     }
     return isFound;
@@ -202,11 +204,12 @@ export class VrContactShadowFeature implements VrFeature {
    *
    * @param plate Plate.
    * @param height Height above it.
+   * @param isStraight Straight below rather than along the fall.
    */
-  private spotSet(plate: VrContactPlate, height: number): void {
+  private spotSet(plate: VrContactPlate, height: number, isStraight: boolean): void {
     this.spot.height = height;
     this.fall.copy(VR_CONTACT_FALL).transformDirection(this.inverse);
-    const along = this.fall.y < -0.1 ? Math.max(height, 0) / -this.fall.y : 0;
+    const along = !isStraight && this.fall.y < -0.1 ? Math.max(height, 0) / -this.fall.y : 0;
     this.spot.point.copy(this.local).addScaledVector(this.fall, along).setY(plate.top);
     this.spot.point.applyMatrix4(plate.root.matrixWorld);
     this.spot.normal.set(0, 1, 0).transformDirection(plate.root.matrixWorld);
