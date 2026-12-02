@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { EditorWindow } from '@/editor/window/editor_window.js';
 import { BoundsTool } from '@/editor/tools/bounds_tool.js';
-import { GeneratorTool } from '@/editor/tools/generator/generator_tool.js';
+import { GeneratorTool, generatorToolStatus } from '@/editor/tools/generator/generator_tool.js';
 import type { GeneratorEditHost } from '@/editor/tools/generator/generator_edit_host.js';
 import { pathEditSelect, pathEditSelected } from '@/path/edit/path_edit_selection.js';
 import type { ModifierStackSlider } from '@/modifier/stack/widgets/modifier_stack_slider_record.js';
@@ -688,5 +688,33 @@ describe('Widget Direction snapping', () => {
     expect(aimed(host)?.distanceTo(new THREE.Vector3(0, 1, 0))).toBeLessThan(1e-9);
     editor.onGlobalMouseUp(0);
     expect(key('KeyY')).toBe(false);
+  });
+});
+
+describe('generatorToolStatus', () => {
+  it('names the object and tells how to draw its paths, and how to leave', () => {
+    const { host, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+    expect(generatorToolStatus(host)).toBe('Generator · Esc Returns to Bounds');
+    state.paths = [railPath()];
+    expect(generatorToolStatus(host)).toBe(
+      'Generator · Ctrl+Click Adds a Point · Double-Click a Line Inserts One · Drag the Diamond to Twist · Esc Returns to Bounds',
+    );
+    state.pathOnly = true;
+    expect(generatorToolStatus(host).startsWith('Path · Ctrl+Click')).toBe(true);
+    expect(generatorToolStatus(null)).toBe('Generator · Esc Returns to Bounds');
+  });
+
+  it('updates the hint once a path appears while the tool is in use', async () => {
+    const { editor, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+    const shown = vi.fn();
+    editor.getServices()!.setStatusMessage = shown;
+    await click(editor, [100, 50], [100, 50]);
+    expect(shown).toHaveBeenLastCalledWith('Generator · Esc Returns to Bounds');
+    const calls = shown.mock.calls.length;
+    editor.onRepaint();
+    expect(shown.mock.calls.length).toBe(calls);
+    state.paths = [railPath()];
+    editor.onRepaint();
+    expect(shown.mock.lastCall?.[0]).toContain('Ctrl+Click Adds a Point');
   });
 });

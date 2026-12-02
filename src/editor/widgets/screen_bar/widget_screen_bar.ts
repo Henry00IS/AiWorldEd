@@ -36,10 +36,18 @@ export interface WidgetScreenBarFrame {
   panes: readonly EditorViewportPickContext[];
   /** Buttons; none hides the bar. */
   buttons: readonly WidgetScreenBarButton[];
+  /**
+   * True while a drag runs in the scene: the bar then fades and lets the
+   * pointer through whenever the pointer comes near it.
+   */
+  yielding?: boolean;
 }
 
 /** Gap in pixels between the bar and the bottom edge of its pane. */
 const WIDGET_SCREEN_BAR_MARGIN_PX = 12;
+
+/** Distance in pixels from the bar within which it steps aside for a drag. */
+const WIDGET_SCREEN_BAR_YIELD_PX = 32;
 
 /**
  * A bar of buttons floating at the bottom of the pane under the pointer, for
@@ -81,6 +89,22 @@ export abstract class WidgetScreenBar extends Widget {
     const bar = this.barOf(pane.pickElement.ownerDocument);
     this.fill(bar, frame.buttons);
     widgetScreenBarPlace(bar, pane);
+    const near = frame.yielding === true && this.pointerNear(bar);
+    widgetScreenBarYield(bar, near);
+  }
+
+  /**
+   * Returns whether the pointer is over a bar or close to it.
+   *
+   * @param bar Bar element.
+   * @returns True when near.
+   */
+  private pointerNear(bar: HTMLElement): boolean {
+    const x = this.editor?.lastPointerClientX ?? Number.NaN;
+    const y = this.editor?.lastPointerClientY ?? Number.NaN;
+    const rect = bar.getBoundingClientRect();
+    const reach = WIDGET_SCREEN_BAR_YIELD_PX;
+    return x >= rect.left - reach && x <= rect.right + reach && y >= rect.top - reach && y <= rect.bottom + reach;
   }
 
   /** Removes the bars when the owning tool is left. */
@@ -196,6 +220,20 @@ function widgetScreenBarButtonCreate(doc: Document, button: WidgetScreenBarButto
 }
 
 /**
+ * Fades a bar and lets the pointer through it while it steps aside for a drag,
+ * or shows it as usual.
+ *
+ * @param bar Bar element.
+ * @param yielding Whether it steps aside.
+ */
+function widgetScreenBarYield(bar: HTMLElement, yielding: boolean): void {
+  bar.style.opacity = yielding ? '0.15' : '';
+  bar.style.pointerEvents = yielding ? 'none' : 'auto';
+  if (yielding) bar.dataset['yielding'] = 'true';
+  else delete bar.dataset['yielding'];
+}
+
+/**
  * Creates the thin divider between two groups of buttons.
  *
  * @param doc Document of the bar.
@@ -258,6 +296,7 @@ const WIDGET_SCREEN_BAR_STYLE: Partial<CSSStyleDeclaration> = {
   borderRadius: '8px',
   boxShadow: '0 10px 28px rgba(0, 0, 0, calc(0.55 * var(--aiworlded-shadow-strength, 1)))',
   zIndex: String(UiStackLayers.viewportChrome + 1),
+  transition: 'opacity 120ms ease',
   pointerEvents: 'auto',
   userSelect: 'none',
 };

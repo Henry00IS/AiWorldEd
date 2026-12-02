@@ -15,6 +15,8 @@ import { widgetsClaimClickAt } from '@/editor/widgets/widget.js';
  * to the Bounds tool.
  */
 export class GeneratorTool extends Tool {
+  /** Hint last shown in the status bar. */
+  private status = '';
   /** Client point of the last left press, or null. */
   private press: { x: number; y: number } | null = null;
   /** Slider handles of the edited object. */
@@ -22,7 +24,7 @@ export class GeneratorTool extends Tool {
   /** Paths of the edited object. */
   private readonly paths = new GeneratorPathWidget();
   /** Path tools, shown while a path is selected. */
-  private readonly pathBar = new GeneratorPathBar();
+  private readonly pathBar = new GeneratorPathBar(() => this.paths.dragging() || this.changing());
   /** Debug drawings of the edited object. */
   private readonly drawings = new GeneratorDrawWidget();
   /** Widget Buttons and Widget Toggles of the edited object. */
@@ -39,10 +41,16 @@ export class GeneratorTool extends Tool {
     this.editor?.addWidget(this.drawings);
     this.editor?.addWidget(this.buttons);
     this.editor?.addWidget(this.aims);
-    const pathHint = this.host()?.paths().length
-      ? ' · Ctrl+Click Adds a Point · Double-Click a Line Inserts One · Del Removes It'
-      : '';
-    this.editor?.getServices()?.setStatusMessage(`Generator${pathHint} · Esc Returns to Bounds`);
+    this.status = '';
+    this.statusShow();
+  }
+
+  /** Shows the hint for what is edited now, once it changes. */
+  private statusShow(): void {
+    const status = generatorToolStatus(this.host());
+    if (status === this.status) return;
+    this.status = status;
+    this.editor?.getServices()?.setStatusMessage(status);
   }
 
   /** Called when the tool is deactivated. */
@@ -56,7 +64,8 @@ export class GeneratorTool extends Tool {
    * undo.
    */
   override onRender(): void {
-    if (this.editor && !this.host()?.selectedEditable()) this.editor.userSwitchToBoundsTool();
+    if (this.editor && !this.host()?.selectedEditable()) return this.editor.userSwitchToBoundsTool();
+    this.statusShow();
   }
 
   /**
@@ -143,4 +152,18 @@ export class GeneratorTool extends Tool {
   private host(): GeneratorEditHost | null {
     return this.editor?.getServices()?.getGeneratorEditHost?.() ?? null;
   }
+}
+
+/**
+ * Returns the status bar hint for the edited object: its name, how to draw its
+ * paths when it has any, and how to leave.
+ *
+ * @param host Edit host, or null outside the editor.
+ * @returns Hint.
+ */
+export function generatorToolStatus(host: GeneratorEditHost | null): string {
+  const paths = (host?.paths().length ?? 0) > 0;
+  const title = paths && host?.pathOnly() ? 'Path' : 'Generator';
+  const hint = paths ? ' · Ctrl+Click Adds a Point · Double-Click a Line Inserts One · Drag the Diamond to Twist' : '';
+  return `${title}${hint} · Esc Returns to Bounds`;
 }

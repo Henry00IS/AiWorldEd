@@ -5,7 +5,7 @@ import { pathEditSelect, pathEditSelected } from '@/path/edit/path_edit_selectio
 import { managerMouseCursor } from '@/input/manager_mouse_cursor.js';
 import { FloatingPanelStack } from '@/ui/floating_panel/panel_floating_stack.js';
 import { generatorPathBarButtons, generatorPathBarTwistText } from '@/editor/tools/generator/generator_path_bar.js';
-import { click, railPath, setup } from './generator_tool_harness.js';
+import { click, drag, railPath, setup } from './generator_tool_harness.js';
 
 /**
  * Enters the Generator tool on an object with one path from (0,0,0) to (1,0,0),
@@ -77,6 +77,39 @@ describe('Path tools bar', () => {
     await click(editor, [20, 90], [20, 90]);
     editor.onRepaint();
     expect(bar()).toBeNull();
+  });
+
+  it('steps aside while a point is dragged near it, and comes back once the drag ends or moves away', async () => {
+    const { editor } = await pathSetup();
+    pathEditSelect({ stepId: 's', name: 'Rail', points: [1], segments: [] });
+    editor.onRepaint();
+    const shown = bar()!;
+    Object.defineProperty(shown, 'getBoundingClientRect', { value: () => new DOMRect(100, 80, 200, 30) });
+    [editor.lastPointerClientX, editor.lastPointerClientY] = [150, 90];
+    editor.onRepaint();
+    expect(shown.dataset['yielding']).toBeUndefined();
+    drag(editor, [150, 50], [150, 70]);
+    editor.onRepaint();
+    expect([shown.dataset['yielding'], shown.style.pointerEvents, shown.style.opacity]).toEqual([
+      'true',
+      'none',
+      '0.15',
+    ]);
+    [editor.lastPointerClientX, editor.lastPointerClientY] = [150, 20];
+    editor.onGlobalMouseDrag(0, new THREE.Vector2(), new THREE.Vector2());
+    editor.onRepaint();
+    expect(shown.dataset['yielding']).toBeUndefined();
+    [editor.lastPointerClientX, editor.lastPointerClientY] = [150, 75];
+    editor.onGlobalMouseDrag(0, new THREE.Vector2(), new THREE.Vector2());
+    editor.onRepaint();
+    expect(shown.dataset['yielding']).toBe('true');
+    editor.onGlobalMouseUp(0);
+    editor.onRepaint();
+    expect([shown.dataset['yielding'], shown.style.pointerEvents, shown.style.opacity]).toEqual([
+      undefined,
+      'auto',
+      '',
+    ]);
   });
 
   it('shows at once for a Path object, acting on the whole path', async () => {

@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import type { WidgetScreenElements } from '@/editor/widgets/screen_button/widget_screen_elements.js';
+import { widgetScreenRect } from '@/editor/widgets/screen_button/widget_screen_rect.js';
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import type { GeneratorPathCoilLayer, GeneratorPathCoilWorld } from './generator_path_coil_layer.js';
+import {
+  GENERATOR_PATH_COIL_MIN_RADIUS_PX,
+  generatorPathCoilScreen,
+  generatorPathCoilWiden,
+} from './generator_path_coil_screen.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
 import { pathEditSelected } from '@/path/edit/path_edit_selection.js';
@@ -22,8 +28,11 @@ export const GENERATOR_PATH_TWIST_COLOR = '#a77bff';
 /** Fewest turns a coil makes before it is labelled with its turns. */
 export const GENERATOR_PATH_TWIST_LABEL_TURNS = 1;
 
-/** How far past its coil a label sits, as a part of the coil's radius. */
-const GENERATOR_PATH_TWIST_LABEL_OUT = 1.9;
+/** About half the height in pixels of a turn label. */
+const GENERATOR_PATH_TWIST_LABEL_HALF_HEIGHT_PX = 8;
+
+/** Gap in pixels between a coil and its label, which sits above it. */
+const GENERATOR_PATH_TWIST_LABEL_GAP_PX = 10;
 
 /** Elements a path's twist is drawn with. */
 export interface GeneratorPathTwistLayers {
@@ -132,14 +141,38 @@ function generatorPathTwistCoilDraw(
   coil: PathAssetTwistCoil,
   shown: Set<HTMLElement>,
 ): void {
-  const { points, centres } = generatorPathTwistCoilWorld(coil, path.frame);
-  layers.coils.draw(pane, `${path.key}:c${coil.stretch}`, { points, centres }, GENERATOR_PATH_TWIST_COLOR);
-  if (Math.abs(coil.turns) < GENERATOR_PATH_TWIST_LABEL_TURNS) return;
-  const middle = Math.floor(points.length / 2);
-  const at = points[middle]!.clone().sub(centres[middle]!).multiplyScalar(GENERATOR_PATH_TWIST_LABEL_OUT);
-  const label = layers.labels.place(pane, `${path.key}:l${coil.stretch}`, at.add(centres[middle]!));
-  label.textContent = generatorPathTwistTurnsText(coil.turns);
+  const world = generatorPathTwistCoilWorld(coil, path.frame);
+  const screen = generatorPathCoilScreen(pane, world);
+  const drawn = screen ? generatorPathCoilWiden(world, screen.radius) : world;
+  layers.coils.draw(pane, `${path.key}:c${coil.stretch}`, drawn, GENERATOR_PATH_TWIST_COLOR);
+  if (!screen || Math.abs(coil.turns) < GENERATOR_PATH_TWIST_LABEL_TURNS) return;
+  const text = generatorPathTwistTurnsText(coil.turns);
+  const radius = Math.max(screen.radius, GENERATOR_PATH_COIL_MIN_RADIUS_PX);
+  const half = generatorPathTwistTextHalf(text);
+  if (Math.max(screen.span, 2 * radius) < half) return;
+  const out = radius + GENERATOR_PATH_TWIST_LABEL_GAP_PX;
+  const [x, y] = [screen.x + screen.up[0] * out, screen.y + screen.up[1] * out];
+  if (!generatorPathTwistLabelFits(pane, x, y, half)) return;
+  const label = layers.labels.place(pane, `${path.key}:l${coil.stretch}`, world.centres[screen.index]!);
+  Object.assign(label.style, { left: `${x}px`, top: `${y}px` });
+  label.textContent = text;
   shown.add(label);
+}
+
+/**
+ * Returns whether a turn label centred at a client point lies wholly inside its
+ * pane, so it never spills over another pane or the panels.
+ *
+ * @param pane Pane.
+ * @param x Client X of the label's centre.
+ * @param y Client Y of the label's centre.
+ * @param half Half the label's width.
+ * @returns True when it fits.
+ */
+function generatorPathTwistLabelFits(pane: EditorViewportPickContext, x: number, y: number, half: number): boolean {
+  const rect = widgetScreenRect(pane.pickElement);
+  const tall = GENERATOR_PATH_TWIST_LABEL_HALF_HEIGHT_PX;
+  return x - half >= rect.left && x + half <= rect.right && y - tall >= rect.top && y + tall <= rect.bottom;
 }
 
 /** World points of each coil, kept while its object stays where it is. */
@@ -179,15 +212,16 @@ export function generatorPathTwistTurnsText(turns: number): string {
 }
 
 /**
- * Hides each shown turn label that would cover one shown before it, as where
- * coils seen end on lie one inside another.
+ * Hides each shown turn label that would cover another, as where coils seen end
+ * on lie one inside another; labels of more turns are kept first.
  *
  * @param shown Elements shown this frame; covered labels are taken out.
  */
 export function generatorPathTwistLabelsSpread(shown: Set<HTMLElement>): void {
   const kept: { x: number; y: number; half: number }[] = [];
-  for (const label of shown) {
-    if (label.dataset['pathTwistTurns'] !== 'true' || label.hidden) continue;
+  const labels = [...shown].filter((label) => label.dataset['pathTwistTurns'] === 'true' && !label.hidden);
+  labels.sort((a, b) => parseFloat(b.textContent ?? '') - parseFloat(a.textContent ?? ''));
+  for (const label of labels) {
     const box = {
       x: parseFloat(label.style.left),
       y: parseFloat(label.style.top),
@@ -208,7 +242,17 @@ export function generatorPathTwistLabelsSpread(shown: Set<HTMLElement>): void {
  * @returns Half width.
  */
 function generatorPathTwistLabelHalf(label: HTMLElement): number {
-  return ((label.textContent ?? '').length * 7 + 12) / 2;
+  return generatorPathTwistTextHalf(label.textContent ?? '');
+}
+
+/**
+ * Returns about half the width in pixels of a turn label showing a text.
+ *
+ * @param text Label text.
+ * @returns Half width.
+ */
+function generatorPathTwistTextHalf(text: string): number {
+  return (text.length * 7 + 12) / 2;
 }
 
 /**
@@ -252,12 +296,15 @@ function generatorPathTwistWorld(path: ModifierStackPath, up: PathAssetTwistUp):
   };
 }
 
+/** Edge of a twist handle, so it stands out on light and dark surfaces alike. */
+const GENERATOR_PATH_TWIST_HANDLE_EDGE = 'rgba(24, 14, 48, 0.9)';
+
 /** Inline style of a twist handle: a diamond, apart from the round points. */
 const GENERATOR_PATH_TWIST_HANDLE_STYLE: Partial<CSSStyleDeclaration> = {
   width: '11px',
   height: '11px',
   borderRadius: '2px',
-  borderColor: GENERATOR_PATH_TWIST_COLOR,
+  borderColor: GENERATOR_PATH_TWIST_HANDLE_EDGE,
   background: GENERATOR_PATH_TWIST_COLOR,
   transform: 'translate(-50%, -50%) rotate(45deg)',
 };

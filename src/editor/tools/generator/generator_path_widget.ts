@@ -256,6 +256,15 @@ export class GeneratorPathWidget extends Widget {
   }
 
   /**
+   * Returns whether something on a path is being dragged or box selected.
+   *
+   * @returns True once a press has moved.
+   */
+  dragging(): boolean {
+    return this.grab?.moved === true;
+  }
+
+  /**
    * Takes back a press in progress, keeping the selection.
    *
    * @returns True when a press was running.

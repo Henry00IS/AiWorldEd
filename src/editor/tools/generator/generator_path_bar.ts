@@ -76,6 +76,16 @@ const GENERATOR_PATH_BAR_ACTIONS: Readonly<
  */
 export class GeneratorPathBar extends WidgetScreenBar {
   /**
+   * Creates the bar.
+   *
+   * @param dragging Returns whether a drag runs in the scene, during which the
+   *   bar steps aside for the pointer.
+   */
+  constructor(private readonly dragging: () => boolean = () => false) {
+    super();
+  }
+
+  /**
    * Returns the buttons for the selected path, or none.
    *
    * @returns Panes and buttons.
@@ -84,7 +94,8 @@ export class GeneratorPathBar extends WidgetScreenBar {
     const host = this.host();
     const target = host ? generatorPathTargeted(host) : null;
     if (!host || !target) return { panes: [], buttons: [] };
-    return { panes: host.panes(), buttons: generatorPathBarButtons(target.path.path, target.picked) };
+    const buttons = generatorPathBarButtons(target.path.path, target.picked);
+    return { panes: host.panes(), buttons, yielding: this.dragging() };
   }
 
   /**

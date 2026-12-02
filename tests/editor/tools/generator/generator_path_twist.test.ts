@@ -44,7 +44,9 @@ function pick(editor: EditorWindow, points: number[]): void {
  */
 function twistShown(): { lines: HTMLElement[]; handles: HTMLElement[] } {
   const shown = [...document.querySelectorAll<HTMLElement>('body > div')].filter(
-    (each) => !each.hidden && each.style.borderColor === 'rgb(167, 123, 255)',
+    (each) =>
+      !each.hidden &&
+      (each.style.borderColor === 'rgb(167, 123, 255)' || each.style.backgroundColor === 'rgb(167, 123, 255)'),
   );
   return {
     lines: shown.filter((each) => each.dataset['pathLine'] === 'true'),
@@ -125,6 +127,40 @@ describe('Twist in the scene', () => {
       strokes.every((each) => each.style.display !== 'none' && /^M[\d.-]+ [\d.-]+L/.test(each.getAttribute('d')!)),
     ).toBe(true);
     expect(coilLabels()).toEqual(['2 turns']);
+  });
+
+  it('puts a turn label just above its coil, clear of it', async () => {
+    const rail = railPath();
+    await pathSetup({ ...rail, path: { ...rail.path, tilts: [0, 720] } });
+    const label = [...document.querySelectorAll<HTMLElement>('[data-path-twist-turns]')].find((each) => !each.hidden)!;
+    expect(parseFloat(label.style.left)).toBeCloseTo(125, 0);
+    expect(parseFloat(label.style.top)).toBeLessThanOrEqual(50 - 5 - 10);
+  });
+
+  it('leaves out a turn label that would spill over the top of its pane', async () => {
+    const rail = railPath();
+    const points: [number, number, number][] = [
+      [0, 0.7, 0],
+      [1, 0.7, 0],
+    ];
+    const { editor, state } = await pathSetup({ ...rail, path: { ...rail.path, points, tilts: [0, 720] } });
+    expect(coilLabels()).toEqual([]);
+    state.paths = [{ ...rail, path: { ...rail.path, tilts: [0, 720] } }];
+    editor.onRepaint();
+    expect(coilLabels()).toEqual(['2 turns']);
+  });
+
+  it('keeps a heavily twisted short stretch readable but unlabelled, with no room for a label', async () => {
+    const rail = railPath();
+    const points: [number, number, number][] = [
+      [0, 0, 0],
+      [0.2, 0, 0],
+    ];
+    await pathSetup({ ...rail, path: { ...rail.path, points, tilts: [0, 3600] } });
+    expect(coilLabels()).toEqual([]);
+    const front = document.querySelector<SVGPathElement>('path[data-path-coil="front"]')!;
+    const ys = [...front.getAttribute('d')!.matchAll(/[ML][\d.-]+ ([\d.-]+)/g)].map((match) => Number(match[1]));
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThanOrEqual(9);
   });
 
   it('labels no coil under a whole turn, and hides coils and labels once the twist is gone', async () => {
@@ -219,22 +255,23 @@ describe('Turn labels', () => {
     expect(generatorPathTwistTurnsText(1.04)).toBe('1 turn');
   });
 
-  it('hides a label that would cover one shown before it, and keeps labels apart', () => {
+  it('hides the label of fewer turns where two would cover each other, and keeps labels apart', () => {
     const at = (x: number, y: number, text: string): HTMLElement => {
       const label = generatorPathTwistLabelCreate(document);
       Object.assign(label.style, { left: `${x}px`, top: `${y}px` });
       label.textContent = text;
       return label;
     };
-    const [first, covering, apart, below] = [
+    const [fewer, more, apart, below, same] = [
       at(100, 100, '2 turns'),
       at(110, 104, '6 turns'),
       at(200, 100, '1 turn'),
       at(100, 130, '3 turns'),
+      at(205, 98, '1 turn'),
     ];
     const other = document.createElement('div');
-    const shown = new Set([first, covering, apart, below, other]);
+    const shown = new Set([fewer, more, apart, below, same, other]);
     generatorPathTwistLabelsSpread(shown);
-    expect([...shown]).toEqual([first, apart, below, other]);
+    expect([...shown]).toEqual([more, apart, below, other]);
   });
 });
