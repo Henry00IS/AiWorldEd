@@ -74,7 +74,7 @@ export function vrWorkbenchCatalogInvertedWorld(host: VrWorkbenchSolidHost, cate
   const isOn = host.invertedWorldIsOn;
   const set = host.invertedWorldSet;
   if (!isOn || !set) return [];
-  const tool = vrWorkbenchSolidTool(category, 'Inverted World (Carve Rooms)', () => set(!isOn()));
+  const tool = vrWorkbenchSolidTool(category, 'Inverted World', () => set(!isOn()));
   tool.isOn = isOn;
   return [tool];
 }

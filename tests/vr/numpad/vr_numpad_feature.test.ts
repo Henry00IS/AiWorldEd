@@ -16,7 +16,7 @@ import { vrIndexAt } from '../workbench/vr_workbench_test_tools.js';
 function fieldOf(value: number): VrNumpadField & { commit: ReturnType<typeof vi.fn> } {
   const field = {
     key: 'transform.position.x',
-    title: 'Position X',
+    title: 'Pos X',
     read: () => value,
     commit: vi.fn((next: number) => (value = next)),
     step: () => 0.25,

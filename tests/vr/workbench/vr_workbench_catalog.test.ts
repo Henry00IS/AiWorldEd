@@ -204,10 +204,10 @@ describe('vrWorkbenchCatalog', () => {
     host.playSpawnClear = vi.fn(() => (isSet = false));
     host.playSpawnIsSet = () => isSet;
     const tools = vrWorkbenchCatalog(host);
-    const here = tools.find((tool) => tool.label === 'Play Spawn: Where I Stand');
+    const here = tools.find((tool) => tool.label === 'Spawn: Here');
     here?.run();
     expect(here?.isOn?.()).toBe(true);
-    tools.find((tool) => tool.label === 'Play Spawn: Clear')?.run();
+    tools.find((tool) => tool.label === 'Spawn: Clear')?.run();
     expect(here?.isOn?.()).toBe(false);
   });
 

@@ -42,10 +42,10 @@ export interface VrWorkbenchInspectorHost {
   numpadFieldKey?: () => string | null;
 }
 
-/** Field captions by kind. */
+/** Field captions by kind (short, so a tile's caption and value stay large). */
 const VR_TRANSFORM_FIELD_TITLES: Record<VrTransformField['kind'], string> = {
-  position: 'Position',
-  rotation: 'Rotation',
+  position: 'Pos',
+  rotation: 'Rot',
   scale: 'Scale',
 };
 

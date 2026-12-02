@@ -101,7 +101,7 @@ describe('vrWorkbenchCatalogEdit', () => {
     const view = vrWorkbenchCatalogEdit(host).filter((tool) => tool.category === VR_WORKBENCH_VIEW);
     view.find((tool) => tool.label === 'Shading: Wireframe')?.run();
     expect(host.shortcutRun).toHaveBeenCalledWith('shading_wireframe');
-    const grid = view.find((tool) => tool.label === 'Projected Surface Grid');
+    const grid = view.find((tool) => tool.label === 'Surface Grid');
     grid?.run();
     expect(host.overlayToggle).toHaveBeenCalledWith('projected_grid');
     expect(grid?.kind).toBe('toggle');

@@ -228,7 +228,7 @@ function vrWorkbenchCatalogBrush(host: VrWorkbenchCatalogHost): VrWorkbenchTool[
   const operation = (label: string, value: SolidOperation): VrWorkbenchTool =>
     vrWorkbenchTool(VR_WORKBENCH_BRUSH, label, 'action', () => host.brushOperationSet?.(value));
   return [
-    operation('Brush: Add (Union)', SolidOperation.Additive),
+    operation('Brush: Add', SolidOperation.Additive),
     operation('Brush: Subtract', SolidOperation.Subtractive),
     operation('Brush: Intersect', SolidOperation.Intersecting),
     operation('Group: Pass-Through', SolidOperation.PassThrough),
@@ -332,8 +332,8 @@ function vrWorkbenchCatalogPlaySpawn(host: VrWorkbenchCatalogHost): VrWorkbenchT
   if (!here || !clear) return [];
   const isSet = (): boolean => host.playSpawnIsSet?.() ?? false;
   return [
-    vrWorkbenchTool(VR_WORKBENCH_TOYS, 'Play Spawn: Where I Stand', 'action', here, isSet),
-    vrWorkbenchTool(VR_WORKBENCH_TOYS, 'Play Spawn: Clear', 'action', clear),
+    vrWorkbenchTool(VR_WORKBENCH_TOYS, 'Spawn: Here', 'action', here, isSet),
+    vrWorkbenchTool(VR_WORKBENCH_TOYS, 'Spawn: Clear', 'action', clear),
   ];
 }
 

@@ -54,8 +54,8 @@ describe('vrWorkbenchInspector', () => {
     const tools = vrWorkbenchCatalogInspector(host);
     expect(tools).toHaveLength(9);
     expect(tools.every((tool) => tool.category === VR_WORKBENCH_INSPECTOR && tool.kind === 'toggle')).toBe(true);
-    expect(tools[0]?.label).toBe('Position X: 1.25');
-    expect(tools[3]?.label).toBe('Rotation X: 1.25°');
+    expect(tools[0]?.label).toBe('Pos X: 1.25');
+    expect(tools[3]?.label).toBe('Rot X: 1.25°');
     tools[4]?.run();
     expect(tools[4]?.isOn?.()).toBe(true);
     expect(tools[0]?.isOn?.()).toBe(false);

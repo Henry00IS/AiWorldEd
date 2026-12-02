@@ -111,7 +111,7 @@ Press **B** for the bench. Its tabs hold the editor's tools and menus:
 | Shortcuts                                                                         | Keyboard-only commands (extrude, Tab, snap ±3 steps, toggle additive / subtractive …)                                                                                    |
 | Toolbar                                                                           | Snapping, gizmo axes, position and stretch lock                                                                                                                          |
 | Laser                                                                             | Hold Shift, Ctrl or Alt for every laser click (Shift adds to the selection)                                                                                              |
-| Toys                                                                              | The keyboard, which toy a grip takes, and the play spawn: **Play Spawn: Where I Stand** puts the play-mode figurine at your feet, facing where you look                  |
+| Toys                                                                              | The keyboard, which toy a grip takes, and the play spawn: **Spawn: Here** puts the play-mode figurine at your feet, facing where you look                  |
 | Comfort                                                                           | Comfort Vignette, Stick Follows Hand                                                                                                                                     |
 
 Typing numbers (the Inspector's fields and a modifier's settings), loading, importing and exporting stay on the desktop.

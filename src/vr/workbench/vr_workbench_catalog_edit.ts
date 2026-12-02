@@ -31,16 +31,16 @@ const VR_WORKBENCH_SHADING_ACTIONS: ReadonlyArray<readonly [KeyboardShortcutActi
   ['shading_solid', 'Shading: Solid'],
   ['shading_wireframe', 'Shading: Wireframe'],
   ['shading_flat', 'Shading: Flat'],
-  ['shading_wireframe_overlay', 'Shading: Wireframe Overlay'],
+  ['shading_wireframe_overlay', 'Shading: Wire Overlay'],
   ['shading_clay', 'Shading: Clay'],
   ['shading_overlap', 'Shading: Overlap'],
 ];
 
 /** Viewport overlays: overlay and tile label. */
 const VR_WORKBENCH_OVERLAYS: ReadonlyArray<readonly [ViewportToolbarOverlay, string]> = [
-  ['content_wireframes', 'Content And Brush Wireframes'],
-  ['mesh_wireframes', 'Final Mesh Wireframe'],
-  ['projected_grid', 'Projected Surface Grid'],
+  ['content_wireframes', 'Wires: Brush + Content'],
+  ['mesh_wireframes', 'Wires: Final Mesh'],
+  ['projected_grid', 'Surface Grid'],
 ];
 
 /** One texture of the project's library. */
