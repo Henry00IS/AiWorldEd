@@ -6,6 +6,7 @@ import {
   FaceTextureMapping,
   createDefaultFaceTextureMapping,
   withTrsAccessors,
+  withTrsAccessorsOwningUv,
 } from '@/texture/uv/face_texture_mapping.js';
 import { setFaceTextureMapsShared } from '@/texture/uv/face_texture_storage.js';
 import { rebuildSolidResultMaterials } from '@/texture/material/builder_surface_material.js';
@@ -157,8 +158,15 @@ export class SolidModelPresentation {
     findBrush: (id: string) => SolidBrushInstance | undefined,
     invWorldByBrush: Map<string, THREE.Matrix4>,
   ): Array<{ triangleIndices: number[]; textureId: string; mapping: FaceTextureMapping }> {
+    let previousRegion: SolidSurfaceRegion | null = null;
+    let previousMapping: FaceTextureMapping | null = null;
     return surfaceRegions.map((region) => {
-      const mapping = this.resolveRegionMapping(region, findBrush, invWorldByBrush);
+      const mapping =
+        previousRegion && previousMapping && this.isSameBrushSurface(previousRegion, region, invWorldByBrush)
+          ? withTrsAccessorsOwningUv(previousMapping.textureId, previousMapping.uv.clone(), previousMapping.align)
+          : this.resolveRegionMapping(region, findBrush, invWorldByBrush);
+      previousRegion = region;
+      previousMapping = mapping;
       return {
         triangleIndices: region.triangleIndices,
         textureId: ModifierBevelSurfaceOverlay.presentedTextureId(
@@ -170,6 +178,31 @@ export class SolidModelPresentation {
         mapping,
       };
     });
+  }
+
+  /**
+   * Tells whether two regions are pieces of the same face of one existing
+   * brush, so the second can take a copy of the first one's mapping. CSG splits
+   * a face into several regions and emits those pieces one after the other.
+   * Regions of a missing brush fall back to their own texture and are never
+   * shared.
+   *
+   * @param previous Region resolved just before.
+   * @param region Region to resolve now.
+   * @param invWorldByBrush Per-brush conversion matrices (present for existing
+   *   brushes).
+   * @returns True when both regions come from the same brush face.
+   */
+  private isSameBrushSurface(
+    previous: SolidSurfaceRegion,
+    region: SolidSurfaceRegion,
+    invWorldByBrush: Map<string, THREE.Matrix4>,
+  ): boolean {
+    return (
+      previous.surfaceIndex === region.surfaceIndex &&
+      previous.brushId === region.brushId &&
+      invWorldByBrush.has(region.brushId)
+    );
   }
 
   /**
