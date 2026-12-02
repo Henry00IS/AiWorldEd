@@ -7,7 +7,8 @@ import {
 } from './vr_locomotion_constants.js';
 
 /**
- * Removes the stick's dead zone, rescales the rest to 0..1 and applies the response curve.
+ * Removes the stick's dead zone, rescales the rest to 0..1 and applies the
+ * response curve.
  *
  * @param travel Stick travel from the center.
  * @returns Scaled travel, 0 inside the dead zone.

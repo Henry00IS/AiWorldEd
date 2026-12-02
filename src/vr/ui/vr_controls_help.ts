@@ -9,6 +9,10 @@ export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
   { input: 'Left Stick', action: 'Walk where you look (click in to run)' },
   { input: 'Right Stick Left / Right', action: 'Snap turn 45°' },
   { input: 'Right Stick Forward', action: 'Aim a teleport arc, let go to jump there' },
+  {
+    input: 'Tracked Hand: Handshake Pose + Pinch',
+    action: 'No controllers: hold a hand on its edge (thumb up) and pinch to aim a teleport arc, let go to jump there',
+  },
   { input: 'X', action: 'Jump' },
   {
     input: 'Right Laser + Trigger (Or Pinch)',

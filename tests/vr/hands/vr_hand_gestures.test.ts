@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { VrHandPose } from '@/vr/hands/vr_hand_pose.js';
-import { vrHandGestureFist, vrHandGesturePinch } from '@/vr/hands/vr_hand_gestures.js';
+import {
+  vrHandGestureEdgeUp,
+  vrHandGestureFist,
+  vrHandGesturePinch,
+  vrHandPalmNormal,
+} from '@/vr/hands/vr_hand_gestures.js';
 import { VR_HAND_INDEX_TIP, VR_HAND_THUMB_TIP, VR_HAND_JOINT_COUNT } from '@/vr/hands/vr_hand_joints.js';
 
 /**
@@ -34,5 +39,19 @@ describe('hand gestures', () => {
     expect(vrHandGestureFist(poseWith(0.18, 0.05), false)).toBe(false);
     expect(vrHandGestureFist(poseWith(0.115, 0.05), true)).toBe(true);
     expect(vrHandGestureFist(poseWith(0.115, 0.05), false)).toBe(false);
+  });
+
+  it('tells a hand on its edge (thumb up) from a flat hand, and finds the palm side', () => {
+    const pose = poseWith(0.18, 0.05);
+    pose.jointSet(11, new THREE.Vector3(0, 0, -0.09), 0.01);
+    pose.jointSet(6, new THREE.Vector3(0, 0.02, -0.09), 0.01);
+    pose.jointSet(21, new THREE.Vector3(0, -0.02, -0.08), 0.01);
+    expect(vrHandGestureEdgeUp(pose, false)).toBe(true);
+    expect(vrHandPalmNormal(pose, 'right', new THREE.Vector3()).x).toBeCloseTo(-1, 1);
+    pose.jointSet(6, new THREE.Vector3(-0.02, 0, -0.09), 0.01);
+    pose.jointSet(21, new THREE.Vector3(0.02, 0, -0.08), 0.01);
+    expect(vrHandGestureEdgeUp(pose, true)).toBe(false);
+    expect(vrHandPalmNormal(pose, 'right', new THREE.Vector3()).y).toBeCloseTo(-1, 1);
+    expect(vrHandPalmNormal(pose, 'left', new THREE.Vector3()).y).toBeCloseTo(1, 1);
   });
 });

@@ -40,6 +40,27 @@ export class VrLocomotion {
   }
 
   /**
+   * Tells whether the keyboard (or another feature) holds the body still.
+   *
+   * @returns True while locked.
+   */
+  getIsLocked(): boolean {
+    return this.isLocked;
+  }
+
+  /**
+   * Moves the body to a teleport target and the play space under it.
+   *
+   * @param rig Play space.
+   * @param target Feet target.
+   * @param world Collision world.
+   */
+  teleportTo(rig: VrRig, target: THREE.Vector3, world: PlayerCollisionWorld): void {
+    this.body.placeAt(target, this.body.look.getYawRadians(), world);
+    rig.placeUnderHead(this.body.getFeetPosition());
+  }
+
+  /**
    * Holds the body on its spot (playing the keyboard) or frees it.
    *
    * @param locked True to hold it.
@@ -81,9 +102,7 @@ export class VrLocomotion {
     right.copyRayOriginTo(this.origin);
     right.copyRayDirectionTo(this.direction);
     const target = this.teleport.update(right.input.values.stickY, this.origin, this.direction, world);
-    if (!target) return;
-    this.body.placeAt(target, this.body.look.getYawRadians(), world);
-    rig.placeUnderHead(this.body.getFeetPosition());
+    if (target) this.teleportTo(rig, target, world);
   }
 
   /**

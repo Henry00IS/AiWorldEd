@@ -1,5 +1,6 @@
 import { PlayerKeyboardSynth } from '@/player/keyboard/player_keyboard_synth.js';
 import { VrGrappleFeature } from '@/vr/grapple/vr_grapple_feature.js';
+import { VrLocomotionHandTeleport } from '@/vr/locomotion/vr_locomotion_hand_teleport.js';
 import { VrKeyboardFeature } from '@/vr/keyboard/vr_keyboard_feature.js';
 import { VrPointerFeature } from '@/vr/pointer/vr_pointer_feature.js';
 import { vrPointerSurfaceViewport } from '@/vr/pointer/vr_pointer_surface_viewport.js';
@@ -57,6 +58,7 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     defer,
   });
   return [
+    new VrLocomotionHandTeleport(runtime.locomotion, runtime.layer),
     keyboard,
     bench,
     new VrToolgunFeature(bench, pointer, load, runtime.layer, (message) => host.showStatusMessage(message), defer),
