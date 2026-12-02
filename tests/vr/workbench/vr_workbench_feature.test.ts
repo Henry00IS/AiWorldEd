@@ -6,7 +6,12 @@ import { VR_POINTER_NO_MODIFIERS } from '@/vr/pointer/vr_pointer_events.js';
 import { VR_TOOLGUN_OWNER, VrToolgunFeature, type VrToolgunLaser } from '@/vr/workbench/vr_toolgun_feature.js';
 import { VrToolgunLoad } from '@/vr/workbench/vr_toolgun_load.js';
 import { VR_WORKBENCH_LASER, vrWorkbenchCatalog, vrWorkbenchCategories } from '@/vr/workbench/vr_workbench_catalog.js';
-import { VrWorkbenchFeature, vrWorkbenchDrawWithin, vrWorkbenchToolLook } from '@/vr/workbench/vr_workbench_feature.js';
+import {
+  VR_WORKBENCH_ARROWS,
+  VrWorkbenchFeature,
+  vrWorkbenchDrawWithin,
+  vrWorkbenchToolLook,
+} from '@/vr/workbench/vr_workbench_feature.js';
 import { VR_WORKBENCH_OWNER } from '@/vr/workbench/vr_workbench_grab.js';
 import {
   VR_WORKBENCH_BUTTON_HEIGHT,
@@ -196,6 +201,17 @@ describe('VrWorkbenchFeature', () => {
     expect(vrWorkbenchDrawWithin(5, draw, 3, () => time)).toBe(true);
     expect(new Set(drawn).size).toBe(5);
     expect(vrWorkbenchDrawWithin(0, draw, 3, () => time)).toBe(true);
+  });
+
+  it('points the next-page arrow away from the player, where the rows continue', () => {
+    const buttons = vrWorkbenchButtons();
+    const z = (step: number): number =>
+      buttons.find((button) => button.role.kind === 'page' && button.role.step === step)?.z ?? 0;
+    const rows = buttons.filter((button) => button.role.kind === 'tool').map((button) => button.z);
+    expect(rows[rows.length - 1]).toBeLessThan(rows[0] ?? 0);
+    expect(buttons.find((button) => button.role.kind === 'tab')?.z).toBeGreaterThan(rows[0] ?? 0);
+    expect(z(1)).toBeLessThan(z(-1));
+    expect([VR_WORKBENCH_ARROWS['page:1'], VR_WORKBENCH_ARROWS['page:-1']]).toEqual(['▲', '▼']);
   });
 
   it('lights the tool mode loaded in the toolgun, never a loaded action', () => {

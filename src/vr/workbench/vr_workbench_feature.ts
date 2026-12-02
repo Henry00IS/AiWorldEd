@@ -38,12 +38,16 @@ const VR_WORKBENCH_REFRESH_SECONDS = 0.5;
  */
 const VR_WORKBENCH_DRAW_BUDGET_MS = 3;
 
-/** Arrow labels by role and step. */
-const VR_WORKBENCH_ARROWS: Readonly<Record<string, string>> = {
+/**
+ * Arrow labels by role and step. Rows run away from the player, so the next
+ * page (the button at the back) points away and the previous one (in front)
+ * points back.
+ */
+export const VR_WORKBENCH_ARROWS: Readonly<Record<string, string>> = {
   'tabs:-1': '◀',
   'tabs:1': '▶',
-  'page:-1': '▲',
-  'page:1': '▼',
+  'page:-1': '▼',
+  'page:1': '▲',
 };
 
 /** What the workbench needs from the session. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { vrLabelFit, vrLabelSplit } from '@/vr/ui/vr_label_canvas.js';
+import { vrLabelArrowCorners, vrLabelFit, vrLabelSplit } from '@/vr/ui/vr_label_canvas.js';
 
 describe('vrLabelSplit', () => {
   it('breaks a long key name at the space nearest its middle', () => {
@@ -46,5 +46,19 @@ describe('vrLabelFit', () => {
   it('keeps the start size when the text fits, and never goes below the minimum', () => {
     expect(vrLabelFit(measuringContext().context, ['Undo'], 56, 300)).toBe(56);
     expect(vrLabelFit(measuringContext().context, ['x'.repeat(500)], 56, 300)).toBe(10);
+  });
+});
+
+describe('vrLabelArrowCorners', () => {
+  it('points the arrow tip right, down, left and up inside the box', () => {
+    const tip = (turns: number): [number, number] => vrLabelArrowCorners(200, 100, turns)[0] ?? [0, 0];
+    expect(tip(0)[0]).toBeCloseTo(124);
+    expect(tip(0.25)[1]).toBeCloseTo(72);
+    expect(tip(0.5)[0]).toBeCloseTo(76);
+    expect(tip(0.75)[1]).toBeCloseTo(24);
+    for (const [x, y] of vrLabelArrowCorners(200, 100, 0.25)) {
+      expect(x).toBeGreaterThan(0);
+      expect(y).toBeLessThan(100);
+    }
   });
 });

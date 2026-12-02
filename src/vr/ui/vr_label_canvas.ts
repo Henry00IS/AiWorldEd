@@ -90,6 +90,30 @@ function vrLabelSplitAtSpace(text: string): [string, string] | null {
   return best < 0 ? null : [text.slice(0, best), text.slice(best + 1)];
 }
 
+/**
+ * Arrow glyphs drawn as shapes instead of text (crisp at any size, and no
+ * fallback font needed), as turns of a right-pointing arrow.
+ */
+const VR_LABEL_ARROW_TURNS: Readonly<Record<string, number>> = { '▶': 0, '▼': 0.25, '◀': 0.5, '▲': 0.75 };
+
+/**
+ * Returns the corners of an arrow triangle centered in a box.
+ *
+ * @param width Box width.
+ * @param height Box height.
+ * @param turns Direction in turns, clockwise from pointing right (canvas y
+ *   points down).
+ * @returns Three [x, y] corners.
+ */
+export function vrLabelArrowCorners(width: number, height: number, turns: number): [number, number][] {
+  const radius = Math.min(width, height) * 0.24;
+  const angle = turns * Math.PI * 2;
+  return [0, 1, 2].map((corner) => {
+    const at = angle + (corner * Math.PI * 2) / 3;
+    return [width / 2 + Math.cos(at) * radius, height * 0.48 + Math.sin(at) * radius];
+  });
+}
+
 /** Separator after each repeat of a scrolling strip. */
 export const VR_LABEL_MARQUEE_GAP = '   •   ';
 
@@ -157,6 +181,8 @@ export class VrLabelCanvas {
     context.clearRect(0, 0, width, height);
     this.paintFace(context, style);
     context.fillStyle = style.color;
+    const turns = VR_LABEL_ARROW_TURNS[text];
+    if (turns !== undefined) return this.paintArrow(context, turns);
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     const target = Math.round(height * style.size);
@@ -169,6 +195,20 @@ export class VrLabelCanvas {
     }
     vrLabelFont(context, double);
     lines.forEach((line, index) => context.fillText(line, width / 2, height * (index === 0 ? 0.31 : 0.67)));
+  }
+
+  /**
+   * Paints an arrow triangle in the current fill color.
+   *
+   * @param context Canvas context.
+   * @param turns Direction in turns, clockwise from pointing right.
+   */
+  private paintArrow(context: CanvasRenderingContext2D, turns: number): void {
+    const corners = vrLabelArrowCorners(this.canvas.width, this.canvas.height, turns);
+    context.beginPath();
+    corners.forEach(([x, y], index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+    context.closePath();
+    context.fill();
   }
 
   /**
