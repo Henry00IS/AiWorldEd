@@ -3,6 +3,9 @@ import { SolidPlane } from '@/solid/brush/solid_plane.js';
 import { SOLID_FAT_PLANE_EPSILON } from '@/solid/algorithm/math/solid_math_constants.js';
 import type { HashedVertexTable } from '@/solid/algorithm/spatial/hashed_vertex_table.js';
 
+/** Scratch vector the clip intersection of one edge is computed in. */
+const scratchIntersection = new THREE.Vector3();
+
 /** Squared distance for consecutive ring cleanup only (not spatial-hash weld). */
 export const SQR_RING_DEDUPE_EPSILON = 1e-16;
 
@@ -293,7 +296,8 @@ export class ConvexPolygonClipper {
    * @param distanceA Distance of a.
    * @param distanceB Distance of b.
    * @param plane Unused; intersection is computed from precomputed distances.
-   * @returns Intersection point, always on the segment.
+   * @returns Intersection point, always on the segment. It is a scratch vector
+   *   valid until the next call; emitVertex copies it into ring storage.
    */
   private static intersectSegmentPlane(
     a: THREE.Vector3,
@@ -305,7 +309,7 @@ export class ConvexPolygonClipper {
     void plane;
     const denom = distanceA - distanceB;
     const t = Math.abs(denom) < 1e-20 ? 0.5 : distanceA / denom;
-    return new THREE.Vector3().lerpVectors(a, b, this.segmentParameterClampToSegment(t));
+    return scratchIntersection.lerpVectors(a, b, this.segmentParameterClampToSegment(t));
   }
 
   /**
