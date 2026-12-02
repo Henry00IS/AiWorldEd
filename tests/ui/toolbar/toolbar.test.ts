@@ -31,6 +31,15 @@ describe('Toolbar', () => {
     document.querySelectorAll('.editor-toolbar-dropdown-menu').forEach((node) => node.remove());
   });
 
+  it('tells whether a button is lit by its exact title', () => {
+    toolbar.addButton('Pos Lock', () => {});
+    toolbar.addButton('Stretch Lock', () => {});
+    toolbar.setButtonActiveByLabel('Pos Lock', true);
+    expect(toolbar.isButtonActiveByTitle('Pos Lock')).toBe(true);
+    expect(toolbar.isButtonActiveByTitle('Stretch Lock')).toBe(false);
+    expect(toolbar.isButtonActiveByTitle('Pos')).toBe(false);
+  });
+
   it('should add a button to the toolbar', () => {
     const button = toolbar.addButton('Test Button', () => {});
     expect(button).toBeInstanceOf(HTMLButtonElement);

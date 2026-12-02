@@ -138,6 +138,14 @@ describe('VrWorkbenchFeature', () => {
     expect(vrWorkbenchToolLook({ ...tool, isEnabled: () => false })).toBe('disabled');
     expect(vrWorkbenchToolLook(null)).toBe('empty');
   });
+
+  it('lights the tool mode loaded in the toolgun, never a loaded action', () => {
+    const move = vrTestTool('Tools', 'Move', 'mode');
+    const undo = vrTestTool('Toolbar', 'Undo', 'action');
+    expect(vrWorkbenchToolLook(move, move)).toBe('on');
+    expect(vrWorkbenchToolLook(move, vrTestTool('Tools', 'Rotate', 'mode'))).toBe('idle');
+    expect(vrWorkbenchToolLook(undo, undo)).toBe('idle');
+  });
 });
 
 describe('VrToolgunFeature', () => {

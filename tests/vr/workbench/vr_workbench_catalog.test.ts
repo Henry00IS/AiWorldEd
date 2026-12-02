@@ -13,6 +13,7 @@ import {
   VR_WORKBENCH_TOYS,
   vrWorkbenchCatalog,
   vrWorkbenchCategories,
+  vrWorkbenchTitleCase,
   type VrWorkbenchCatalogHost,
 } from '@/vr/workbench/vr_workbench_catalog.js';
 import { vrWorkbenchCatalogMenus } from '@/vr/workbench/vr_workbench_catalog_menus.js';
@@ -97,6 +98,35 @@ describe('vrWorkbenchCatalog', () => {
     const categories = vrWorkbenchCategories(tools);
     expect(categories[0]).toBe(VR_WORKBENCH_TOOLS);
     expect(categories.slice(-3)).toEqual([VR_WORKBENCH_TOOLBAR, VR_WORKBENCH_LASER, VR_WORKBENCH_TOYS]);
+  });
+
+  it('lights lit toolbar toggles, the picked toy and the keyboard while out, in title case', () => {
+    const lit = new Set(['Pos Lock', 'Global']);
+    let held: 'tennis' | 'soccer' | 'plane' | null = null;
+    let isOut = false;
+    const { host } = catalogHost();
+    const tools = vrWorkbenchCatalog({
+      ...host,
+      toolbarIsOn: (title) => lit.has(title),
+      toyHeld: () => held,
+      keyboardIsOut: () => isOut,
+    });
+    const on = (label: string): boolean | undefined => tools.find((tool) => tool.label === label)?.isOn?.();
+    expect([on('Pos Lock'), on('Stretch Lock'), on('Gizmo Axes: Global'), on('Undo')]).toEqual([
+      true,
+      false,
+      true,
+      undefined,
+    ]);
+    expect([on('Grip Takes: Tennis Ball'), on('Grip Takes: Soccer Ball'), on('Keyboard')]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    held = 'soccer';
+    isOut = true;
+    expect([on('Grip Takes: Tennis Ball'), on('Grip Takes: Soccer Ball'), on('Keyboard')]).toEqual([false, true, true]);
+    expect(vrWorkbenchTitleCase('Paper plane')).toBe('Paper Plane');
   });
 
   it('switches the comfort vignette from a Comfort tile at the end of the bench, only with comfort settings', () => {

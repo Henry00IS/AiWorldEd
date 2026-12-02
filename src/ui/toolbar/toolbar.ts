@@ -235,6 +235,16 @@ export class Toolbar {
   }
 
   /**
+   * Tells whether a button shows as active (a lit toggle such as Pos Lock).
+   *
+   * @param title Button title.
+   * @returns True when active.
+   */
+  isButtonActiveByTitle(title: string): boolean {
+    return this.buttons.some((entry) => entry.title === title && entry.dataset['active'] === 'true');
+  }
+
+  /**
    * Returns the total number of buttons in the toolbar.
    *
    * @returns The button count.

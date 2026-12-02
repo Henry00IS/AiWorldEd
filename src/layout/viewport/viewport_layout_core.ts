@@ -1337,6 +1337,7 @@ export abstract class ViewportLayoutCore {
         editorWindow: () => this.toolEditorSystem?.editorWindow ?? null,
         showStatusMessage: (message) => this.showStatusMessage(message),
         toolbarClick: (title) => this.toolbar.clickButtonByTitle(title),
+        toolbarIsOn: (title) => this.toolbar.isButtonActiveByTitle(title),
         editModeEnter: () => !this.isEditModeActive() && this.toolsPaletteController?.toggleInteractionMode(),
         componentModeSet: (mode) => this.toolsPaletteController?.setComponentMode(mode),
         brushOperationSet: (operation) => this.solidModelController?.setOperationOnSelection(operation),

@@ -244,7 +244,7 @@ export class VrWorkbenchFeature implements VrFeature {
   private buttonDraw(index: number, role: VrWorkbenchButtonRole): void {
     if (role.kind === 'tool') {
       const tool = this.pages.toolAt(role.slot);
-      return this.model.buttonSet(index, tool?.label ?? '', vrWorkbenchToolLook(tool));
+      return this.model.buttonSet(index, tool?.label ?? '', vrWorkbenchToolLook(tool, this.host.load.get()));
     }
     if (role.kind === 'tab') {
       const category = this.pages.tabAt(role.slot);
@@ -262,13 +262,18 @@ export class VrWorkbenchFeature implements VrFeature {
 }
 
 /**
- * Returns how a tool tile looks.
+ * Returns how a tool tile looks: lit while its toggle is on, or while it is the
+ * tool mode loaded in the toolgun.
  *
  * @param tool Tool, or null for an empty tile.
+ * @param loaded Tool loaded in the toolgun, if any.
  * @returns Look.
  */
-export function vrWorkbenchToolLook(tool: VrWorkbenchTool | null): VrWorkbenchButtonLook {
+export function vrWorkbenchToolLook(
+  tool: VrWorkbenchTool | null,
+  loaded: VrWorkbenchTool | null = null,
+): VrWorkbenchButtonLook {
   if (!tool) return 'empty';
-  if (tool.isOn?.()) return 'on';
+  if (tool.isOn?.() || (tool.kind === 'mode' && tool.id === loaded?.id)) return 'on';
   return tool.isEnabled() ? 'idle' : 'disabled';
 }

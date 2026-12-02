@@ -38,6 +38,8 @@ export interface VrSystemHost {
   showStatusMessage: (message: string) => void;
   /** Clicks a main toolbar button by its title; false when there is none. */
   toolbarClick: (title: string) => boolean;
+  /** Tells whether a main toolbar toggle is lit, by its title. */
+  toolbarIsOn?: (title: string) => boolean;
   /** Enters Edit Mode (no change when already in it). */
   editModeEnter?: () => void;
   /** Picks what Edit Mode selects: vertices, edges or faces. */

@@ -50,13 +50,31 @@ function vrLabelFit(
   return fitted;
 }
 
+/** Separator between the parts of a status line, where it breaks first. */
+const VR_LABEL_SEPARATOR = /\s+·\s+/g;
+
+/**
+ * Splits text into two lines: at the part separator (·) nearest its middle,
+ * dropping that separator, else at the space nearest its middle.
+ *
+ * @param text Text.
+ * @returns The two lines, or null without a space.
+ */
+export function vrLabelSplit(text: string): [string, string] | null {
+  const separators = [...text.matchAll(VR_LABEL_SEPARATOR)];
+  const middle = (match: RegExpMatchArray): number => Math.abs((match.index ?? 0) - text.length / 2);
+  const best = separators.reduce<RegExpMatchArray | null>((a, b) => (a && middle(a) <= middle(b) ? a : b), null);
+  if (best) return [text.slice(0, best.index), text.slice((best.index ?? 0) + best[0].length)];
+  return vrLabelSplitAtSpace(text);
+}
+
 /**
  * Splits text into two lines at the space nearest its middle.
  *
  * @param text Text.
  * @returns The two lines, or null without a space.
  */
-export function vrLabelSplit(text: string): [string, string] | null {
+function vrLabelSplitAtSpace(text: string): [string, string] | null {
   let best = -1;
   for (let index = text.indexOf(' '); index >= 0; index = text.indexOf(' ', index + 1))
     if (best < 0 || Math.abs(index - text.length / 2) < Math.abs(best - text.length / 2)) best = index;

@@ -35,6 +35,18 @@ const VR_WORKBENCH_TOOLBAR_TITLES: readonly string[] = [
   'Stretch Lock',
 ];
 
+/** Toolbar buttons that stay lit while on, so their tiles show it too. */
+const VR_WORKBENCH_TOOLBAR_TOGGLES: ReadonlySet<string> = new Set([
+  'Snap',
+  'Vertex',
+  'Edge',
+  'Face',
+  'Global',
+  'Local',
+  'Pos Lock',
+  'Stretch Lock',
+]);
+
 /** Nicer names of the terse toolbar buttons. */
 const VR_WORKBENCH_TOOLBAR_NAMES: Readonly<Record<string, string>> = {
   Vertex: 'Snap To Vertices',
@@ -61,6 +73,13 @@ export interface VrWorkbenchCatalogHost {
    * @returns True when clicked.
    */
   toolbarClick: (title: string) => boolean;
+  /**
+   * Tells whether a main toolbar toggle is lit.
+   *
+   * @param title Button title.
+   * @returns True when on.
+   */
+  toolbarIsOn?: (title: string) => boolean;
   /** Enters Edit Mode (no change when already in it). */
   editModeEnter?: () => void;
   /**
@@ -79,6 +98,18 @@ export interface VrWorkbenchCatalogHost {
   modifiers: VrPointerModifiers;
   /** Sets the keyboard up or puts it away. */
   keyboardToggle: () => void;
+  /**
+   * Tells whether the keyboard is set up.
+   *
+   * @returns True while out.
+   */
+  keyboardIsOut?: () => boolean;
+  /**
+   * Returns the toy a grip takes.
+   *
+   * @returns Toy kind, or null before one was picked (a tennis ball).
+   */
+  toyHeld?: () => PhysicsToyKind | null;
   /**
    * Picks the toy a grip takes.
    *
@@ -194,10 +225,18 @@ function vrWorkbenchCatalogBrush(host: VrWorkbenchCatalogHost): VrWorkbenchTool[
  * @returns Tools.
  */
 function vrWorkbenchCatalogToolbar(host: VrWorkbenchCatalogHost): VrWorkbenchTool[] {
+  const isOn = (title: string): (() => boolean) | undefined =>
+    VR_WORKBENCH_TOOLBAR_TOGGLES.has(title) ? () => host.toolbarIsOn?.(title) ?? false : undefined;
   return VR_WORKBENCH_TOOLBAR_TITLES.map((title) =>
-    vrWorkbenchTool(VR_WORKBENCH_TOOLBAR, VR_WORKBENCH_TOOLBAR_NAMES[title] ?? title, 'action', () => {
-      host.toolbarClick(title);
-    }),
+    vrWorkbenchTool(
+      VR_WORKBENCH_TOOLBAR,
+      VR_WORKBENCH_TOOLBAR_NAMES[title] ?? title,
+      'action',
+      () => {
+        host.toolbarClick(title);
+      },
+      isOn(title),
+    ),
   );
 }
 
@@ -223,17 +262,38 @@ function vrWorkbenchCatalogLaser(host: VrWorkbenchCatalogHost): VrWorkbenchTool[
 }
 
 /**
- * The toys: the keyboard and the kind a grip takes.
+ * Writes a toy name in the bench's title case ("Tennis ball" → "Tennis Ball").
+ *
+ * @param label Toy name.
+ * @returns Title-cased name.
+ */
+export function vrWorkbenchTitleCase(label: string): string {
+  return label.replace(/(^|\s)(\p{Ll})/gu, (_, space: string, letter: string) => space + letter.toUpperCase());
+}
+
+/**
+ * The toys: the keyboard and the kind a grip takes, lit while out or picked.
  *
  * @param host Host.
  * @returns Tools.
  */
 function vrWorkbenchCatalogToys(host: VrWorkbenchCatalogHost): VrWorkbenchTool[] {
+  const held = (): PhysicsToyKind => host.toyHeld?.() ?? 'tennis';
   return [
-    vrWorkbenchTool(VR_WORKBENCH_TOYS, 'Keyboard', 'action', () => host.keyboardToggle()),
+    vrWorkbenchTool(
+      VR_WORKBENCH_TOYS,
+      'Keyboard',
+      'action',
+      () => host.keyboardToggle(),
+      () => host.keyboardIsOut?.() ?? false,
+    ),
     ...PLAYER_TOY_KINDS.map((kind) =>
-      vrWorkbenchTool(VR_WORKBENCH_TOYS, `Grip Takes: ${PLAYER_TOY_LABELS[kind]}`, 'action', () =>
-        host.toySelect(kind),
+      vrWorkbenchTool(
+        VR_WORKBENCH_TOYS,
+        `Grip Takes: ${vrWorkbenchTitleCase(PLAYER_TOY_LABELS[kind])}`,
+        'action',
+        () => host.toySelect(kind),
+        () => held() === kind,
       ),
     ),
   ];
