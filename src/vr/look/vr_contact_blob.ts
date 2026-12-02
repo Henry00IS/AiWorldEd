@@ -13,6 +13,11 @@ export interface VrContactShape {
   spread: number;
   /** A light color to glow with instead of darkening (for dark surfaces). */
   glow?: number;
+  /**
+   * Lands straight below the caster instead of along the key light: light from
+   * the caster itself, or the soft occlusion at a resting toy's base.
+   */
+  isStraight?: boolean;
 }
 
 /** A hand's palm: a soft shadow that firms up as the hand comes down. */
@@ -29,13 +34,17 @@ export const VR_CONTACT_TIP: VrContactShape = {
   strength: 0.9,
   spread: 1.8,
   glow: VR_THEME.laser,
+  isStraight: true,
 };
 
 /** The toolgun, in a hand or on the bench. */
 export const VR_CONTACT_TOOLGUN: VrContactShape = { radius: 0.06, reach: 0.45, strength: 0.45, spread: 1.4 };
 
-/** A thrown toy, scaled by its own size. */
-export const VR_CONTACT_TOY: VrContactShape = { radius: 1.1, reach: 1.4, strength: 0.55, spread: 0.9 };
+/**
+ * A thrown toy, scaled by its own size: soft occlusion right under it, darkest
+ * as it rests.
+ */
+export const VR_CONTACT_TOY: VrContactShape = { radius: 1.6, reach: 1.4, strength: 0.7, spread: 0.6, isStraight: true };
 
 /** How deep a caster may sink into a surface and still cast (pressing a key). */
 const VR_CONTACT_SINK = 0.02;

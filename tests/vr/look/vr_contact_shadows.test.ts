@@ -79,7 +79,7 @@ describe('VR contact shadows', () => {
     feature.dispose();
   });
 
-  it('shadows a toy on the floor you stand on, and nothing once it is high up', () => {
+  it('shadows a toy straight below it on the floor you stand on, and nothing once it is high up', () => {
     const fixture = new VrFeatureFixture();
     const toy = new THREE.Mesh(new THREE.SphereGeometry(0.067));
     const feature = new VrContactShadowFeature({
@@ -92,6 +92,8 @@ describe('VR contact shadows', () => {
     frameHandsUp(fixture, feature);
     expect(shown(fixture)).toHaveLength(1);
     expect(shown(fixture)[0]?.position.y).toBeCloseTo(0, 2);
+    expect(shown(fixture)[0]?.position.x).toBeCloseTo(0, 5);
+    expect(shown(fixture)[0]?.position.z).toBeCloseTo(4, 5);
     toy.position.y = 3;
     frameHandsUp(fixture, feature);
     expect(shown(fixture)).toHaveLength(0);

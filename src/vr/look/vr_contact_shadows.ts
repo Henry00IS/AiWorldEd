@@ -59,6 +59,9 @@ interface VrContactSpot {
  */
 export const VR_CONTACT_FALL = VR_LOOK_KEY_DIRECTION.clone().negate();
 
+/** Straight down, for casters whose cue lands right below them. */
+const VR_CONTACT_DOWN = new THREE.Vector3(0, -1, 0);
+
 /**
  * Cheap contact shadows: a soft dark disc under each hand, the toolgun and each
  * thrown toy on the nearest surface below (the bench or a pad top, level
@@ -124,7 +127,7 @@ export class VrContactShadowFeature implements VrFeature {
     if (!hand.pose.isValid()) return;
     this.cast(hand.copyPalmTo(this.caster), VR_CONTACT_HAND, 1);
     hand.pose.copyJointTo(VR_HAND_INDEX_TIP, this.caster);
-    if (this.plateFind(this.caster, VR_CONTACT_TIP.reach, true)) this.blobPlace(VR_CONTACT_TIP, 1);
+    if (this.plateFind(this.caster, VR_CONTACT_TIP.reach, VR_CONTACT_TIP.isStraight)) this.blobPlace(VR_CONTACT_TIP, 1);
   }
 
   /**
@@ -147,7 +150,8 @@ export class VrContactShadowFeature implements VrFeature {
    * @param scale Caster size.
    */
   private cast(caster: THREE.Vector3, shape: VrContactShape, scale: number): void {
-    if (!this.plateFind(caster, shape.reach) && !this.levelFind(caster, shape.reach)) return;
+    const isStraight = shape.isStraight === true;
+    if (!this.plateFind(caster, shape.reach, isStraight) && !this.levelFind(caster, shape.reach, isStraight)) return;
     this.blobPlace(shape, scale);
   }
 
@@ -216,16 +220,18 @@ export class VrContactShadowFeature implements VrFeature {
   }
 
   /**
-   * Finds level geometry along the fall direction by one short ray, else the
-   * floor you stand on.
+   * Finds level geometry along the fall direction (or straight down) by one
+   * short ray, else the floor you stand on.
    *
    * @param caster Caster position (world).
    * @param reach Reach.
+   * @param isStraight Straight down rather than along the fall.
    * @returns True when within reach (the spot is set).
    */
-  private levelFind(caster: THREE.Vector3, reach: number): boolean {
-    const drop = -VR_CONTACT_FALL.y;
-    const hit = this.level?.raycastNearest(caster, VR_CONTACT_FALL, reach / drop) ?? null;
+  private levelFind(caster: THREE.Vector3, reach: number, isStraight: boolean): boolean {
+    const direction = isStraight ? VR_CONTACT_DOWN : VR_CONTACT_FALL;
+    const drop = -direction.y;
+    const hit = this.level?.raycastNearest(caster, direction, reach / drop) ?? null;
     if (hit) {
       this.spot.height = hit.distance * drop;
       this.spot.point.copy(hit.point);
@@ -233,7 +239,7 @@ export class VrContactShadowFeature implements VrFeature {
       return true;
     }
     this.spot.height = caster.y - this.floorY;
-    this.spot.point.copy(caster).addScaledVector(VR_CONTACT_FALL, Math.max(this.spot.height, 0) / drop);
+    this.spot.point.copy(caster).addScaledVector(direction, Math.max(this.spot.height, 0) / drop);
     this.spot.normal.set(0, 1, 0);
     return this.spot.height <= reach;
   }
