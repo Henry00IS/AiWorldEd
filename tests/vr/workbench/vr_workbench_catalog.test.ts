@@ -197,6 +197,20 @@ describe('vrWorkbenchCatalog', () => {
     expect(host.brushOperationSet).toHaveBeenCalledWith(SolidOperation.PassThrough);
   });
 
+  it('places and clears the play spawn from the Toys tab', () => {
+    const { host } = catalogHost();
+    let isSet = false;
+    host.playSpawnHere = vi.fn(() => (isSet = true));
+    host.playSpawnClear = vi.fn(() => (isSet = false));
+    host.playSpawnIsSet = () => isSet;
+    const tools = vrWorkbenchCatalog(host);
+    const here = tools.find((tool) => tool.label === 'Play Spawn: Where I Stand');
+    here?.run();
+    expect(here?.isOn?.()).toBe(true);
+    tools.find((tool) => tool.label === 'Play Spawn: Clear')?.run();
+    expect(here?.isOn?.()).toBe(false);
+  });
+
   it('does nothing for a mode when no editor is up', () => {
     const { host } = catalogHost();
     host.editor = () => null;

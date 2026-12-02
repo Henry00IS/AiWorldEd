@@ -118,6 +118,16 @@ export interface VrWorkbenchCatalogHost extends VrWorkbenchEditHost {
    * @param kind Toy kind.
    */
   toySelect: (kind: PhysicsToyKind) => void;
+  /** Puts the play spawn (the figurine) where you stand, facing where you look. */
+  playSpawnHere?: () => void;
+  /** Clears the play spawn. */
+  playSpawnClear?: () => void;
+  /**
+   * Tells whether a play spawn is placed.
+   *
+   * @returns True when placed.
+   */
+  playSpawnIsSet?: () => boolean;
   /** Comfort choices switched from the bench (no Comfort tiles without it). */
   comfort?: VrComfortSettings;
 }
@@ -276,7 +286,8 @@ export function vrWorkbenchTitleCase(label: string): string {
 }
 
 /**
- * The toys: the keyboard and the kind a grip takes, lit while out or picked.
+ * The toys: the keyboard and the kind a grip takes, lit while out or picked,
+ * and the play spawn.
  *
  * @param host Host.
  * @returns Tools.
@@ -300,6 +311,25 @@ function vrWorkbenchCatalogToys(host: VrWorkbenchCatalogHost): VrWorkbenchTool[]
         () => held() === kind,
       ),
     ),
+    ...vrWorkbenchCatalogPlaySpawn(host),
+  ];
+}
+
+/**
+ * Play spawn tiles (the desktop's figurine button): place it where you stand,
+ * lit while placed, or clear it.
+ *
+ * @param host Host.
+ * @returns Tools, or none when the editor has no play mode.
+ */
+function vrWorkbenchCatalogPlaySpawn(host: VrWorkbenchCatalogHost): VrWorkbenchTool[] {
+  const here = host.playSpawnHere;
+  const clear = host.playSpawnClear;
+  if (!here || !clear) return [];
+  const isSet = (): boolean => host.playSpawnIsSet?.() ?? false;
+  return [
+    vrWorkbenchTool(VR_WORKBENCH_TOYS, 'Play Spawn: Where I Stand', 'action', here, isSet),
+    vrWorkbenchTool(VR_WORKBENCH_TOYS, 'Play Spawn: Clear', 'action', clear),
   ];
 }
 

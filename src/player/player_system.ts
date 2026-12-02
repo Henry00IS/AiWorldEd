@@ -263,6 +263,33 @@ export class PlayerSystem {
     return true;
   }
 
+  /**
+   * Places the play spawn at a pose, as dropping the figurine there does.
+   *
+   * @param feetPosition World feet position.
+   * @param yawRadians Facing yaw (atan2 of the view direction's x and z).
+   */
+  spawnPlace(feetPosition: THREE.Vector3, yawRadians: number): void {
+    if (this.session.getIsActive()) return;
+    this.spawnState.placeSpawn(feetPosition, yawRadians);
+    this.figurineMarker.showAt(feetPosition, yawRadians);
+    playerSystemSpawnPlaced(() => this.refreshButtonActiveState(), this.host.showStatusMessage);
+  }
+
+  /** Clears the play spawn, as clicking the figurine button does. */
+  spawnClear(): void {
+    this.clearSpawnFromButton();
+  }
+
+  /**
+   * Tells whether a play spawn is placed.
+   *
+   * @returns True when play starts at the figurine.
+   */
+  hasSpawn(): boolean {
+    return this.spawnState.hasSpawnPoint();
+  }
+
   /** Clears the placed spawn and updates toolbar button state. */
   private clearSpawnFromButton(): void {
     if (this.session.getIsActive()) {

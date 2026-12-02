@@ -1,4 +1,5 @@
 import { NotificationGlobal } from '@/audio/notification/notification_global.js';
+import { vrPlaySpawnPlace } from '@/vr/edit/vr_play_spawn.js';
 import { VrEditStickFeature } from './edit/vr_edit_stick_feature.js';
 import { PlayerKeyboardSynth } from '@/player/keyboard/player_keyboard_synth.js';
 import { VrComfortFeature } from '@/vr/comfort/vr_comfort_feature.js';
@@ -81,6 +82,9 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     toyHeld: () => balls.getHeld(),
     keyboardIsOut: () => balls.getKeyboards().getLocal() !== null,
     comfort: vrComfortSettings,
+    playSpawnHere: () => vrPlaySpawnPlace(runtime.player, runtime.locomotion.body.getFeetPosition(), runtime.rig.camera),
+    playSpawnClear: () => runtime.player.spawnClear(),
+    playSpawnIsSet: () => runtime.player.hasSpawn(),
     layer: runtime.layer,
     load,
     showStatusMessage: (message) => host.showStatusMessage(message),
