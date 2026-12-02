@@ -44,7 +44,7 @@ import {
   type GeneratorPathGrab,
 } from './generator_path_grab.js';
 import { GeneratorPathDoubleClick, generatorPathInsertAt, generatorPathLinePart } from './generator_path_insert.js';
-import { generatorPathOutcomeApply } from './generator_path_target.js';
+import { generatorPathClickStays, generatorPathOutcomeApply } from './generator_path_target.js';
 import {
   generatorPathTwistDraw,
   generatorPathTwistHandles,
@@ -440,6 +440,7 @@ export class GeneratorPathWidget extends Widget {
    * @param grab Still press.
    */
   private emptyClick(host: GeneratorEditHost, grab: GeneratorPathGrab): void {
+    if (generatorPathClickStays(host, grab.x, grab.y)) return;
     pathEditSelect(null);
     host.pickEditable(grab.x, grab.y);
   }
@@ -575,7 +576,7 @@ export class GeneratorPathWidget extends Widget {
     return selection.stepId === path.stepId && selection.name === path.name && selection.points.includes(point);
   }
 
-  /** Forgets the press, hides the box select and gives the pointer back. */
+  /** Forgets the press, hides the box select and gives keys back to the tool. */
   private grabStop(): void {
     this.grab = null;
     this.twisting = null;
@@ -583,6 +584,9 @@ export class GeneratorPathWidget extends Widget {
     this.shift.stop();
     if (this.marquee) this.marquee.hidden = true;
     this.clearWantsActiveLatch();
+    const editor = this.editor;
+    const tool = editor?.activeTool;
+    if (editor && tool && this.isActive) editor.trySwitchActiveEventReceiver(tool);
   }
 
   /**

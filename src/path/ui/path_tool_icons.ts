@@ -64,6 +64,17 @@ export class PathToolIcons {
   }
 
   /**
+   * Quadratic: a curve bent by one handle.
+   *
+   * @returns SVG markup.
+   */
+  static quadratic(): string {
+    const handle = '<path d="M12 5 12 12" stroke="currentColor" stroke-width="1" fill="none" opacity="0.7"/>';
+    const square = '<rect x="10.5" y="3.5" width="3" height="3" fill="currentColor"/>';
+    return this.wrap(`${handle}${square}${this.line('M4 19Q12 5 20 19')}${this.node(4, 19)}${this.node(20, 19)}`);
+  }
+
+  /**
    * Arc: a stretch bent round as part of a circle.
    *
    * @returns SVG markup.

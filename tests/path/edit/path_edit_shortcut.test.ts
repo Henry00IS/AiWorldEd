@@ -26,6 +26,8 @@ describe('Path tools shortcuts', () => {
     expect(pathEditShortcutAction('KeyR', press('KeyR', { shiftKey: true }))).toBe('reverse');
     expect(pathEditShortcutAction('Digit3', press('Digit3', { shiftKey: true }))).toBe('kind:Bezier');
     expect(pathEditShortcutAction('Digit3', press('Digit3'))).toBeNull();
+    expect(pathEditShortcutAction('Digit5', press('Digit5', { shiftKey: true }))).toBe('kind:Quadratic');
+    expect(pathEditShortcutAction('Digit5', press('Digit5'))).toBeNull();
     expect(pathEditShortcutAction('BracketRight', press('BracketRight'))).toBe('twist:more');
     expect(pathEditShortcutAction('BracketLeft', press('BracketLeft', { shiftKey: true }))).toBe('twist:less-fine');
     expect(pathEditShortcutAction('KeyA', press('KeyA', { metaKey: true }))).toBe('select:all');

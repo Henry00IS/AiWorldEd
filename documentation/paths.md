@@ -51,17 +51,17 @@ Every change goes through the generator's input values, so it can be undone and 
 
 ## Path tools
 
-While a path is selected, a bar of path tools floats at the bottom of the view under the pointer: click a point or the line of a stretch of a script's path, or select a Path object. Selecting anything else hides it. Most tools act on the selected points and stretches, or on the whole path when nothing on it is selected, and each click is one undo step. Hover a tool to see its name, its key and what it does; a tool that cannot act right now is faded. While you drag a point, handle or twist close to the bar, it fades and lets the pointer through, so points under it stay in reach.
+While a path is selected, a bar of path tools floats at the bottom of the view under the pointer: click a point or the line of a stretch of a script's path, or select a Path object. On a Path object, selecting anything else, by clicking it in a view or in the outliner, hides the bar. While you edit a script's path, a click on another object in a view keeps the path tools; press Esc or pick a different object in the outliner to leave. Most tools act on the selected points and stretches, or on the whole path when nothing on it is selected, and each click is one undo step. Hover a tool to see its name, its key and what it does; a tool that cannot act right now is faded. While you drag a point, handle or twist close to the bar, it fades and lets the pointer through, so points under it stay in reach.
 
-| Tool                                          | What it does                                                                                                                                |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Add Point**                                 | Adds a point after the selected point: halfway along the next stretch, or past the end of an open path by as much as the last stretch.      |
-| **Subdivide**                                 | Adds a point halfway along each selected stretch (or the stretches either side of a selected point), keeping the shape exactly.             |
-| **Delete Points**                             | Removes the selected points.                                                                                                                |
-| **Straight**, **Smooth**, **Bezier**, **Arc** | Gives the stretches that kind; the lit one is the kind they all share. **Straight** makes a sharp corner at a point, **Smooth** a soft one. |
-| **Closed**                                    | Joins the last point back to the first, or opens the path again. A path needs three points to close.                                        |
-| **Reverse**                                   | Runs the path the other way; the line stays where it is.                                                                                    |
-| **−45°**, **Twist**, **+45°**                 | Twists the path; see below. Click the twist shown between them to take it off.                                                              |
+| Tool                                                         | What it does                                                                                                                                                                       |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Add Point**                                                | Adds a point after the selected point: halfway along the next stretch, or past the end of an open path by as much as the last stretch.                                             |
+| **Subdivide**                                                | Adds a point halfway along each selected stretch (or the stretches either side of a selected point), keeping the shape exactly.                                                    |
+| **Delete Points**                                            | Removes the selected points.                                                                                                                                                       |
+| **Straight**, **Smooth**, **Bezier**, **Arc**, **Quadratic** | Gives the stretches that kind; the lit one is the kind they all share. **Straight** makes a sharp corner at a point, **Smooth** a soft one. **Quadratic** bends toward one handle. |
+| **Closed**                                                   | Joins the last point back to the first, or opens the path again. A path needs three points to close.                                                                               |
+| **Reverse**                                                  | Runs the path the other way; the line stays where it is.                                                                                                                           |
+| **−45°**, **Twist**, **+45°**                                | Twists the path; see below. Click the twist shown between them to take it off.                                                                                                     |
 
 ### Keys
 
@@ -72,7 +72,7 @@ While the path tools show, these keys run them; each is one undo step. **Setting
 | **E**                     | Add Point                                    |
 | **K**                     | Subdivide                                    |
 | **Del**                   | Delete Points                                |
-| **Shift+1** … **Shift+4** | Straight, Smooth, Bezier, Arc                |
+| **Shift+1** … **Shift+5** | Straight, Smooth, Bezier, Arc, Quadratic     |
 | **C**                     | Closed                                       |
 | **Shift+R**               | Reverse                                      |
 | **[** / **]**             | Twist −45° / +45°                            |

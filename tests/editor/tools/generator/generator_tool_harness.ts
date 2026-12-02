@@ -66,6 +66,7 @@ export function setup(selected: THREE.Object3D | null) {
     selectedEditable: () => state.selected,
     panes: () => [{ camera, pickElement: pick }],
     pickEditable: vi.fn(),
+    hitsOther: vi.fn(() => false),
     setEditing: vi.fn(),
     sliders: () => state.sliders,
     paths: () => state.paths,

@@ -27,6 +27,19 @@ export function generatorPathTargeted(host: GeneratorEditHost): GeneratorPathTar
 }
 
 /**
+ * Returns whether a viewport click should keep editing a script's path: the
+ * click is on another object while a path of a Solid Script is selected.
+ *
+ * @param host Edit host.
+ * @param clientX Pointer client X.
+ * @param clientY Pointer client Y.
+ * @returns True when the path tools and the selection stay.
+ */
+export function generatorPathClickStays(host: GeneratorEditHost, clientX: number, clientY: number): boolean {
+  return !host.pathOnly() && !!generatorPathPicked(host) && host.hitsOther(clientX, clientY);
+}
+
+/**
  * Keeps a path tool's change as one undo step and picks what it says.
  *
  * @param host Edit host.

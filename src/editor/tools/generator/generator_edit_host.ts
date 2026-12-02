@@ -57,6 +57,16 @@ export interface GeneratorEditHost {
   pickEditable(clientX: number, clientY: number): void;
 
   /**
+   * Returns whether another object lies under a client point, not the object
+   * being edited or something inside it.
+   *
+   * @param clientX Pointer client X.
+   * @param clientY Pointer client Y.
+   * @returns True when another object is under the point.
+   */
+  hitsOther(clientX: number, clientY: number): boolean;
+
+  /**
    * Hides or restores the transform gizmos and bounds rulers, and shows the
    * Generator highlight on the tool rail, while an object is edited.
    *

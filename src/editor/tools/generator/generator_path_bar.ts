@@ -39,6 +39,7 @@ const GENERATOR_PATH_BAR_KINDS: readonly { kind: PathAssetSegmentKind; text: str
   { kind: 'Smooth', text: 'Stretches that curve smoothly through their points.', icon: () => PathToolIcons.smooth() },
   { kind: 'Bezier', text: 'Curved stretches, each bent by two handles.', icon: () => PathToolIcons.bezier() },
   { kind: 'Arc', text: 'Stretches that bend round as part of a circle.', icon: () => PathToolIcons.arc() },
+  { kind: 'Quadratic', text: 'Stretches that bend toward one handle.', icon: () => PathToolIcons.quadratic() },
 ];
 
 /** Note on what a button acts on, added to the hover text of most buttons. */

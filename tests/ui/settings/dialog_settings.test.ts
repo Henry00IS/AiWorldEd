@@ -220,7 +220,7 @@ describe('SettingsDialog', () => {
       { id: 'keyboard-reminder-path-add', value: 'E', readOnly: true },
       { id: 'keyboard-reminder-path-subdivide', value: 'K', readOnly: true },
       { id: 'keyboard-reminder-path-delete', value: 'Del', readOnly: true },
-      { id: 'keyboard-reminder-path-kinds', value: 'Shift+1 … Shift+4', readOnly: true },
+      { id: 'keyboard-reminder-path-kinds', value: 'Shift+1 … Shift+5', readOnly: true },
       { id: 'keyboard-reminder-path-closed', value: 'C', readOnly: true },
       { id: 'keyboard-reminder-path-reverse', value: 'Shift+R', readOnly: true },
       { id: 'keyboard-reminder-path-twist', value: '[ / ]', readOnly: true },

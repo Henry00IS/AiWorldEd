@@ -2,6 +2,7 @@ import { Tool } from '@/editor/tools/tool.js';
 import type { GeneratorEditHost } from './generator_edit_host.js';
 import { GeneratorPathWidget } from './generator_path_widget.js';
 import { GeneratorPathBar } from './generator_path_bar.js';
+import { generatorPathClickStays } from './generator_path_target.js';
 import { GeneratorSliderWidget } from './generator_slider_widget.js';
 import { GeneratorDrawWidget } from './generator_draw_widget.js';
 import { GeneratorButtonWidget } from './generator_button_widget.js';
@@ -99,7 +100,9 @@ export class GeneratorTool extends Tool {
     this.press = null;
     if (press.x !== editor.lastPointerClientX || press.y !== editor.lastPointerClientY) return;
     if (widgetsClaimClickAt(editor.getWidgets(), press.x, press.y)) return;
-    this.host()?.pickEditable(press.x, press.y);
+    const host = this.host();
+    if (!host || generatorPathClickStays(host, press.x, press.y)) return;
+    host.pickEditable(press.x, press.y);
   }
 
   /**

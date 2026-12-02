@@ -284,4 +284,23 @@ describe('layoutGeneratorEditHostCreate', () => {
     selectionManager.selectFromClick(mesh, false, false);
     expect(host.picks()).toBe(2);
   });
+
+  it('reports another object under a point, but not the edited object, something inside it, or empty space', () => {
+    const edited = scriptGenerator(true).node;
+    const floor = new THREE.Mesh();
+    const child = new THREE.Mesh();
+    edited.add(child);
+    const behind = setup([edited, floor]);
+    behind.selectionManager.setSelection([edited]);
+    expect(behind.host.hitsOther(5, 5)).toBe(false);
+    const front = setup([floor, edited]);
+    front.selectionManager.setSelection([edited]);
+    expect(front.host.hitsOther(5, 5)).toBe(true);
+    const inside = setup([child]);
+    inside.selectionManager.setSelection([edited]);
+    expect(inside.host.hitsOther(5, 5)).toBe(false);
+    const empty = setup([]);
+    empty.selectionManager.setSelection([edited]);
+    expect(empty.host.hitsOther(5, 5)).toBe(false);
+  });
 });

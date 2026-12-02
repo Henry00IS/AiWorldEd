@@ -437,7 +437,8 @@ describe('Generator tool paths', () => {
     expect(editor.onKeyDown('Delete', new KeyboardEvent('keydown', { code: 'Delete' }))).toBe(true);
     expect(state.paths[0]?.path.points).toHaveLength(2);
     expect(host.changeEnd).toHaveBeenCalledTimes(2);
-    expect(editor.onKeyDown('Delete', new KeyboardEvent('keydown', { code: 'Delete' }))).toBe(false);
+    expect(editor.onKeyDown('Delete', new KeyboardEvent('keydown', { code: 'Delete' }))).toBe(true);
+    expect(state.paths[0]?.path.points).toHaveLength(2);
   });
 });
 

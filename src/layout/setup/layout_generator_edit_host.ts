@@ -96,6 +96,7 @@ type LayoutGeneratorEditHostReads = Pick<
   | 'selectedEditable'
   | 'panes'
   | 'pickEditable'
+  | 'hitsOther'
   | 'setEditing'
   | 'sliders'
   | 'paths'
@@ -122,6 +123,7 @@ function layoutGeneratorEditHostReads(
     selectedEditable: selected,
     panes: () => layoutGeneratorEditPanes(deps),
     pickEditable: (clientX, clientY) => layoutGeneratorEditPick(deps, clientX, clientY),
+    hitsOther: (clientX, clientY) => layoutGeneratorEditHitsOther(deps, clientX, clientY),
     setEditing: (editing) => layoutGeneratorEditOverlays(deps, editing),
     sliders: () => layoutGeneratorEditOf(selected(), modifierStackSliders),
     paths: () => layoutGeneratorEditOf(selected(), modifierStackPaths),
@@ -253,6 +255,21 @@ function layoutGeneratorEditAngle(deps: LayoutGeneratorEditHostDeps, degrees: nu
     gridSnapInvertedByShift(deps.getUserSnapEnabled(), invert),
   );
   return Math.round(snapped * 10) / 10;
+}
+
+/**
+ * Returns whether another object, not the one being edited or something inside
+ * it, lies under a client point.
+ *
+ * @param deps Scene services.
+ * @param clientX Pointer client X.
+ * @param clientY Pointer client Y.
+ * @returns True when another object is under the point.
+ */
+function layoutGeneratorEditHitsOther(deps: LayoutGeneratorEditHostDeps, clientX: number, clientY: number): boolean {
+  const edited = layoutGeneratorEditSelected(deps.selectionManager) ?? layoutGeneratorEditOnly(deps.selectionManager);
+  const hit = deps.pickStack(clientX, clientY)[0];
+  return !!hit && (!edited || !layoutGeneratorEditWithin(hit, edited));
 }
 
 /**

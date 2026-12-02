@@ -160,6 +160,19 @@ describe('Path tools bar', () => {
     expect(button('Straight').getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('sets Quadratic stretches as one undo step, with an icon and Shift+5', async () => {
+    const { editor, host, state } = await pathSetup(true);
+    expect(button('Quadratic').innerHTML).toContain('<svg');
+    expect(button('Quadratic').title.split('\n')[0]).toBe('Quadratic (Shift+5)');
+    expect(button('Quadratic').getAttribute('aria-keyshortcuts')).toBe('Shift+5');
+    press(editor, 'Quadratic');
+    expect(state.paths[0]?.path.segments[0]?.kind).toBe('Quadratic');
+    expect(button('Quadratic').getAttribute('aria-pressed')).toBe('true');
+    expect(host.changeEnd).toHaveBeenCalledTimes(1);
+    press(editor, 'Quadratic');
+    expect(host.changeEnd).toHaveBeenCalledTimes(1);
+  });
+
   it('closes only a path of three points or more, and reverses', async () => {
     const { editor, state } = await pathSetup(true);
     expect(button('Closed').disabled).toBe(true);
@@ -223,6 +236,8 @@ describe('Path tools keys', () => {
     expect(state.paths[0]?.path.points).toHaveLength(3);
     key(editor, 'Digit2', { shiftKey: true });
     expect(state.paths[0]?.path.segments.map((each) => each.kind)).toEqual(['Smooth', 'Smooth']);
+    key(editor, 'Digit5', { shiftKey: true });
+    expect(state.paths[0]?.path.segments.map((each) => each.kind)).toEqual(['Quadratic', 'Quadratic']);
     key(editor, 'KeyC');
     expect(state.paths[0]?.path.closed).toBe(true);
     key(editor, 'BracketRight');
@@ -230,7 +245,7 @@ describe('Path tools keys', () => {
     expect(state.paths[0]?.path.tilts).toEqual([0, 60, 0]);
     key(editor, 'KeyT', { altKey: true });
     expect(state.paths[0]?.path.tilts).toBeUndefined();
-    expect(host.changeEnd).toHaveBeenCalledTimes(6);
+    expect(host.changeEnd).toHaveBeenCalledTimes(7);
   });
 
   it('selects every point or none, and adds after the last selected point', async () => {
