@@ -90,7 +90,8 @@ export function vrModifierNumpadField(
   field: ModifierStackField,
 ): VrNumpadField {
   const read = (): number | null => {
-    const value = vrModifierLive(host, entry.id)?.[field.key];
+    const live = vrModifierLive(host, entry.id);
+    const value = live ? (live[field.key] ?? field.default) : null;
     return typeof value === 'number' ? value : null;
   };
   return {

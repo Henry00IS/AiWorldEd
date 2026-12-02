@@ -144,6 +144,14 @@ describe('VR modifier cards', () => {
     expect(vrModifierEditStatus({ kind: 'remove', id: first.id }, false)).toBe('Not possible for this modifier');
   });
 
+  it('shows a setting its kind leaves out at its default (Stairs Nosing) as that default', () => {
+    const { volume, host, opened } = stackHost();
+    vrModifierCommandBuild(volume, { kind: 'add', id: 'stairs' })?.execute();
+    tap(host, '3. ');
+    tap(host, 'Nosing:');
+    expect(opened.at(-1)?.read()).toBe(0);
+  });
+
   it('wraps choices, hides fields of other modes and words statuses', () => {
     const field = {
       key: 'axis',
