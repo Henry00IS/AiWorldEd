@@ -8,8 +8,11 @@ export interface PlayerBallSpin {
   readonly orientation: THREE.Quaternion;
 }
 
-/** Time for a flying toy's spin to fall to about a third (air drag, seconds). */
-const PLAYER_BALL_SPIN_DECAY_SECONDS = 1.5;
+/**
+ * Time for a flying toy's spin to fall to about a third (air drag, seconds): a
+ * spinning ball keeps most of its spin through a flight.
+ */
+const PLAYER_BALL_SPIN_DECAY_SECONDS = 4;
 
 /** Share of the spin a bounce keeps (the rest goes into the surface). */
 const PLAYER_BALL_SPIN_BOUNCE_KEEP = 0.45;

@@ -11,7 +11,7 @@ describe('PlayerBallViewSpin', () => {
     expect(spin.apply('own:1', mesh, 0, 0)).toBe(true);
     expect(mesh.quaternion.angleTo(held)).toBeLessThan(1e-6);
     spin.apply('own:1', mesh, 0, 0.05);
-    expect(mesh.quaternion.angleTo(held)).toBeCloseTo(20 * Math.exp(-0.05 / 1.5) * 0.05, 3);
+    expect(mesh.quaternion.angleTo(held)).toBeCloseTo(20 * Math.exp(-0.05 / 4) * 0.05, 3);
     const before = mesh.quaternion.clone();
     spin.apply('own:1', mesh, 1, 0.05);
     const afterBounce = mesh.quaternion.angleTo(before);

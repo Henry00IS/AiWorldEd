@@ -113,9 +113,14 @@ export class PhysicsBall {
     this.velocity.y -= PHYSICS_BALL_GRAVITY_METERS_PER_SECOND_SQUARED * PHYSICS_BALL_STEP_SECONDS;
   }
 
-  /** Slows a rolling ball. */
+  /**
+   * Slows a rolling ball: drag in proportion to speed plus a steady rolling
+   * resistance.
+   */
   protected applyRollingDamping(): void {
-    const keep = 1 - this.shape.rollDamping * PHYSICS_BALL_STEP_SECONDS;
+    const speed = Math.hypot(this.velocity.x, this.velocity.z);
+    const slowed = speed * (1 - this.shape.rollDamping * PHYSICS_BALL_STEP_SECONDS);
+    const keep = speed > 0 ? Math.max(0, slowed - this.shape.rollResistance * PHYSICS_BALL_STEP_SECONDS) / speed : 0;
     this.velocity.x *= keep;
     this.velocity.z *= keep;
     this.velocity.y -= PHYSICS_BALL_GRAVITY_METERS_PER_SECOND_SQUARED * PHYSICS_BALL_STEP_SECONDS;

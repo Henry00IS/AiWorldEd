@@ -10,8 +10,11 @@ export const PHYSICS_BALL_STEP_SECONDS = 1 / 120;
 /** Downward acceleration applied to balls. */
 export const PHYSICS_BALL_GRAVITY_METERS_PER_SECOND_SQUARED = 9.81;
 
-/** Share of normal speed kept after a bounce. */
-export const PHYSICS_BALL_RESTITUTION = 0.72;
+/**
+ * Share of normal speed kept after a bounce: a tennis ball dropped from 254 cm
+ * comes back to 135–147 cm (ITF), 0.73–0.76.
+ */
+export const PHYSICS_BALL_RESTITUTION = 0.75;
 
 /** Share of tangential speed kept after a bounce. */
 export const PHYSICS_BALL_BOUNCE_FRICTION = 0.85;
@@ -19,8 +22,14 @@ export const PHYSICS_BALL_BOUNCE_FRICTION = 0.85;
 /** Normal speed below which a contact stops bouncing and the ball rolls. */
 export const PHYSICS_BALL_ROLL_NORMAL_SPEED_METERS_PER_SECOND = 0.35;
 
-/** Share of rolling speed lost per second. */
-export const PHYSICS_BALL_ROLL_DAMPING_PER_SECOND = 0.6;
+/** Share of rolling speed lost per second (air and felt drag). */
+export const PHYSICS_BALL_ROLL_DAMPING_PER_SECOND = 0.25;
+
+/**
+ * Steady slowing of a rolling tennis ball (rolling resistance on a hard floor,
+ * meters per second squared): it rolls out and stops, no long creep.
+ */
+export const PHYSICS_BALL_ROLL_RESISTANCE = 0.35;
 
 /** Speed below which a ball resting on walkable ground stops for good. */
 export const PHYSICS_BALL_REST_SPEED_METERS_PER_SECOND = 0.05;
@@ -72,9 +81,14 @@ export interface PhysicsToyShape {
   readonly rollNormalSpeed: number;
   /** Share of rolling speed lost per second. */
   readonly rollDamping: number;
+  /** Steady slowing while rolling (meters per second squared). */
+  readonly rollResistance: number;
 }
 
-/** Shapes of the toy kinds (a soccer ball is half again a size 5 ball). */
+/**
+ * Shapes of the toy kinds (a soccer ball is half again a size 5 ball; dropped
+ * from 2 m a match ball comes back to 1.20–1.65 m, restitution 0.77–0.91).
+ */
 export const PHYSICS_TOY_SHAPES: Readonly<Record<PhysicsToyKind, PhysicsToyShape>> = {
   tennis: {
     radius: PHYSICS_BALL_RADIUS_METERS,
@@ -83,16 +97,26 @@ export const PHYSICS_TOY_SHAPES: Readonly<Record<PhysicsToyKind, PhysicsToyShape
     bounceFriction: PHYSICS_BALL_BOUNCE_FRICTION,
     rollNormalSpeed: PHYSICS_BALL_ROLL_NORMAL_SPEED_METERS_PER_SECOND,
     rollDamping: PHYSICS_BALL_ROLL_DAMPING_PER_SECOND,
+    rollResistance: PHYSICS_BALL_ROLL_RESISTANCE,
   },
   soccer: {
     radius: 0.165,
     mass: 0.43,
-    restitution: 0.65,
+    restitution: 0.78,
     bounceFriction: 0.85,
     rollNormalSpeed: 0.35,
-    rollDamping: 0.35,
+    rollDamping: 0.15,
+    rollResistance: 0.25,
   },
-  plane: { radius: 0.035, mass: 0.005, restitution: 0.2, bounceFriction: 0.6, rollNormalSpeed: 3, rollDamping: 0 },
+  plane: {
+    radius: 0.035,
+    mass: 0.005,
+    restitution: 0.2,
+    bounceFriction: 0.6,
+    rollNormalSpeed: 3,
+    rollDamping: 0,
+    rollResistance: 0,
+  },
 };
 
 /** Glide speed of the paper plane, where lift carries its weight. */
