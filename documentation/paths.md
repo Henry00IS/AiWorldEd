@@ -32,6 +32,17 @@ Every Path input in the inspector has a choice beside its name: **Own Path** kee
 
 A Path input can name a Path object under **Follows**, and then follows it as soon as the scene has one by that name.
 
+## Repeat an object along a Path
+
+The **Path Array** modifier repeats the object it sits on evenly along a path, from its start to its end, like fence posts along a road.
+
+1. Select the object and pick **Path Array** under **Add Modifier**.
+2. Set **Count**, the number of copies including the original.
+3. Click **Edit** to draw its own path in the scene, or pick a Path object by name in the choice beside **Path** to follow it.
+4. Turn **Align** on to turn each copy as the path turns and roll it by the path's twists.
+
+The original stays where it is and stands for the start of the path; the copies follow the shape of the path from there. A path with no length keeps only the original and says so. The **Path Array** example (Examples window, Built-In Modifiers) builds the same copies with **Array Along Path**.
+
 ## Draw and edit in the scene
 
 Select the object and click **Edit** at its centre. Every Path input of the object is drawn as a line with a dot on each point. A Path object works the same way: its path tools open only after **Edit**, and they act on the whole path until you pick a point or stretch.
