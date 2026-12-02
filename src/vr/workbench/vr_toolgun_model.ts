@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VR_LOOK_HARD, vrLookShade } from '@/vr/look/vr_look_shade.js';
 import { VrLabelCanvas } from '@/vr/ui/vr_label_canvas.js';
 import { VR_THEME } from '@/vr/vr_theme.js';
 import { vrToolgunGeometryBuild } from './vr_toolgun_geometry.js';
@@ -193,7 +194,8 @@ export class VrToolgunModel {
   }
 
   /**
-   * Creates a material kept for disposal.
+   * Creates a material kept for disposal, with the hard-surface look shading so
+   * it sits with the hands.
    *
    * @param color Color.
    * @param roughness Roughness.
@@ -201,7 +203,7 @@ export class VrToolgunModel {
    * @returns Material.
    */
   private material(color: number, roughness: number, metalness = 0.35): THREE.MeshStandardMaterial {
-    const material = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const material = vrLookShade(new THREE.MeshStandardMaterial({ color, roughness, metalness }), VR_LOOK_HARD);
     this.materials.push(material);
     return material;
   }

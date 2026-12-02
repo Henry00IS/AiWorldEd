@@ -10,6 +10,7 @@ import { VrHandPalm } from './vr_hand_palm.js';
 import { VR_HAND_FOREARM_LENGTH, VR_HAND_UPPER_ARM_LENGTH, vrHandElbow, vrHandForearmAxis } from './vr_hand_forearm.js';
 import { vrHandSleeveGeometry, vrHandUpperSleeveGeometry, vrHandWristGeometry } from './vr_hand_forearm_geometry.js';
 import { vrHandSkinMaterial, vrHandSleeveMaterial } from './vr_hand_materials.js';
+import { VR_LOOK_SKIN, vrLookShade } from '@/vr/look/vr_look_shade.js';
 import { VR_HAND_LOCAL_EPSILON, VR_HAND_LOCAL_EPSILON_TRACKED, VrHandLocal } from './vr_hand_local.js';
 import { VrHandTipGlow } from './vr_hand_tip_glow.js';
 import { VrHandWristSkin, type VrHandWristFrame } from './vr_hand_wrist_skin.js';
@@ -112,7 +113,10 @@ export class VrHandView {
     private readonly layer: PlayerHelperLayer,
     private readonly handedness: VrHandedness = 'right',
   ) {
-    const nail = new THREE.MeshStandardMaterial({ color: VR_HAND_NAIL_COLOR, roughness: VR_HAND_NAIL_ROUGHNESS });
+    const nail = vrLookShade(
+      new THREE.MeshStandardMaterial({ color: VR_HAND_NAIL_COLOR, roughness: VR_HAND_NAIL_ROUGHNESS }),
+      VR_LOOK_SKIN,
+    );
     this.fingers = new VrHandFingers(handedness, vrHandSkinMaterial(0xffffff, true), nail, this.skin);
     const skin = vrHandSkinMaterial(VR_THEME.skin, false);
     this.palm = new VrHandPalm(skin);

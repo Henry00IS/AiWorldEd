@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  VR_HAND_SLEEVE_GRAINS_ALONG,
-  VR_HAND_SLEEVE_GRAINS_AROUND,
+  vrHandSkinMaterial,
   vrHandSleeveBackFade,
   vrHandSleeveMaterial,
   vrHandSleeveNearFade,
@@ -20,25 +19,29 @@ function source(): { vertexShader: string; fragmentShader: string } {
 }
 
 describe('VR hand sleeve materials', () => {
-  it('darkens and dissolves the short sleeve along its length with a fine dither that writes depth', () => {
+  it('darkens the short sleeve into a cuff and fades it out smoothly by alpha to coverage, no dither', () => {
     const material = vrHandSleeveMaterial('back');
     expect(material.transparent).toBe(false);
+    expect(material.alphaToCoverage).toBe(true);
     expect(material.normalMap).toBeNull();
     const shader = source();
     vrHandSleeveBackFade(shader);
     expect(shader.vertexShader).toContain('vSleeveAlong = position.y;');
-    expect(shader.vertexShader).toContain('vSleeveObject = position;');
-    const fade = shader.fragmentShader.indexOf('1.0 - smoothstep(0.220, 0.470, vSleeveAlong)');
+    const fade = shader.fragmentShader.indexOf('diffuseColor.a *= 1.0 - smoothstep(0.220, 0.470, vSleeveAlong)');
     expect(fade).toBeGreaterThan(0);
-    expect(shader.fragmentShader).not.toContain('gl_FragCoord');
-    expect(shader.fragmentShader).toContain(`* ${VR_HAND_SLEEVE_GRAINS_AROUND}.0`);
-    expect(shader.fragmentShader).toContain(`vSleeveObject.y * ${VR_HAND_SLEEVE_GRAINS_ALONG}.0`);
-    expect(shader.fragmentShader.indexOf('discard')).toBeLessThan(
-      shader.fragmentShader.indexOf('#include <alphahash_fragment>'),
-    );
-    const dark = shader.fragmentShader.indexOf('outgoingLight *= mix(1.0, 0.350');
+    expect(fade).toBeLessThan(shader.fragmentShader.indexOf('#include <alphahash_fragment>'));
+    expect(shader.fragmentShader).not.toContain('discard');
+    const dark = shader.fragmentShader.indexOf('outgoingLight *= mix(1.0, 0.200');
     expect(dark).toBeGreaterThan(fade);
     expect(dark).toBeLessThan(shader.fragmentShader.indexOf('#include <opaque_fragment>'));
+  });
+
+  it('gives skin and sleeves the look shading with their own program cache keys', () => {
+    const skin = vrHandSkinMaterial(0xffffff, false);
+    const back = vrHandSleeveMaterial('back');
+    expect(skin.customProgramCacheKey()).toContain('vr-look-skin');
+    expect(back.customProgramCacheKey()).toBe('vr-sleeve-back|vr-look-cloth');
+    expect(vrHandSleeveMaterial('near').customProgramCacheKey()).not.toBe(back.customProgramCacheKey());
   });
 
   it('fades the debug upper sleeve by view distance before the alpha is used', () => {

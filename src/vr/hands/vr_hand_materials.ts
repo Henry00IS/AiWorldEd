@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VR_LOOK_CLOTH, VR_LOOK_SKIN, vrLookShade } from '@/vr/look/vr_look_shade.js';
 
 /** Skin: slightly glossy with a warm glow standing in for light under the skin. */
 const VR_HAND_SKIN_ROUGHNESS = 0.52;
@@ -12,36 +13,17 @@ const VR_HAND_SLEEVE_SHEEN = 0x7f93b4;
 
 /**
  * Where along the unit sleeve (-0.5 at the hem, 0.5 at the back) the short
- * sleeve starts and finishes dissolving.
+ * sleeve starts and finishes fading out.
  */
 export const VR_HAND_SLEEVE_FADE_FROM = 0.22;
 export const VR_HAND_SLEEVE_FADE_TO = 0.47;
 
 /**
- * Where along the unit sleeve the cloth starts darkening, and how dark it is
- * where it has dissolved (so the dither's last grains sit on a dark color).
+ * Where along the unit sleeve the cloth starts darkening into a soft cuff, and
+ * how dark it is where it has faded out.
  */
-const VR_HAND_SLEEVE_DARK_FROM = 0.0;
-const VR_HAND_SLEEVE_DARK_END = 0.35;
-
-/**
- * Dither grains around and along the unit sleeve: about a millimeter each on a
- * forearm-sized sleeve, so the grains stay put on the cloth (no shimmer as the
- * head moves) yet read as a fine dissolve.
- */
-export const VR_HAND_SLEEVE_GRAINS_AROUND = 256;
-export const VR_HAND_SLEEVE_GRAINS_ALONG = 160;
-
-/**
- * Interleaved gradient noise over the sleeve's grain cells: an even, blue-noise
- * like dither threshold fixed to the cloth (no texture).
- */
-const VR_HAND_SLEEVE_DITHER = [
-  'vec2 sleeveCell = floor(vec2(',
-  `(atan(vSleeveObject.z, vSleeveObject.x) * 0.15915494 + 0.5) * ${VR_HAND_SLEEVE_GRAINS_AROUND}.0,`,
-  `vSleeveObject.y * ${VR_HAND_SLEEVE_GRAINS_ALONG}.0));`,
-  'float sleeveGrain = fract(52.9829189 * fract(dot(sleeveCell, vec2(0.06711056, 0.00583715))));',
-].join(' ');
+const VR_HAND_SLEEVE_DARK_FROM = 0.05;
+const VR_HAND_SLEEVE_DARK_END = 0.2;
 
 /**
  * View distances where the full-arm upper sleeve starts and finishes fading in
@@ -60,14 +42,15 @@ export interface VrHandShaderSource {
 }
 
 /**
- * Builds a skin material.
+ * Builds a skin material, with the look shading (sky, key wrap, under-skin
+ * edges).
  *
  * @param color Base color.
  * @param hasVertexColors Whether it reads vertex colors.
  * @returns Material.
  */
 export function vrHandSkinMaterial(color: number, hasVertexColors: boolean): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshStandardMaterial({
     color,
     roughness: VR_HAND_SKIN_ROUGHNESS,
     metalness: 0,
@@ -75,13 +58,16 @@ export function vrHandSkinMaterial(color: number, hasVertexColors: boolean): THR
     emissiveIntensity: VR_HAND_SKIN_GLOW_INTENSITY,
     vertexColors: hasVertexColors,
   });
+  return vrLookShade(material, VR_LOOK_SKIN);
 }
 
 /**
  * Builds the sleeve cloth material (seen from inside at the hem too). The short
- * sleeve darkens and dissolves toward its back end with a fine dither fixed to
- * the cloth that writes depth like any solid: no sorting, no visible open end.
- * The full-arm upper sleeve fades smoothly close to the eyes instead.
+ * sleeve darkens into a soft cuff and fades out toward its back end with alpha
+ * to coverage: a smooth fade from the multisampling the headset already does
+ * (no blending, no sorting, writes depth like any solid; without MSAA it ends
+ * at half fade, on the dark cuff). The full-arm upper sleeve fades smoothly
+ * close to the eyes instead.
  *
  * @param fade How it fades.
  * @returns Material.
@@ -97,13 +83,16 @@ export function vrHandSleeveMaterial(fade: VrHandSleeveFade): THREE.MeshPhysical
     vertexColors: true,
     side: THREE.DoubleSide,
     transparent: fade === 'near',
+    alphaToCoverage: fade === 'back',
   });
   material.onBeforeCompile = fade === 'back' ? vrHandSleeveBackFade : vrHandSleeveNearFade;
-  return material;
+  material.customProgramCacheKey = () => `vr-sleeve-${fade}`;
+  return vrLookShade(material, VR_LOOK_CLOTH);
 }
 
 /**
- * Darkens and dissolves the sleeve along its length toward the back end.
+ * Darkens the sleeve into a cuff and fades its coverage out along its length
+ * toward the back end.
  *
  * @param shader Shader about to compile.
  */
@@ -112,15 +101,14 @@ export function vrHandSleeveBackFade(shader: VrHandShaderSource): void {
   const to = VR_HAND_SLEEVE_FADE_TO.toFixed(3);
   const darkFrom = VR_HAND_SLEEVE_DARK_FROM.toFixed(3);
   const dark = VR_HAND_SLEEVE_DARK_END.toFixed(3);
-  const varyings = 'varying float vSleeveAlong;\nvarying vec3 vSleeveObject;\n';
-  shader.vertexShader = `${varyings}${shader.vertexShader}`.replace(
+  const varying = 'varying float vSleeveAlong;\n';
+  shader.vertexShader = `${varying}${shader.vertexShader}`.replace(
     '#include <begin_vertex>',
-    '#include <begin_vertex>\nvSleeveAlong = position.y;\nvSleeveObject = position;',
+    '#include <begin_vertex>\nvSleeveAlong = position.y;',
   );
-  const keep = `float sleeveKeep = 1.0 - smoothstep(${from}, ${to}, vSleeveAlong);`;
-  const dissolve = `if (sleeveKeep < 1.0) { ${VR_HAND_SLEEVE_DITHER} if (sleeveKeep < sleeveGrain) discard; }`;
-  shader.fragmentShader = `${varyings}${shader.fragmentShader}`
-    .replace('#include <alphahash_fragment>', `${keep}\n${dissolve}\n#include <alphahash_fragment>`)
+  const keep = `diffuseColor.a *= 1.0 - smoothstep(${from}, ${to}, vSleeveAlong);`;
+  shader.fragmentShader = `${varying}${shader.fragmentShader}`
+    .replace('#include <alphahash_fragment>', `${keep}\n#include <alphahash_fragment>`)
     .replace(
       '#include <opaque_fragment>',
       `outgoingLight *= mix(1.0, ${dark}, smoothstep(${darkFrom}, ${to}, vSleeveAlong));\n#include <opaque_fragment>`,
