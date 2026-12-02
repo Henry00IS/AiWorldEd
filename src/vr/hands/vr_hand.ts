@@ -38,7 +38,7 @@ export class VrHand {
     readonly slot: VrHandSlot,
     layer: PlayerHelperLayer,
   ) {
-    this.view = new VrHandView(layer);
+    this.view = new VrHandView(layer, slot.handedness);
   }
 
   /**

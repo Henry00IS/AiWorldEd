@@ -15,35 +15,67 @@ const VR_HAND_PALM_PINKY = 21;
 /** Rim points: thumb-side wrist corner, the rim joints, pinky-side wrist corner. */
 const VR_HAND_PALM_RIM_COUNT = VR_HAND_PALM_RIM.length + 2;
 
-/** Half the palm's thickness at its rim and at its middle (meters). */
-const VR_HAND_PALM_RIM_HALF = 0.009;
-const VR_HAND_PALM_CENTER_HALF = 0.014;
+/**
+ * Half the palm's thickness at its rim, on the inner ring and at its middle
+ * (meters).
+ */
+const VR_HAND_PALM_RIM_HALF = 0.0105;
+const VR_HAND_PALM_INNER_HALF = 0.0145;
+const VR_HAND_PALM_CENTER_HALF = 0.016;
+
+/** Where the inner ring sits between the rim and the middle. */
+const VR_HAND_PALM_INNER_AT = 0.45;
 
 /** How far the wrist corners sit to each side of the wrist joint (meters). */
 const VR_HAND_PALM_WRIST_HALF = 0.021;
 
 /**
- * Builds the shell's triangles: a fan on each face around its middle point and
- * a band of quads around the rim. Vertex layout: rim on the back face, rim on
- * the front face, back middle, front middle.
+ * Builds the shell's triangles: on each face a ring of quads from the rim to an
+ * inner ring and a fan to the middle point (a dome), and a band of quads around
+ * the rim. Vertex layout: rim back, rim front, inner back, inner front (n
+ * each), back middle, front middle.
  *
  * @param flip Reverse the winding (the hand is mirrored).
  * @returns Index list.
  */
 function vrHandPalmIndices(flip: boolean): number[] {
   const n = VR_HAND_PALM_RIM_COUNT;
-  const back = n * 2;
-  const front = n * 2 + 1;
   const indices: number[] = [];
   const tri = (a: number, b: number, c: number): void => void (flip ? indices.push(a, c, b) : indices.push(a, b, c));
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    tri(back, j, i);
-    tri(front, n + i, n + j);
     tri(i, j, n + j);
     tri(i, n + j, n + i);
+    vrHandPalmFace(i, j, 0, 2 * n, 4 * n, tri, false);
+    vrHandPalmFace(i, j, n, 3 * n, 4 * n + 1, tri, true);
   }
   return indices;
+}
+
+/**
+ * Adds one face's triangles between two neighbouring rim points.
+ *
+ * @param i Rim point.
+ * @param j Next rim point.
+ * @param rim First rim vertex of the face.
+ * @param inner First inner ring vertex of the face.
+ * @param middle Middle vertex of the face.
+ * @param tri Adds a triangle.
+ * @param isFront Whether this is the front face (reversed winding).
+ */
+function vrHandPalmFace(
+  i: number,
+  j: number,
+  rim: number,
+  inner: number,
+  middle: number,
+  tri: (a: number, b: number, c: number) => void,
+  isFront: boolean,
+): void {
+  const add = (a: number, b: number, c: number): void => (isFront ? tri(a, c, b) : tri(a, b, c));
+  add(inner + i, inner + j, rim + j);
+  add(inner + i, rim + j, rim + i);
+  add(middle, inner + j, inner + i);
 }
 
 /**
@@ -53,12 +85,13 @@ function vrHandPalmIndices(flip: boolean): number[] {
  */
 export class VrHandPalm {
   readonly mesh: THREE.Mesh;
-  private readonly positions = new Float32Array((VR_HAND_PALM_RIM_COUNT * 2 + 2) * 3);
+  private readonly positions = new Float32Array((VR_HAND_PALM_RIM_COUNT * 4 + 2) * 3);
   private readonly attribute = new THREE.BufferAttribute(this.positions, 3);
   private readonly indicesForward = new THREE.Uint16BufferAttribute(vrHandPalmIndices(false), 1);
   private readonly indicesFlipped = new THREE.Uint16BufferAttribute(vrHandPalmIndices(true), 1);
   private readonly rim = Array.from({ length: VR_HAND_PALM_RIM_COUNT }, () => new THREE.Vector3());
   private readonly center = new THREE.Vector3();
+  private readonly inner = new THREE.Vector3();
   private readonly normal = new THREE.Vector3();
   private readonly along = new THREE.Vector3();
   private readonly across = new THREE.Vector3();
@@ -87,26 +120,33 @@ export class VrHandPalm {
     const n = VR_HAND_PALM_RIM_COUNT;
     for (let i = 0; i < n; i++) {
       const rimPoint = this.rim[i] ?? this.center;
-      this.point
-        .copy(rimPoint)
-        .addScaledVector(this.normal, -VR_HAND_PALM_RIM_HALF)
-        .toArray(this.positions, i * 3);
-      this.point
-        .copy(rimPoint)
-        .addScaledVector(this.normal, VR_HAND_PALM_RIM_HALF)
-        .toArray(this.positions, (n + i) * 3);
+      this.pairWrite(rimPoint, VR_HAND_PALM_RIM_HALF, i, n + i);
+      this.inner.lerpVectors(rimPoint, this.center, VR_HAND_PALM_INNER_AT);
+      this.pairWrite(this.inner, VR_HAND_PALM_INNER_HALF, 2 * n + i, 3 * n + i);
     }
-    this.point
-      .copy(this.center)
-      .addScaledVector(this.normal, -VR_HAND_PALM_CENTER_HALF)
-      .toArray(this.positions, n * 6);
-    this.point
-      .copy(this.center)
-      .addScaledVector(this.normal, VR_HAND_PALM_CENTER_HALF)
-      .toArray(this.positions, n * 6 + 3);
+    this.pairWrite(this.center, VR_HAND_PALM_CENTER_HALF, 4 * n, 4 * n + 1);
     this.windingSet();
     this.attribute.needsUpdate = true;
     this.mesh.geometry.computeVertexNormals();
+  }
+
+  /**
+   * Writes a point pushed out to both faces.
+   *
+   * @param point Point on the palm's middle surface.
+   * @param half Half thickness there.
+   * @param back Vertex on the back face.
+   * @param front Vertex on the front face.
+   */
+  private pairWrite(point: THREE.Vector3, half: number, back: number, front: number): void {
+    this.point
+      .copy(point)
+      .addScaledVector(this.normal, -half)
+      .toArray(this.positions, back * 3);
+    this.point
+      .copy(point)
+      .addScaledVector(this.normal, half)
+      .toArray(this.positions, front * 3);
   }
 
   /**
