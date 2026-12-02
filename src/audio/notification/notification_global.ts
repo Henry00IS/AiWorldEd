@@ -7,6 +7,25 @@ import { notificationFrameEvents, type NotificationRemoteSoundKind } from './not
  * optional floats carry pitch hints. Playback runs at end of frame.
  */
 export class NotificationGlobal {
+  private static readonly snapStepListeners = new Set<() => void>();
+
+  /**
+   * Hears every snap step of a dragged selection (move, scale, resize or
+   * rotate), with or without audio, as a VR controller's haptic click does.
+   *
+   * @param listener Called once per snap step.
+   * @returns Stops listening.
+   */
+  static snapStepListen(listener: () => void): () => void {
+    this.snapStepListeners.add(listener);
+    return () => this.snapStepListeners.delete(listener);
+  }
+
+  /** Tells the snap step listeners about a step. */
+  private static snapStepRaise(): void {
+    this.snapStepListeners.forEach((listener) => listener());
+  }
+
   /**
    * Marks that the selection moved with grid snapping during this frame
    * interval.
@@ -14,6 +33,7 @@ export class NotificationGlobal {
    * @param stepLength World-space length of this snap step (for speed EMA).
    */
   static onSelectionMovedWithSnapping(stepLength = 1): void {
+    this.snapStepRaise();
     this.raiseIfAudioEnabled(() => notificationFrameEvents.raiseSelectionMovedWithSnapping(stepLength));
   }
 
@@ -25,6 +45,7 @@ export class NotificationGlobal {
    *   from identity, or 0 for default pitch).
    */
   static onSelectionScaledWithSnapping(travelDistance = 0): void {
+    this.snapStepRaise();
     this.raiseIfAudioEnabled(() => notificationFrameEvents.raiseSelectionScaledWithSnapping(travelDistance));
   }
 
@@ -35,6 +56,7 @@ export class NotificationGlobal {
    * @param travelDistance Absolute face displacement so far (ruler distance).
    */
   static onSelectionResizedWithSnapping(travelDistance: number): void {
+    this.snapStepRaise();
     this.raiseIfAudioEnabled(() => notificationFrameEvents.raiseSelectionResizedWithSnapping(travelDistance));
   }
 
@@ -44,6 +66,7 @@ export class NotificationGlobal {
    * @param stepRadians Absolute angle of this snap step in radians.
    */
   static onSelectionRotatedWithSnapping(stepRadians = 0.1): void {
+    this.snapStepRaise();
     this.raiseIfAudioEnabled(() => notificationFrameEvents.raiseSelectionRotatedWithSnapping(stepRadians));
   }
 

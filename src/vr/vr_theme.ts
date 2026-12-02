@@ -6,6 +6,7 @@ export const VR_THEME = {
   invalid: 0x8a2f2f,
   laser: 0xffb070,
   laserIdle: 0x9fb6d8,
+  laserWidget: 0xfff3dc,
   benchTop: 0x1b2333,
   benchFrame: 0x0d1118,
   benchTrim: Theme.selectionColor,

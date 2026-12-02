@@ -3,13 +3,16 @@ import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import { VR_THEME } from '@/vr/vr_theme.js';
 
 /** Laser look by state. */
-export type VrPointerLook = 'idle' | 'hit' | 'pressed';
+export type VrPointerLook = 'idle' | 'hit' | 'widget' | 'pressed';
 
 /** Laser thickness (meters). */
 const VR_POINTER_LASER_RADIUS = 0.0018;
 
 /** Cursor dot size as a share of its distance from the head (a constant look). */
 const VR_POINTER_CURSOR_ANGULAR = 0.009;
+
+/** Cursor growth over a widget (a grabbable thing reads at a glance). */
+const VR_POINTER_WIDGET_CURSOR_SCALE = 1.7;
 
 /**
  * Draws the editing laser: a thin beam from the hand to what it points at and a
@@ -26,6 +29,7 @@ export class VrPointerView {
   private readonly colors: Record<VrPointerLook, THREE.Color> = {
     idle: new THREE.Color(VR_THEME.laserIdle),
     hit: new THREE.Color(VR_THEME.laser),
+    widget: new THREE.Color(VR_THEME.laserWidget),
     pressed: new THREE.Color(VR_THEME.accent),
   };
   private readonly end = new THREE.Vector3();
@@ -73,7 +77,8 @@ export class VrPointerView {
     this.beam.scale.set(VR_POINTER_LASER_RADIUS, VR_POINTER_LASER_RADIUS, length);
     this.end.copy(origin).addScaledVector(direction, length);
     this.cursor.position.copy(this.end);
-    this.cursor.scale.setScalar(Math.max(0.004, this.end.distanceTo(head) * VR_POINTER_CURSOR_ANGULAR));
+    const grow = look === 'widget' ? VR_POINTER_WIDGET_CURSOR_SCALE : 1;
+    this.cursor.scale.setScalar(Math.max(0.004, this.end.distanceTo(head) * VR_POINTER_CURSOR_ANGULAR) * grow);
     this.cursor.visible = look !== 'idle';
     this.beamMaterial.color.copy(this.colors[look]);
     this.cursorMaterial.color.copy(this.colors[look]);

@@ -1,11 +1,19 @@
 import * as THREE from 'three';
 import type { VrHand } from '@/vr/hands/vr_hand.js';
-import { VR_HAPTIC_TICK, vrHapticPulse } from '@/vr/input/vr_haptics.js';
+import {
+  VR_HAPTIC_COMMIT,
+  VR_HAPTIC_HOVER,
+  VR_HAPTIC_PRESS,
+  VR_HAPTIC_SNAP,
+  VR_HAPTIC_TICK,
+  vrHapticPulse,
+} from '@/vr/input/vr_haptics.js';
 import type { VrFeature, VrFrameContext } from '@/vr/vr_feature.js';
 import { VrPointerDriver, type VrPointerSurface } from './vr_pointer_driver.js';
 import { VR_POINTER_NO_MODIFIERS, type VrPointerButton, type VrPointerModifiers } from './vr_pointer_events.js';
 import { VrPointerSmoothing } from './vr_pointer_smoothing.js';
 import { VrPointerView, type VrPointerLook } from './vr_pointer_view.js';
+import { VrPointerWidgetHover, type VrPointerWidgetFinder } from './vr_pointer_widgets.js';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 
 /** Owner name of a hand pressing with the laser. */
@@ -29,6 +37,15 @@ export interface VrPointerHost {
    * @returns True while aiming.
    */
   isTeleportAiming(): boolean;
+  /** Finds the editor widget under the laser (hover highlight), when any. */
+  widgetAt?: VrPointerWidgetFinder | null;
+  /**
+   * Hears the snap steps of a dragged selection.
+   *
+   * @param listener Called once per step.
+   * @returns Stops listening.
+   */
+  snapStepListen?: (listener: () => void) => () => void;
 }
 
 /**
@@ -55,6 +72,10 @@ export class VrPointerFeature implements VrFeature {
   private readonly rawOrigin = new THREE.Vector3();
   private readonly rawDirection = new THREE.Vector3();
   private readonly head = new THREE.Vector3();
+  private readonly widgets: VrPointerWidgetHover;
+  private readonly snapStopListening: () => void;
+  private snapSteps = 0;
+  private isPressOnWidget = false;
 
   /**
    * Creates the laser.
@@ -68,6 +89,8 @@ export class VrPointerFeature implements VrFeature {
   ) {
     this.driver = new VrPointerDriver(host.surface);
     this.view = new VrPointerView(layer);
+    this.widgets = new VrPointerWidgetHover(host.widgetAt ?? null);
+    this.snapStopListening = host.snapStepListen?.(() => this.snapSteps++) ?? (() => undefined);
   }
 
   /** @inheritdoc */
@@ -81,12 +104,48 @@ export class VrPointerFeature implements VrFeature {
       ? this.driver.getPressDistance()
       : (context.world.raycastNearestDistance(origin, direction, VR_POINTER_RANGE_METERS) ?? null);
     const pressed = this.pressedButton(hand);
+    if (pressed === null && !this.driver.getIsPressed()) this.widgetHover(hand, origin, direction);
     if (this.driver.update(origin, direction, pressed, hit, context.nowSeconds, this.modifiers))
       this.host.claimCamera();
     this.ownerSync(hand, pressed);
-    const look: VrPointerLook = pressed !== null ? 'pressed' : hit !== null ? 'hit' : 'idle';
+    this.snapFeel(hand, pressed);
     context.rig.copyHeadWorldTo(this.head);
-    this.view.show(origin, direction, hit ?? VR_POINTER_MISS_LENGTH_METERS, this.head, look);
+    this.view.show(origin, direction, hit ?? VR_POINTER_MISS_LENGTH_METERS, this.head, this.lookOf(pressed, hit));
+  }
+
+  /**
+   * Picks the laser look: pressed, on a widget, on a surface or on nothing.
+   *
+   * @param pressed Held button.
+   * @param hit Hit distance, or null.
+   * @returns Look.
+   */
+  private lookOf(pressed: VrPointerButton | null, hit: number | null): VrPointerLook {
+    if (pressed !== null) return 'pressed';
+    if (this.widgets.isOver()) return 'widget';
+    return hit !== null ? 'hit' : 'idle';
+  }
+
+  /**
+   * Lights the widget under the laser and ticks the hand as it comes onto one.
+   *
+   * @param hand Laser hand.
+   * @param origin Laser origin.
+   * @param direction Laser direction.
+   */
+  private widgetHover(hand: VrHand, origin: THREE.Vector3, direction: THREE.Vector3): void {
+    if (this.widgets.update(origin, direction) === 'entered') vrHapticPulse(hand.slot, VR_HAPTIC_HOVER);
+  }
+
+  /**
+   * Clicks the hand at each snap step of a drag.
+   *
+   * @param hand Laser hand.
+   * @param pressed Held button.
+   */
+  private snapFeel(hand: VrHand, pressed: VrPointerButton | null): void {
+    if (pressed !== null && this.snapSteps > 0) vrHapticPulse(hand.slot, VR_HAPTIC_SNAP);
+    this.snapSteps = 0;
   }
 
   /**
@@ -140,9 +199,13 @@ export class VrPointerFeature implements VrFeature {
   private ownerSync(hand: VrHand, pressed: VrPointerButton | null): void {
     if (pressed !== null && hand.owner === null) {
       hand.owner = VR_POINTER_OWNER;
-      vrHapticPulse(hand.slot, VR_HAPTIC_TICK);
+      this.isPressOnWidget = this.widgets.isOver();
+      vrHapticPulse(hand.slot, this.isPressOnWidget ? VR_HAPTIC_PRESS : VR_HAPTIC_TICK);
     }
-    if (pressed === null && hand.owner === VR_POINTER_OWNER) hand.owner = null;
+    if (pressed !== null || hand.owner !== VR_POINTER_OWNER) return;
+    hand.owner = null;
+    if (this.isPressOnWidget) vrHapticPulse(hand.slot, VR_HAPTIC_COMMIT);
+    this.isPressOnWidget = false;
   }
 
   /**
@@ -153,6 +216,8 @@ export class VrPointerFeature implements VrFeature {
   private off(hand: VrHand): void {
     this.driver.cancel(this.modifiers);
     if (hand.owner === VR_POINTER_OWNER) hand.owner = null;
+    this.isPressOnWidget = false;
+    this.widgets.clear();
     this.smoothing.reset();
     this.view.hide();
   }
@@ -160,6 +225,8 @@ export class VrPointerFeature implements VrFeature {
   /** @inheritdoc */
   dispose(): void {
     this.driver.cancel(this.modifiers);
+    this.widgets.clear();
+    this.snapStopListening();
     this.view.dispose();
   }
 }

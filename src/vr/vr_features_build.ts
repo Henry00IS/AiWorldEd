@@ -1,3 +1,4 @@
+import { NotificationGlobal } from '@/audio/notification/notification_global.js';
 import { PlayerKeyboardSynth } from '@/player/keyboard/player_keyboard_synth.js';
 import { VrGrappleFeature } from '@/vr/grapple/vr_grapple_feature.js';
 import { VrLocomotionHandTurn } from '@/vr/locomotion/vr_locomotion_hand_turn.js';
@@ -42,6 +43,8 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
         runtime.isCameraPlacedByFeature = true;
       },
       isTeleportAiming: () => runtime.locomotion.getIsTeleportAiming(),
+      widgetAt: host.widgetAt ?? null,
+      snapStepListen: (listener) => NotificationGlobal.snapStepListen(listener),
     },
     runtime.layer,
   );

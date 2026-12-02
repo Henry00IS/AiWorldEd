@@ -46,6 +46,42 @@ export class GizmoRaycaster {
     if (!this.isGizmoPickable(gizmoGroup)) return null;
     this.prepareCameraAndGroup(camera, gizmoGroup);
     this.setRayFromEvent(event, camera, pickElement);
+    return this.pickAlongRay(handles, gizmoGroup);
+  }
+
+  /**
+   * Picks the gizmo handle a world ray hits (a VR laser), with the same
+   * priorities as a mouse pick; the camera still orients billboards.
+   *
+   * @param handles The master array of gizmo handles for ID matching.
+   * @param camera The camera the gizmo is drawn for.
+   * @param origin Ray origin in world space.
+   * @param direction Unit ray direction in world space.
+   * @param gizmoGroup The viewport gizmo group whose meshes are raycast
+   *   against.
+   * @returns The hit handle, or null.
+   */
+  pickHandleOnRay(
+    handles: GizmoHandle[],
+    camera: THREE.Camera,
+    origin: THREE.Vector3,
+    direction: THREE.Vector3,
+    gizmoGroup: THREE.Group,
+  ): GizmoHandle | null {
+    if (!this.isGizmoPickable(gizmoGroup)) return null;
+    this.prepareCameraAndGroup(camera, gizmoGroup);
+    this.raycaster.set(origin, direction);
+    return this.pickAlongRay(handles, gizmoGroup);
+  }
+
+  /**
+   * Raycasts the prepared ray against the group's handle meshes.
+   *
+   * @param handles Master handles for id matching.
+   * @param gizmoGroup Viewport gizmo group.
+   * @returns The preferred hit handle, or null.
+   */
+  private pickAlongRay(handles: GizmoHandle[], gizmoGroup: THREE.Group): GizmoHandle | null {
     const meshes = this.collectHandleMeshes(gizmoGroup);
     if (meshes.length === 0) return null;
     const intersections = this.raycaster.intersectObjects(meshes, false);

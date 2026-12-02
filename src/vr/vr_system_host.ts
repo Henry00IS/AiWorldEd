@@ -5,6 +5,7 @@ import type { PlayerSystem } from '@/player/player_system.js';
 import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
 import type { EditorComponentMode } from '@/types/editor_component_mode.js';
 import type { SolidOperation } from '@/solid/types/solid_operation.js';
+import type { VrPointerWidgetFinder } from '@/vr/pointer/vr_pointer_widgets.js';
 
 /** The editor's frame loop as the VR system drives it. */
 export interface VrSystemFrameLoop {
@@ -46,6 +47,8 @@ export interface VrSystemHost {
    * boolean).
    */
   isEditorWorking?: () => boolean;
+  /** Finds the editor widget under the VR laser (hover highlight). */
+  widgetAt?: VrPointerWidgetFinder;
   /** Makes the selected solid brushes and groups add, subtract or intersect. */
   brushOperationSet?: (operation: SolidOperation) => void;
   /**

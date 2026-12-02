@@ -124,6 +124,18 @@ describe('GizmoRaycaster', () => {
     expect(result).toBe(setup.handles[0]);
   });
 
+  it('picks the handle a world ray (a VR laser) hits, and nothing beside it', () => {
+    const setup = createPickableGizmoSetup();
+    setup.gizmoGroup.updateMatrixWorld(true);
+    const event = new MouseEvent('pointerdown', { clientX: 400, clientY: 300 });
+    const target = raycaster.pickHandle(setup.handles, setup.camera, setup.pickElement, event, setup.gizmoGroup);
+    const origin = setup.camera.getWorldPosition(new THREE.Vector3());
+    const ahead = setup.camera.getWorldDirection(new THREE.Vector3());
+    expect(raycaster.pickHandleOnRay(setup.handles, setup.camera, origin, ahead, setup.gizmoGroup)).toBe(target);
+    const beside = ahead.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.6);
+    expect(raycaster.pickHandleOnRay(setup.handles, setup.camera, origin, beside, setup.gizmoGroup)).toBeNull();
+  });
+
   it('should pick a far handle through a nearer bounds face pick plane', () => {
     const setup = createFarHandleBehindFacePickSetup();
     const event = new MouseEvent('pointerdown', { clientX: 400, clientY: 300 });

@@ -4,6 +4,12 @@ import type { VrHandSlot } from './vr_hand_slot.js';
 export const VR_HAPTIC_TICK = { intensity: 0.25, milliseconds: 12 } as const;
 export const VR_HAPTIC_PRESS = { intensity: 0.5, milliseconds: 25 } as const;
 export const VR_HAPTIC_THUMP = { intensity: 0.85, milliseconds: 45 } as const;
+/** The laser coming onto a widget. */
+export const VR_HAPTIC_HOVER = { intensity: 0.1, milliseconds: 6 } as const;
+/** A dragged widget clicking onto the next snap step. */
+export const VR_HAPTIC_SNAP = { intensity: 0.3, milliseconds: 8 } as const;
+/** Letting go of a widget drag (the change is committed). */
+export const VR_HAPTIC_COMMIT = { intensity: 0.45, milliseconds: 20 } as const;
 
 /** A haptic pulse. */
 export interface VrHapticPulse {

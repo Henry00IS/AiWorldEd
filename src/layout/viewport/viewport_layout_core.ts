@@ -17,6 +17,7 @@ import { PanelOutlinerGroup } from '@/outliner/ui/panel_outliner_group.js';
 import { PanelPropertiesGroup } from '@/ui/properties/panel_properties_group.js';
 import { GizmoTransform } from '@/transform/gizmo/gizmo_transform.js';
 import { GizmoRaycaster } from '@/transform/gizmo/gizmo_raycaster.js';
+import { vrPointerGizmoWidgetFinder } from '@/vr/pointer/vr_pointer_gizmo_widgets.js';
 import { TransformExecutor } from '@/transform/core/transform_executor.js';
 import { HandlerTransform } from '@/transform/core/handler_transform.js';
 import { GridSnap } from '@/transform/snap/grid_snap.js';
@@ -1340,6 +1341,10 @@ export abstract class ViewportLayoutCore {
         componentModeSet: (mode) => this.toolsPaletteController?.setComponentMode(mode),
         brushOperationSet: (operation) => this.solidModelController?.setOperationOnSelection(operation),
         isEditorWorking: () => this.csgActionHandler?.isBooleanWorking() ?? false,
+        widgetAt: vrPointerGizmoWidgetFinder(
+          () => ({ gizmo: this.transformGizmo, raycaster: this.gizmoRaycaster }),
+          () => this.getPrimaryPerspectiveViewport(),
+        ),
         desktopOverlaysShow: (isShown) => this.cadRulerSystem.setSuspended(!isShown),
         liveCsgBudgetSet: (budgetMs) => this.solidModelController?.setLiveBudget(budgetMs),
       },
