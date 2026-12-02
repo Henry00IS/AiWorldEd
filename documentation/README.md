@@ -30,6 +30,7 @@ These guides explain the editor from a user's point of view. You do not need to 
 - [Saving, loading, importing, and exporting](files_import_and_export.md)
 - [Settings](settings.md)
 - [Online collaboration](collaboration.md)
+- [VR editing](vr.md): run the editor in a headset with Quest Link or SteamVR
 - [Building and running from source](building_and_running.md)
 - [Build command reference](build_command_reference.md)
 - [Troubleshooting](troubleshooting.md)

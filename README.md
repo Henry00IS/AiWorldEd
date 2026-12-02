@@ -63,6 +63,7 @@ Open your project folder and click a texture to paint it onto faces. Fine-tune w
 - **Primitives and terrain** for quick blockouts.
 - **Modifiers**: bevel, array, mirror, shear, physics shatter, Solid Script and more, on a volume or a single brush.
 - **Real-time collaboration**: build the same level together.
+- **VR editing**: edit and play in a headset through WebXR with Quest Link or SteamVR, with hand tracking, a workbench and a toolgun ([guide](documentation/vr.md)).
 - **MCP server**: let AI tools such as Grok Build look at and edit your level.
 - **Import and export**: import VMF, OBJ, FBX and GLB; export FBX, glTF, GLB and OBJ, ready for Godot, Unity, Blender and Unreal Engine.
 - **Desktop app** for Windows, Linux and macOS on the [Releases page](https://github.com/Henry00IS/AiWorldEd/releases).

@@ -43,7 +43,11 @@ export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
     action: 'Fire the grapple beam where the left hand aims; hold to be pulled, let go to release',
   },
   { input: 'Left Y', action: 'Set up the keyboard in front of you, or put it away' },
-  { input: 'Fingertips On The Keys', action: 'Play the keyboard (each finger is its own key)' },
+  {
+    input: 'Fingertips On The Keys',
+    action: 'Play the keyboard (each finger is its own key, strike harder to play louder)',
+  },
+  { input: 'Workbench Comfort Tab', action: 'Turn the comfort vignette on or off while moving' },
 ];
 
 /** The desktop simulator's keys, as listed in the Debug Menu's VR tab. */

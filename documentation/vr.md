@@ -1,0 +1,91 @@
+# VR Editing
+
+AiWorldEd can run the editor and play mode in a VR headset through WebXR in the browser. You get a body, hands with fingers, a laser that drives the editor, a workbench with every tool, a toolgun, toys, the grapple beam and the keyboard.
+
+> **Status:** VR was built and tested with the desktop simulator (see below). It has **not been tried on a real headset yet**, so expect rough edges and please report what you find.
+
+## What you need
+
+- **Windows PC** with **Chrome** or **Edge**: they reach the headset through the PC's OpenXR runtime. The desktop app cannot do VR, because the system webview has no WebXR.
+- A **secure page**: `http://localhost` counts as secure, so the dev server works as is. A LAN address like `http://192.168.1.20:5173` does not, so serve it over HTTPS or open it as localhost.
+
+## Meta Quest with Quest Link or Air Link
+
+1. Install the **Meta Horizon Link** app on the PC, connect the Quest with a Link cable or Air Link, and start Link in the headset.
+2. In the Link app, go to **Settings > General** and set **OpenXR Runtime** to **Meta Horizon Link**. For hand tracking over Link, also turn on the developer runtime features in the **Beta** settings.
+3. On the PC, run `bun install` and `bun run dev`, then open `http://localhost:5173` in Chrome or Edge.
+4. Open the **Debug Menu** from the toolbar, choose the **VR** tab, check that the status reads _Ready_, and press **Start VR**. Put the headset on.
+
+## SteamVR (Index, Vive, Pico, Quest via Steam Link…)
+
+1. Start **SteamVR**. In **SteamVR > Settings > OpenXR**, set SteamVR as the current OpenXR runtime.
+2. Run the dev server and open `http://localhost:5173` in Chrome or Edge.
+3. Open **Debug Menu > VR** and press **Start VR**.
+
+## Quest Browser (standalone)
+
+The Quest Browser has WebXR built in. Connect the headset over USB, run `adb reverse tcp:5173 tcp:5173`, and open `http://localhost:5173` in the Quest Browser. That way the page counts as secure without a certificate.
+
+## Leaving VR
+
+Press **Stop VR** in the Debug Menu, or use the headset's own exit (the Meta button, the SteamVR dashboard). The editor returns to the normal viewports.
+
+## Controller controls
+
+| Input                            | What it does                                                                                                                                                      |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Left stick                       | Walk where you look (click in to run)                                                                                                                             |
+| Right stick left / right         | Snap turn 45°                                                                                                                                                     |
+| Right stick forward              | Aim a teleport arc, let go to jump there                                                                                                                          |
+| X                                | Jump                                                                                                                                                              |
+| Right trigger (laser)            | Left mouse button: select, drag gizmos and bounds handles, use the active tool. The laser turns warm white and buzzes over a widget, and ticks on every snap step |
+| A (laser)                        | Right mouse button: tool menus and cancel                                                                                                                         |
+| B                                | Bring the workbench to waist height in front of you, or send it away                                                                                              |
+| Fingertip on a workbench button  | Pick a tab or page, or run a tool and load it into the toolgun                                                                                                    |
+| Grip on a workbench handle       | Carry and turn the workbench                                                                                                                                      |
+| Right grip on the toolgun        | Pick it up; the laser leaves the muzzle, and the trigger fires a loaded action (Add Cube, Delete, Undo…) or clicks for a loaded tool mode (Move, Bounds…)         |
+| Grip near a toy, or in empty air | Pick up the toy, or take a fresh one; let go mid-swing to throw it                                                                                                |
+| Left trigger                     | Fire the grapple beam; hold to be pulled in, let go to release                                                                                                    |
+| Y                                | Set up the keyboard in front of you, or put it away                                                                                                               |
+| Fingertips on the keys           | Play: each finger is its own key, and how hard you strike sets the loudness (others in the room hear it too)                                                      |
+| Walk in your room                | The body follows you; walls push you back                                                                                                                         |
+
+## Hand tracking (no controllers)
+
+Put the controllers down and the hands take over:
+
+| Gesture                                              | What it does                                       |
+| ---------------------------------------------------- | -------------------------------------------------- |
+| Pinch (thumb to index) with the right hand           | The laser's trigger                                |
+| Pinch with the left hand                             | The grapple beam                                   |
+| Make a fist                                          | Grip: grab toys, workbench handles and the toolgun |
+| Hand on its edge, thumb up (a handshake), then pinch | Aim a teleport arc; let go of the pinch to jump    |
+| Hand on its edge, swipe left or right                | Snap turn 45°                                      |
+| Fingertips                                           | Press workbench buttons and play the keyboard      |
+
+The gestures never use a palm turned toward your face, which is the headset's own system menu gesture.
+
+## Comfort
+
+Turn on the **Comfort Vignette** to dim the edges of the view while the stick or grapple moves you. Walking in your room never triggers it. Switch it from the workbench (**Comfort** tab) or the Debug Menu's VR tab. The choice is remembered.
+
+## Trying it without a headset
+
+**Debug Menu > VR > Start Simulator** runs the same VR session on the desktop with a simulated headset and controllers:
+
+| Key                       | Does                                      |
+| ------------------------- | ----------------------------------------- |
+| W A S D (Shift runs)      | Left stick                                |
+| Arrow keys                | Look around                               |
+| Q / E                     | Snap turn                                 |
+| Hold T                    | Teleport arc                              |
+| Space                     | Jump                                      |
+| Mouse, left / right click | Right hand laser, trigger / A             |
+| H, then mouse wheel       | Reach the right hand out along the cursor |
+| G                         | Right grip                                |
+| B                         | Workbench                                 |
+| F / V                     | Left trigger (grapple) / left grip        |
+| Y                         | Keyboard                                  |
+| Esc                       | Leave the simulator                       |
+
+The Debug Menu's VR tab also lists every control, and shows headset frame timing while VR runs.
