@@ -90,13 +90,27 @@ export class VrToyFeature implements VrFeature {
    */
   private handUpdate(context: VrFrameContext, hand: VrHand, state: VrToyHand): void {
     hand.copyPalmTo(this.palm);
-    state.tracker.push(this.palm, context.nowSeconds);
-    state.turning.push(hand.slot.grip.getWorldQuaternion(this.gripTurn), context.nowSeconds);
+    if (!hand.slot.isInputBlurred()) this.motionSample(context, hand, state);
     if (state.kind !== null && hand.owner !== VR_TOY_OWNER) return this.drop(state);
     if (state.kind === null && hand.owner === null && hand.grab.wasPressed()) this.pickUp(hand, state);
     if (state.kind === null) return;
     if (!hand.grab.isHeld()) return this.throw(context, hand, state);
     this.holdPlace(hand, state);
+  }
+
+  /**
+   * Records the hand's motion for the throw. Skipped while the session is not
+   * focused: the pose freezes there (often after a stalled frame), so a toy
+   * held when a system menu opens flies on with the swing it had instead of
+   * dropping dead.
+   *
+   * @param context Frame context.
+   * @param hand Hand.
+   * @param state Toy state.
+   */
+  private motionSample(context: VrFrameContext, hand: VrHand, state: VrToyHand): void {
+    state.tracker.push(this.palm, context.nowSeconds);
+    state.turning.push(hand.slot.grip.getWorldQuaternion(this.gripTurn), context.nowSeconds);
   }
 
   /**

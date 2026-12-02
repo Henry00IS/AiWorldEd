@@ -99,3 +99,28 @@ describe('VrToyFeature', () => {
     toys.dispose();
   });
 });
+
+describe('VrToyFeature focus loss', () => {
+  beforeAll(async () => {
+    await PhysicsRapierRuntime.ensureLoaded();
+  });
+
+  it('lets a held toy fly on at the swing speed when the session loses focus mid-swing (even after a stalled frame)', () => {
+    const fixture = new VrFeatureFixture();
+    const toys = new VrToyFeature(fixture.balls, fixture.layer);
+    fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3));
+    fixture.buttons('right', { squeeze: 1 });
+    fixture.frame([toys]);
+    for (let frame = 1; frame <= 8; frame++) {
+      fixture.handPlace('right', new THREE.Vector3(0.3, 1.2, -0.3 - frame * 0.06));
+      fixture.frame([toys]);
+    }
+    fixture.slots.right.blurSet(true);
+    fixture.frame([toys], 0.5);
+    fixture.frame([toys]);
+    expect(fixture.hands.right.owner).toBeNull();
+    const thrown = fixture.balls.getAuthority().getBodies().at(-1);
+    expect(thrown?.ball.velocity.z ?? 0).toBeLessThan(-4);
+    toys.dispose();
+  });
+});
