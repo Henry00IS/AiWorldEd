@@ -9,6 +9,7 @@ export const VR_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
   { input: 'Left Stick', action: 'Walk where you look (click in to run)' },
   { input: 'Right Stick Left / Right', action: 'Snap turn 45°' },
   { input: 'Right Stick Forward', action: 'Aim a teleport arc, let go to jump there' },
+  { input: 'Right Stick Back / Click In', action: 'Undo / redo the last edit' },
   {
     input: 'Tracked Hand: Handshake Pose + Pinch',
     action: 'No controllers: hold a hand on its edge (thumb up) and pinch to aim a teleport arc, let go to jump there',
@@ -56,6 +57,7 @@ export const VR_SIM_CONTROLS_HELP: readonly VrControlsHelpLine[] = [
   { input: 'Arrow Keys', action: 'Look around (turn your head)' },
   { input: 'Q / E', action: 'Snap turn 45°' },
   { input: 'Hold T', action: 'Aim a teleport arc, let go to jump there' },
+  { input: 'Z / X', action: 'Right stick back (undo) / right stick click (redo)' },
   { input: 'Space', action: 'X: jump' },
   { input: 'Mouse', action: 'Aim the right hand laser at what is under the cursor' },
   { input: 'Left / Right Click', action: 'Right trigger (laser left mouse) / A (laser right mouse)' },

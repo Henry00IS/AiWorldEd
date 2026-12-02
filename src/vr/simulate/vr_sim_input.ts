@@ -15,6 +15,8 @@ export const VR_SIM_KEYS: ReadonlySet<string> = new Set([
   'KeyF',
   'KeyV',
   'KeyH',
+  'KeyZ',
+  'KeyX',
   'Space',
   'ShiftLeft',
   'ShiftRight',

@@ -69,7 +69,7 @@ describe('VrSimInput', () => {
     document.body.append(panel, field);
     const input = new VrSimInput(window, element, null, false);
     field.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK' }));
     panel.dispatchEvent(pointer('pointerdown', 50, 50));
     expect(input.keys.size).toBe(0);
     expect(input.isLeftDown).toBe(false);

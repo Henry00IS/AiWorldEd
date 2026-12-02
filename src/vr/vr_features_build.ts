@@ -1,4 +1,5 @@
 import { NotificationGlobal } from '@/audio/notification/notification_global.js';
+import { VrEditStickFeature } from './edit/vr_edit_stick_feature.js';
 import { PlayerKeyboardSynth } from '@/player/keyboard/player_keyboard_synth.js';
 import { VrComfortFeature } from '@/vr/comfort/vr_comfort_feature.js';
 import { vrComfortSettings } from '@/vr/comfort/vr_comfort_settings.js';
@@ -95,5 +96,6 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     new VrGrappleFeature(world, runtime.locomotion.body, runtime.layer, balls),
     new VrToyFeature(balls, runtime.layer),
     new VrComfortFeature(runtime.locomotion, runtime.layer, vrComfortSettings, runtime.rig.camera),
+    new VrEditStickFeature({ shortcutRun: (action) => host.shortcutRun?.(action) ?? false }),
   ];
 }

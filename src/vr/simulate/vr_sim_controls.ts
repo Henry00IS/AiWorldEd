@@ -49,8 +49,8 @@ function vrSimAxis(input: VrSimInput, positive: string, negative: string): numbe
 /**
  * Maps keyboard and mouse onto the two controllers: WASD left stick (Shift
  * runs), Space X (jump), Y Y (keyboard), F left trigger (grapple), V left grip;
- * Q / E snap turn, T teleport, mouse buttons trigger and A, B workbench, G
- * right grip.
+ * Q / E snap turn, T teleport, Z right stick back (undo), X right stick click
+ * (redo), mouse buttons trigger and A, B workbench, G right grip.
  *
  * @param input Input.
  * @param values Destination.
@@ -66,7 +66,8 @@ export function vrSimControllerValues(input: VrSimInput, values: VrSimController
   left.squeeze = input.isHeld('KeyV') ? 1 : 0;
   const right = values.right;
   right.stickX = vrSimAxis(input, 'KeyE', 'KeyQ');
-  right.stickY = input.isHeld('KeyT') ? 1 : 0;
+  right.stickY = vrSimAxis(input, 'KeyT', 'KeyZ');
+  right.stickPressed = input.isHeld('KeyX');
   right.primaryPressed = input.isRightDown;
   right.secondaryPressed = input.isHeld('KeyB');
   right.trigger = input.isLeftDown ? 1 : 0;
