@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { VrContactPlate } from '@/vr/look/vr_contact_shadows.js';
 import type { PlayerHelperLayer } from '@/player/player_helper_layer.js';
 import type { VrHand } from '@/vr/hands/vr_hand.js';
 import { VR_HAND_INDEX_TIP } from '@/vr/hands/vr_hand_joints.js';
@@ -84,6 +85,15 @@ export class VrNumpadFeature implements VrFeature, VrPointerPanel {
     this.field = null;
     this.entry.reset();
     this.model.root.visible = false;
+  }
+
+  /**
+   * Describes the open pad's key tops for contact shadows.
+   *
+   * @returns Plate, or null while closed.
+   */
+  contactPlate(): VrContactPlate | null {
+    return this.field ? this.model.contactPlate() : null;
   }
 
   /**

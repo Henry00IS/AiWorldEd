@@ -68,6 +68,15 @@ export class VrToolgunFeature implements VrFeature {
     layer.helperAdd(this.model.root);
   }
 
+  /**
+   * Returns the toolgun's root (for its contact shadow).
+   *
+   * @returns Root.
+   */
+  getRoot(): THREE.Object3D {
+    return this.model.root;
+  }
+
   /** @inheritdoc */
   update(context: VrFrameContext): void {
     this.displaySync();

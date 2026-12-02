@@ -18,6 +18,13 @@ import { VrToyFeature } from '@/vr/toys/vr_toy_feature.js';
 import type { VrFeature } from '@/vr/vr_feature.js';
 import type { VrSystemHost } from '@/vr/vr_system_host.js';
 import { VrToolgunFeature } from '@/vr/workbench/vr_toolgun_feature.js';
+import { VrContactShadowFeature, type VrContactPlate } from '@/vr/look/vr_contact_shadows.js';
+import {
+  VR_WORKBENCH_BUTTON_HEIGHT,
+  VR_WORKBENCH_DEPTH,
+  VR_WORKBENCH_TOP_HEIGHT,
+  VR_WORKBENCH_WIDTH,
+} from '@/vr/workbench/vr_workbench_layout.js';
 import { VrToolgunLoad } from '@/vr/workbench/vr_toolgun_load.js';
 import { VrWorkbenchFeature } from '@/vr/workbench/vr_workbench_feature.js';
 
@@ -121,6 +128,16 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
   });
   benchAnchor.root = bench.model.root;
   pointer.panels = [numpad, textpad, bench];
+  const toolgun = new VrToolgunFeature(
+    bench,
+    pointer,
+    load,
+    runtime.layer,
+    (message) => host.showStatusMessage(message),
+    defer,
+    () => host.editorWindow()?.isToolBusy ?? false,
+    () => host.isEditorWorking?.() ?? false,
+  );
   return [
     new VrLocomotionHandTeleport(runtime.locomotion, runtime.layer),
     new VrLocomotionHandTurn(runtime.locomotion),
@@ -128,20 +145,34 @@ export function vrFeaturesBuild(runtime: VrSessionRuntime, host: VrSystemHost): 
     bench,
     numpad,
     textpad,
-    new VrToolgunFeature(
-      bench,
-      pointer,
-      load,
-      runtime.layer,
-      (message) => host.showStatusMessage(message),
-      defer,
-      () => host.editorWindow()?.isToolBusy ?? false,
-      () => host.isEditorWorking?.() ?? false,
-    ),
+    toolgun,
     pointer,
     new VrGrappleFeature(world, runtime.locomotion.body, runtime.layer, balls),
     new VrToyFeature(balls, runtime.layer),
+    new VrContactShadowFeature({
+      layer: runtime.layer,
+      plates: () => vrContactPlates(bench, numpad, textpad),
+      toolgun: () => toolgun.getRoot(),
+      toys: () => balls.getMeshes().values(),
+    }),
     new VrComfortFeature(runtime.locomotion, runtime.layer, vrComfortSettings, runtime.rig.camera),
     new VrEditStickFeature({ shortcutRun: (action) => host.shortcutRun?.(action) ?? false }),
   ];
+}
+
+/**
+ * Lists the plates shown this frame: the bench's key tops and any open pad.
+ *
+ * @param bench Bench.
+ * @param pads Number pad and text keyboard.
+ * @returns Plates.
+ */
+function vrContactPlates(
+  bench: VrWorkbenchFeature,
+  ...pads: readonly { contactPlate(): VrContactPlate | null }[]
+): VrContactPlate[] {
+  const plates = pads.map((pad) => pad.contactPlate()).filter((plate) => plate !== null);
+  if (!bench.isVisible()) return plates;
+  const top = VR_WORKBENCH_TOP_HEIGHT + VR_WORKBENCH_BUTTON_HEIGHT;
+  return [...plates, { root: bench.model.root, width: VR_WORKBENCH_WIDTH, depth: VR_WORKBENCH_DEPTH, top }];
 }

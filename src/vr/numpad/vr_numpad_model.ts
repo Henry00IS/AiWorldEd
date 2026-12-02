@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { VrContactPlate } from '@/vr/look/vr_contact_shadows.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { VrLabelCanvas } from '@/vr/ui/vr_label_canvas.js';
 import { VR_THEME } from '@/vr/vr_theme.js';
@@ -191,6 +192,15 @@ export class VrNumpadModel {
   private keep<T extends THREE.BufferGeometry>(geometry: T): T {
     this.disposables.push(geometry);
     return geometry;
+  }
+
+  /**
+   * Describes the pad's key tops for contact shadows.
+   *
+   * @returns Plate.
+   */
+  contactPlate(): VrContactPlate {
+    return { root: this.root, width: this.size.width, depth: this.size.depth, top: VR_NUMPAD_KEY_HEIGHT };
   }
 
   /** Frees every geometry, material and label. */
