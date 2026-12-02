@@ -3,7 +3,7 @@ import { vrBreadcrumbs, type VrBreadcrumbs } from './vr_breadcrumbs.js';
 /** Features asked for when opening the VR session. */
 export const VR_SESSION_INIT: XRSessionInit = {
   requiredFeatures: ['local-floor'],
-  optionalFeatures: ['hand-tracking', 'bounded-floor', 'layers'],
+  optionalFeatures: ['hand-tracking', 'bounded-floor'],
 };
 
 /**

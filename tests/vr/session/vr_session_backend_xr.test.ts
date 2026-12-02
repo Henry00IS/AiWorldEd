@@ -93,7 +93,9 @@ describe('VrSessionBackendXr', () => {
     expect(fake.order.slice(0, 3)).toEqual(['controller', 'controller', 'loop']);
     expect(fake.order.at(-1)).toBe('setSession');
     expect(fake.gl.makeXRCompatible).not.toHaveBeenCalled();
-    expect(crumbs.last()).toMatch(/renderer joined session: eye buffer 2016x2240, local-floor space/);
+    expect(crumbs.last()).toBe(
+      '+0 ms renderer joined session: XRProjectionLayer 2016x2240, scale asked 1, native unknown, local-floor space',
+    );
     backend.stop();
     expect(fake.order.at(-1)).toBe('loop off');
   });
@@ -107,6 +109,26 @@ describe('VrSessionBackendXr', () => {
     expect(crumbs.read().join('\n')).toMatch(/view XR-ready since page load: no/);
     backend.stop();
     localStorage.removeItem(WEBGL_XR_READY_KEY);
+  });
+
+  it('joins through a plain WebGL layer while hiding the Layers API from three.js', async () => {
+    class BindingFake {
+      createProjectionLayer(): void {}
+    }
+    vi.stubGlobal('XRWebGLBinding', BindingFake);
+    try {
+      const { backend, fake } = backendBuild();
+      const seen: boolean[] = [];
+      fake.xr.setSession.mockImplementation(
+        async () => void seen.push('createProjectionLayer' in BindingFake.prototype),
+      );
+      await backend.start(RIG, () => undefined);
+      expect(seen).toEqual([false]);
+      expect('createProjectionLayer' in BindingFake.prototype).toBe(true);
+      backend.stop();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps going when the runtime refuses foveation', async () => {

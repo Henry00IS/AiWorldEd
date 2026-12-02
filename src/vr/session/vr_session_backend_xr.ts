@@ -8,11 +8,14 @@ import type { VrSessionBackend } from './vr_session_backend.js';
 import { vrBreadcrumbs, type VrBreadcrumbs } from './vr_breadcrumbs.js';
 import { vrRenderRefreshApply, vrRenderSettings, type VrRenderSettings } from './vr_render_settings.js';
 import { VrXrFrameLoop } from './vr_xr_frame_loop.js';
+import { vrXrHasLayersFeature, vrXrLayerReport, vrXrWithoutProjectionLayers } from './vr_xr_layer.js';
+import { VrXrSessionProbe } from './vr_xr_session_probe.js';
 
 /** A real headset: a WebXR session presented by the shared renderer. */
 export class VrSessionBackendXr implements VrSessionBackend {
   readonly kind = 'headset';
   private readonly loop: VrXrFrameLoop;
+  private readonly probe: VrXrSessionProbe;
   private unsubscribe: (() => void) | null = null;
   private visibilityUnbind: (() => void) | null = null;
   private stallListener: ((reason: string) => void) | null = null;
@@ -31,7 +34,8 @@ export class VrSessionBackendXr implements VrSessionBackend {
     private readonly render: VrRenderSettings = vrRenderSettings,
     private readonly crumbs: VrBreadcrumbs = vrBreadcrumbs,
   ) {
-    const onStall = (reason: string): void => this.stallListener?.(reason);
+    this.probe = new VrXrSessionProbe(session, crumbs);
+    const onStall = (reason: string): void => this.stalled(reason);
     this.loop = new VrXrFrameLoop(
       () => host.renderer(),
       session,
@@ -64,19 +68,32 @@ export class VrSessionBackendXr implements VrSessionBackend {
   }
 
   /**
-   * Makes the context XR compatible and lets the renderer join the session,
-   * leaving a breadcrumb at each step.
+   * Makes the context XR compatible and lets the renderer join the session
+   * through a plain XRWebGLLayer, leaving a breadcrumb at each step.
    *
    * @param renderer Shared renderer.
    */
   private async sessionJoin(renderer: THREE.WebGLRenderer): Promise<void> {
     await this.contextPrepare(renderer.getContext());
+    const scale = this.render.get().framebufferScale;
     renderer.xr.setReferenceSpaceType('local-floor');
-    renderer.xr.setFramebufferScaleFactor(this.render.get().framebufferScale);
-    this.crumbs.add('renderer joining session (layer, reference space)');
-    await renderer.xr.setSession(this.session);
-    this.crumbs.add(`renderer joined session: ${vrSessionBackendXrDescribe(renderer)}`);
+    renderer.xr.setFramebufferScaleFactor(scale);
+    const hasLayers = vrXrHasLayersFeature(this.session);
+    this.crumbs.add(`renderer joining session (layers feature ${hasLayers ? 'granted' : 'not granted'})`);
+    await vrXrWithoutProjectionLayers(() => renderer.xr.setSession(this.session));
+    const space = renderer.xr.getReferenceSpace() ? 'local-floor space' : 'no reference space';
+    this.crumbs.add(`renderer joined session: ${vrXrLayerReport(renderer, this.session, scale)}, ${space}`);
     this.loop.watchdogRestart();
+  }
+
+  /**
+   * Reports a stalled session with what the browser did so far.
+   *
+   * @param reason Why the frame loop stalled.
+   */
+  private stalled(reason: string): void {
+    this.crumbs.add(`at the stall: ${this.probe.summary()}`);
+    this.stallListener?.(reason);
   }
 
   /**
@@ -113,6 +130,7 @@ export class VrSessionBackendXr implements VrSessionBackend {
 
   /** @inheritdoc */
   end(): Promise<void> {
+    this.probe.endRequested();
     return this.session.end();
   }
 
@@ -141,6 +159,7 @@ export class VrSessionBackendXr implements VrSessionBackend {
     this.visibilityUnbind = null;
     this.stallListener = null;
     this.loop.stop();
+    this.probe.detach();
     this.host.renderer().xr.setAnimationLoop(null);
   }
 
@@ -158,21 +177,4 @@ export class VrSessionBackendXr implements VrSessionBackend {
       this.crumbs.add(`render settings not applied: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-}
-
-/**
- * Describes how the renderer presents a session, for the breadcrumbs (the layer
- * itself is described with the first frame, once the runtime applied it).
- *
- * @param renderer Shared renderer.
- * @returns Eye buffer size and reference space.
- */
-export function vrSessionBackendXrDescribe(renderer: THREE.WebGLRenderer): string {
-  const base = renderer.xr.getBaseLayer() as Partial<
-    XRWebGLLayer & { textureWidth: number; textureHeight: number }
-  > | null;
-  const width = base?.framebufferWidth ?? base?.textureWidth ?? 0;
-  const height = base?.framebufferHeight ?? base?.textureHeight ?? 0;
-  const space = renderer.xr.getReferenceSpace() ? 'local-floor space' : 'no reference space';
-  return `eye buffer ${width}x${height}, ${space}`;
 }

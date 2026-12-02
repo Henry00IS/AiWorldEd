@@ -2,6 +2,7 @@ import type { PlayerSystem } from '@/player/player_system.js';
 import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
 import { VrViewportCameraLease } from '@/vr/rig/vr_viewport_camera_lease.js';
 import { vrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.js';
+import { VrSafeStart } from '@/vr/session/vr_safe_start.js';
 import { vrSessionRequest } from '@/vr/session/vr_session_request.js';
 import type { VrSessionBackend } from '@/vr/session/vr_session_backend.js';
 import { VrSessionBackendXr } from '@/vr/session/vr_session_backend_xr.js';
@@ -50,6 +51,8 @@ export class VrSystem {
   private lastError: string | null = null;
   private stallMessage: string | null = null;
   private readonly listeners = new Set<() => void>();
+  /** Minimal headset session for finding where a headset problem lies. */
+  readonly safe: VrSafeStart;
 
   /**
    * Creates the VR system.
@@ -60,7 +63,10 @@ export class VrSystem {
   constructor(
     private readonly host: VrSystemHost,
     private readonly featureFactory: VrSystemFeatureFactory = () => [],
-  ) {}
+  ) {
+    this.safe = new VrSafeStart(host);
+    this.safe.subscribe(() => this.changed());
+  }
 
   /**
    * Asks the browser whether a headset can be used and remembers the answer.
@@ -208,7 +214,7 @@ export class VrSystem {
    * @returns Parts, or the reason VR cannot start.
    */
   private startParts(): VrSystemStartParts | string {
-    if (this.state !== 'idle') return 'VR is already starting or running.';
+    if (this.state !== 'idle' || this.safe.getMode()) return 'VR is already starting or running.';
     const player = this.host.playerSystem();
     if (!player) return 'VR needs the play-mode system, which is not ready yet.';
     if (player.getIsPlaying()) return 'Leave play mode (Esc) before starting VR.';

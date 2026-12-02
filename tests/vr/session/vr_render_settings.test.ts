@@ -40,6 +40,7 @@ function sessionWith(rates: number[], frameRate = 72): { session: XRSession; upd
     frameRate,
     updateTargetFrameRate: update,
     addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
   } as unknown as XRSession;
   return { session, update };
 }

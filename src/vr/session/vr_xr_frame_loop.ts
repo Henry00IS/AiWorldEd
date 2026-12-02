@@ -5,13 +5,13 @@ import { vrBreadcrumbs, type VrBreadcrumbs } from './vr_breadcrumbs.js';
  * Time a session gets to deliver and draw its first headset frame
  * (milliseconds).
  */
-export const VR_XR_WATCHDOG_MILLISECONDS = 3000;
+export const VR_XR_WATCHDOG_MILLISECONDS = 8000;
 
 /**
  * Extra watchdog rounds allowed while headset frames arrive but none can be
  * drawn yet (no head pose while tracking starts).
  */
-export const VR_XR_WATCHDOG_POSE_ROUNDS = 3;
+export const VR_XR_WATCHDOG_POSE_ROUNDS = 1;
 
 /** Failing headset frames in a row that end the session. */
 export const VR_XR_FRAME_ERROR_LIMIT = 90;

@@ -16,6 +16,7 @@ import {
   type VrRenderSettings,
 } from '@/vr/session/vr_render_settings.js';
 import { vrBreadcrumbs, type VrBreadcrumbs } from '@/vr/session/vr_breadcrumbs.js';
+import type { VrSafeStartMode } from '@/vr/session/vr_safe_start.js';
 import { webglXrReadyIsOn, webglXrReadySet } from '@/viewports/webgl/webgl_xr_ready.js';
 import type { VrSystem } from '@/vr/vr_system.js';
 import { VR_CONTROLS_HELP, VR_SIM_CONTROLS_HELP, type VrControlsHelpLine } from './vr_controls_help.js';
@@ -139,6 +140,18 @@ export class VrDebugMenuTab implements DebugMenuTab {
     'Create the editor view ready for a headset at page load (applies after a reload). Helps PC VR (SteamVR) show the first frame; may wake the VR runtime when the editor opens.',
     () => this.xrReadyClick(),
   );
+  private readonly safeButtons: Record<VrSafeStartMode, HTMLButtonElement> = {
+    three: vrDebugMenuButton(
+      '',
+      'Minimal headset session to find a headset problem: three.js draws the scene, nothing else runs (no workbench, warm-up, hand tracking or layers; 75% eye buffer)',
+      () => this.safeClick('three'),
+    ),
+    raw: vrDebugMenuButton(
+      '',
+      'Plainest headset session: clears the view to a pulsing blue with plain WebGL, without three.js. If even this stays black, the problem lies in the browser or the VR runtime',
+      () => this.safeClick('raw'),
+    ),
+  };
   private unsubscribe: (() => void) | null = null;
 
   /**
@@ -211,6 +224,27 @@ export class VrDebugMenuTab implements DebugMenuTab {
     ];
   }
 
+  /** Labels and enables the safe start buttons for the current state. */
+  private safeButtonsRefresh(): void {
+    const running = this.system.safe.getMode();
+    const labels: Record<VrSafeStartMode, string> = { three: 'Safe VR Start', raw: 'Raw WebXR Test' };
+    (['three', 'raw'] as const).forEach((mode) => {
+      const button = this.safeButtons[mode];
+      button.textContent = running === mode ? `Stop ${labels[mode]}` : labels[mode];
+      button.disabled = this.system.getState() !== 'idle' || (running !== null && running !== mode);
+    });
+  }
+
+  /**
+   * Starts or stops a safe session (inside the click, as browsers require).
+   *
+   * @param mode Safe start mode.
+   */
+  private safeClick(mode: VrSafeStartMode): void {
+    if (this.system.safe.getMode() === mode) this.system.safe.stop();
+    else void this.system.safe.start(mode);
+  }
+
   /** Switches the "VR-ready view" choice (applies after a reload). */
   private xrReadyClick(): void {
     webglXrReadySet(!webglXrReadyIsOn());
@@ -253,6 +287,7 @@ export class VrDebugMenuTab implements DebugMenuTab {
     this.vignetteButton.textContent = `Comfort Vignette: ${this.comfort.isVignetteOn() ? 'On' : 'Off'}`;
     this.moveButton.textContent = `Stick Walks: ${this.comfort.getMoveDirection() === 'hand' ? 'Where The Left Hand Points' : 'Where You Look'}`;
     this.armButton.textContent = `Full Arms: ${vrHandArmDebug.isFullArm ? 'On' : 'Off'}`;
+    this.safeButtonsRefresh();
     this.xrReadyButton.textContent = `VR-Ready View: ${webglXrReadyIsOn() ? 'On' : 'Off'} (after reload)`;
     vrDebugMenuRenderLabels(this.render.get()).forEach((label, index) => {
       const button = this.renderButtons[index + 1];
@@ -318,6 +353,8 @@ export class VrDebugMenuTab implements DebugMenuTab {
     const nodes: HTMLElement[] = [
       this.actionsBuild(),
       this.availabilityBuild(),
+      vrDebugMenuTitle('Find A Headset Problem'),
+      this.safeRowBuild(),
       this.comfortBuild(),
       vrDebugMenuTitle('Headset Render'),
       this.renderRowBuild(),
@@ -356,6 +393,18 @@ export class VrDebugMenuTab implements DebugMenuTab {
       void this.system.supportCheck();
     });
     row.append(this.toggleButton, this.simulateButton, recheck);
+    return row;
+  }
+
+  /**
+   * Builds the safe start row.
+   *
+   * @returns Row.
+   */
+  private safeRowBuild(): HTMLElement {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:2px 0 4px';
+    row.append(this.safeButtons.three, this.safeButtons.raw);
     return row;
   }
 

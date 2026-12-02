@@ -126,7 +126,7 @@ describe('VrXrFrameLoop', () => {
     loop.watchdogRestart();
     expect(clock.pending()).toBe(1);
     clock.fire();
-    expect(onStall).toHaveBeenCalledWith('no headset frame within 3 s');
+    expect(onStall).toHaveBeenCalledWith('no headset frame within 8 s');
   });
 
   it('waits a few rounds for a head pose, then stalls', () => {
