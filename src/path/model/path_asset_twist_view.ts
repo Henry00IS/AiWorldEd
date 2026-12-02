@@ -17,6 +17,12 @@ const PATH_ASSET_TWIST_COIL_MIN = 0.5;
  */
 export const PATH_ASSET_TWIST_COIL_RADIUS = 0.4;
 
+/**
+ * Coil points per twist step of the path, so a coil reads as round even where
+ * the path is seen end on.
+ */
+export const PATH_ASSET_TWIST_COIL_REFINE = 3;
+
 /** The up line of one point: which way its twisted up side faces. */
 export interface PathAssetTwistUp {
   /** Point index. */
@@ -158,11 +164,51 @@ function pathAssetTwistCoils(
     const indices = Array.from({ length: end - at[stretch]! + 1 }, (_, step) => (at[stretch]! + step) % count);
     const centres = indices.map((index) => samples.points[index]!.clone());
     const wide = size > 0 ? radius * Math.min(1, pathAssetTwistLength(centres) / 4 / size) : 0;
-    const points = indices.map((index, step) =>
-      samples.twisted[index]!.clone().multiplyScalar(wide).add(centres[step]!),
-    );
-    return [{ stretch, points, centres, turns: change / 360 }];
+    const offsets = indices.map((index) => samples.twisted[index]!.clone().multiplyScalar(wide));
+    return [{ stretch, ...pathAssetTwistCoilRefine(offsets, centres), turns: change / 360 }];
   });
+}
+
+/**
+ * Returns a coil with points drawn between its samples, turning evenly from one
+ * to the next, so its loops read as round.
+ *
+ * @param offsets Way and distance of each sample from its centre.
+ * @param centres Centre of each sample.
+ * @returns Coil points and their centres.
+ */
+function pathAssetTwistCoilRefine(
+  offsets: readonly THREE.Vector3[],
+  centres: readonly THREE.Vector3[],
+): Pick<PathAssetTwistCoil, 'points' | 'centres'> {
+  const points: THREE.Vector3[] = [];
+  const middles: THREE.Vector3[] = [];
+  offsets.forEach((offset, index) => {
+    const next = index + 1 < offsets.length ? index + 1 : index;
+    const steps = next === index ? 1 : PATH_ASSET_TWIST_COIL_REFINE;
+    for (let step = 0; step < steps; step++) {
+      const part = step / PATH_ASSET_TWIST_COIL_REFINE;
+      const centre = centres[index]!.clone().lerp(centres[next]!, part);
+      points.push(pathAssetTwistCoilBetween(offset, offsets[next]!, part).add(centre));
+      middles.push(centre);
+    }
+  });
+  return { points, centres: middles };
+}
+
+/**
+ * Returns an offset part of the way from one coil offset to the next, turning
+ * between them and keeping the distance between theirs.
+ *
+ * @param from First offset.
+ * @param to Next offset.
+ * @param part How far along, 0 to 1.
+ * @returns Offset.
+ */
+function pathAssetTwistCoilBetween(from: THREE.Vector3, to: THREE.Vector3, part: number): THREE.Vector3 {
+  const length = from.length() + (to.length() - from.length()) * part;
+  const mixed = from.clone().lerp(to, part);
+  return mixed.lengthSq() > 1e-18 ? mixed.setLength(length) : from.clone();
 }
 
 /**

@@ -51,29 +51,47 @@ Every change goes through the generator's input values, so it can be undone and 
 
 ## Path tools
 
-While a path is selected, a bar of path tools floats at the bottom of the view under the pointer: click a point or the line of a stretch of a script's path, or select a Path object. Selecting anything else hides it. Most tools act on the selected points and stretches, or on the whole path when nothing on it is selected, and each click is one undo step.
+While a path is selected, a bar of path tools floats at the bottom of the view under the pointer: click a point or the line of a stretch of a script's path, or select a Path object. Selecting anything else hides it. Most tools act on the selected points and stretches, or on the whole path when nothing on it is selected, and each click is one undo step. Hover a tool to see its name, its key and what it does; a tool that cannot act right now is faded.
 
 | Tool                                          | What it does                                                                                                                                |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Add**                                       | Adds a point after the selected point: halfway along the next stretch, or past the end of an open path by as much as the last stretch.      |
+| **Add Point**                                 | Adds a point after the selected point: halfway along the next stretch, or past the end of an open path by as much as the last stretch.      |
 | **Subdivide**                                 | Adds a point halfway along each selected stretch (or the stretches either side of a selected point), keeping the shape exactly.             |
-| **Delete**                                    | Removes the selected points.                                                                                                                |
+| **Delete Points**                             | Removes the selected points.                                                                                                                |
 | **Straight**, **Smooth**, **Bezier**, **Arc** | Gives the stretches that kind; the lit one is the kind they all share. **Straight** makes a sharp corner at a point, **Smooth** a soft one. |
 | **Closed**                                    | Joins the last point back to the first, or opens the path again. A path needs three points to close.                                        |
 | **Reverse**                                   | Runs the path the other way; the line stays where it is.                                                                                    |
 | **−45°**, **Twist**, **+45°**                 | Twists the path; see below. Click the twist shown between them to take it off.                                                              |
 
+### Keys
+
+While the path tools show, these keys run them; each is one undo step. **Settings > Keyboard** lists them too.
+
+| Key                       | Does                                         |
+| ------------------------- | -------------------------------------------- |
+| **E**                     | Add Point                                    |
+| **K**                     | Subdivide                                    |
+| **Del**                   | Delete Points                                |
+| **Shift+1** … **Shift+4** | Straight, Smooth, Bezier, Arc                |
+| **C**                     | Closed                                       |
+| **Shift+R**               | Reverse                                      |
+| **[** / **]**             | Twist −45° / +45°                            |
+| **Shift+[** / **Shift+]** | Twist −15° / +15°                            |
+| **Alt+T**                 | Take the twist off                           |
+| **Ctrl+A** / **Alt+A**    | Select every point of the path / select none |
+
 ## Twist
 
 Every point of a path has a **twist**: how far whatever follows the path, such as the profile of **Sweep Along Path**, turns about the path at that point. Positive twists turn counter-clockwise seen looking back along the path. Between two points the twist blends evenly, so a stretch from 0° to 720° makes two full turns, like a corkscrew; the stretch is drawn in enough steps for every turn to show.
 
-- **See it**: a twisted path shows an amber line from each point toward the way its up side faces, and an amber coil round every stretch whose twist changes, one loop per full turn, so several turns read as a corkscrew. A selected point shows its line even without a twist.
-- **Drag it**: drag the dot on the tip of a selected point's line to twist every selected point. Go round the point to turn it, as many full turns as you like; when the path runs across the view, push the tip along instead. The twist snaps by the rotation step while grid snapping is on (hold **Shift** for the other way), **Esc** takes the drag back, and one drag is one undo step.
+- **See it**: a twisted path shows a violet line from each point toward the way its up side faces, and a violet coil round every stretch whose twist changes, one loop per full turn, so several turns read as a corkscrew. The near side of a coil is drawn bright and the far side faint, so its winding reads in every view; a stretch of a whole turn or more is labelled with its turns, such as **9 turns**. A coil is narrower round a short stretch, so its loops stay apart. A selected point shows its line even without a twist, with a diamond on its tip.
+- **Drag it**: drag the diamond on the tip of a selected point's line to twist every selected point. Go round the point to turn it, as many full turns as you like; when the path runs across the view, push the tip along instead. The twist snaps by the rotation step while grid snapping is on (hold **Shift** for the other way), **Esc** takes the drag back, and one drag is one undo step.
 - **Type it**: the inspector's **Twist** row shows the twist of the selected points, or a dash where they differ; a typed twist goes to all of them.
-- **Step it**: the **−45°** and **+45°** path tools turn the selected points, or the whole path, by 45°.
+- **Step it**: the **−45°** and **+45°** path tools, or **[** and **]**, turn the selected points, or the whole path, by 45°; with **Shift** they turn by 15°.
 - A point can twist up to 3600° (ten turns) either way.
 - A script reads the twists as the path's **Tilts**, as if **Set Tilt** had set them, and **Sweep Along Path** adds its own **Twist** on top.
 - A path with no twist is stored exactly as before.
+- Online, dragging a point, handle or twist holds the object for you, as dragging a gizmo does; if someone else already holds it, the drag is taken back.
 
 ## Stretch kinds
 
