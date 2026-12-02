@@ -664,13 +664,17 @@ export class SolidResultBuffer {
       return;
     }
     const patchedIds = new Set(written.map((entry) => entry.range.brushId));
+    const regions = this.surfaceRegions;
     let writeIndex = 0;
-    for (const region of this.surfaceRegions) {
+    // Indexed loop: an iterator over the whole region list allocates a result
+    // object per region on every patch, which is a lot of garbage per frame.
+    for (let readIndex = 0; readIndex < regions.length; readIndex++) {
+      const region = regions[readIndex]!;
       if (patchedIds.has(region.brushId)) continue;
-      this.surfaceRegions[writeIndex] = region;
+      regions[writeIndex] = region;
       writeIndex += 1;
     }
-    this.surfaceRegions.length = writeIndex;
+    regions.length = writeIndex;
     for (const { range, chunk } of written) {
       this.pushChunkRegions(chunk, range.triangleStart);
     }
