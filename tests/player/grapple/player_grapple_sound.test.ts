@@ -29,6 +29,22 @@ describe('PlayerGrappleSound', () => {
     sound.dispose();
   });
 
+  it('builds its output silently when warmed, so the first hook only plays', () => {
+    const audio = fakeAudio();
+    const sound = new PlayerGrappleSound(() => audio.context);
+    sound.warm();
+    const output = audio.nodes.find((node) => node.kind === 'gain' && node.connectedTo.includes(audio.destination));
+    expect(output).toBeDefined();
+    expect(audio.nodes.some((node) => node.kind === 'oscillator')).toBe(false);
+    const nodesBefore = audio.nodes.length;
+    sound.hook();
+    expect(
+      audio.nodes.filter((node) => node.kind === 'gain' && node.connectedTo.includes(audio.destination)),
+    ).toHaveLength(1);
+    expect(audio.nodes.length).toBeGreaterThan(nodesBefore);
+    sound.dispose();
+  });
+
   it('places a remote beam smoothly in the world and ignores a non-finite hand', () => {
     const audio = fakeAudio();
     const sound = new PlayerGrappleSound(() => audio.context, PLAYER_GRAPPLE_VOLUME.others, true);

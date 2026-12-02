@@ -124,6 +124,18 @@ export class PlayerGrapple implements PlayerBodyPull {
   }
 
   /**
+   * Gets the first shot ready without firing: the sound output and room, and
+   * one collision query along the given aim.
+   *
+   * @param origin Aim origin.
+   * @param forward Unit aim direction.
+   */
+  warm(origin: THREE.Vector3, forward: THREE.Vector3): void {
+    this.sound.warm();
+    this.world.raycastNearest(origin, forward, PLAYER_GRAPPLE_RANGE_METERS);
+  }
+
+  /**
    * Returns whether a shot from the middle of the view would hook (lights the
    * crosshair).
    *

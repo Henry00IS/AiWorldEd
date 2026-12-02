@@ -22,7 +22,9 @@ export class VrGrappleFeature implements VrFeature {
   private readonly direction = new THREE.Vector3();
 
   /**
-   * Creates the beam and hooks its pull into the body.
+   * Creates the beam, hooks its pull into the body and gets the first shot
+   * ready (sound path, room and a collision query), so firing it does not stall
+   * a headset frame.
    *
    * @param world Level collision.
    * @param body VR body.
@@ -39,6 +41,7 @@ export class VrGrappleFeature implements VrFeature {
       missEnd ? balls.grappleMiss(missEnd) : balls.setGrapple(anchor),
     );
     body.body.setPull(this.grapple);
+    this.grapple.warm(this.origin, this.direction.set(0, 0, -1));
   }
 
   /** @inheritdoc */

@@ -85,6 +85,17 @@ export class PlayerGrappleSound {
     });
   }
 
+  /**
+   * Builds the output path and samples the room ahead of the first shot,
+   * without a sound, so the first hook does not pay for them.
+   */
+  warm(): void {
+    const context = this.context();
+    if (!context) return;
+    this.roomApply();
+    this.outputFor(context);
+  }
+
   /** Zaps and starts the hum (the beam hooked). */
   hook(): void {
     const context = this.context();
