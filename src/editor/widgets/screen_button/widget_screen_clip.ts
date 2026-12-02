@@ -1,5 +1,6 @@
 import { Vector3, Vector4 } from 'three';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
+import { widgetScreenRect } from './widget_screen_rect.js';
 
 /** A line on screen in client coordinates. */
 export interface WidgetScreenSegment {
@@ -28,11 +29,38 @@ export function widgetScreenClip(
   to: Vector3,
   pane: EditorViewportPickContext,
 ): WidgetScreenSegment | null {
-  const start = widgetScreenClipSpace(from, pane);
-  const end = widgetScreenClipSpace(to, pane);
+  const rect = widgetScreenRect(pane.pickElement);
+  return widgetScreenClipSegment(widgetScreenClipSpace(from, pane), widgetScreenClipSpace(to, pane), rect);
+}
+
+/**
+ * Projects the parts of a line through many scene points that are in a pane's
+ * view, one step after another, each point projected once.
+ *
+ * @param points World points in order.
+ * @param pane Pane camera and pick surface.
+ * @returns Client segment of each step, or null where no part is in view.
+ */
+export function widgetScreenClipPolyline(
+  points: readonly Vector3[],
+  pane: EditorViewportPickContext,
+): (WidgetScreenSegment | null)[] {
+  const rect = widgetScreenRect(pane.pickElement);
+  const clip = points.map((point) => widgetScreenClipSpace(point, pane));
+  return clip.slice(1).map((end, index) => widgetScreenClipSegment(clip[index]!, end, rect));
+}
+
+/**
+ * Returns the in-view part of a clip-space line in client coordinates.
+ *
+ * @param start Clip start.
+ * @param end Clip end.
+ * @param rect Pane rectangle.
+ * @returns Client segment, or null when no part is in view.
+ */
+function widgetScreenClipSegment(start: Vector4, end: Vector4, rect: DOMRect): WidgetScreenSegment | null {
   const range = widgetScreenClipRange(start, end);
   if (!range) return null;
-  const rect = pane.pickElement.getBoundingClientRect();
   const client = (part: number): [number, number] => {
     const at = start.clone().lerp(end, part);
     return [rect.left + ((at.x / at.w + 1) / 2) * rect.width, rect.top + ((1 - at.y / at.w) / 2) * rect.height];

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Widget } from '@/editor/widgets/widget.js';
 import { WidgetScreenElements } from '@/editor/widgets/screen_button/widget_screen_elements.js';
+import { widgetScreenPass } from '@/editor/widgets/screen_button/widget_screen_rect.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
 import { pathAssetPointInsert } from '@/path/model/path_asset_edit.js';
@@ -57,6 +58,20 @@ import { GeneratorPathTwistDrag } from './generator_path_twist_drag.js';
 /** Pointer travel in pixels below which a press and release is a still click. */
 const GENERATOR_PATH_STILL_PX = 2;
 
+/** Cursor over what can be dragged on a path, as over the aim arrows. */
+const GENERATOR_PATH_HOVER_CURSORS: Readonly<Partial<Record<string, string>>> = {
+  point: 'move',
+  handle: 'move',
+  twist: 'grab',
+};
+
+/** Cursor while dragging part of a path. */
+const GENERATOR_PATH_DRAG_CURSORS: Readonly<Partial<Record<string, string>>> = {
+  points: 'move',
+  handle: 'move',
+  twist: 'grabbing',
+};
+
 /** What a press decides at once; the rest of a grab follows from the pointer. */
 type GeneratorPathPress = Omit<GeneratorPathGrab, 'mode' | 'x' | 'y' | 'moved' | 'axis'>;
 
@@ -99,7 +114,16 @@ export class GeneratorPathWidget extends Widget {
 
   /** Draws every path of this frame, with its twist, and hides the rest. */
   override onRender(): void {
-    const host = this.host();
+    widgetScreenPass(() => this.draw(this.host()));
+  }
+
+  /**
+   * Draws every path of the edited object in every pane, with its twist, and
+   * the cursor over what can be dragged.
+   *
+   * @param host Edit host, or null outside the editor.
+   */
+  private draw(host: GeneratorEditHost | null): void {
     const shown = new Set<HTMLElement>();
     for (const pane of host?.panes() ?? [])
       for (const path of host?.paths() ?? []) {
@@ -108,6 +132,27 @@ export class GeneratorPathWidget extends Widget {
       }
     generatorPathTwistLabelsSpread(shown);
     this.hideOthers(shown);
+    if (host) this.cursorShow(host);
+  }
+
+  /**
+   * Shows the move cursor over a point or handle and a hand over a twist tip,
+   * and keeps it while one is dragged.
+   *
+   * @param host Edit host.
+   */
+  private cursorShow(host: GeneratorEditHost): void {
+    const editor = this.editor;
+    if (!editor) return;
+    const grab = this.grab;
+    if (grab) {
+      const cursor = grab.moved || grab.kind === 'twist' ? GENERATOR_PATH_DRAG_CURSORS[grab.kind] : undefined;
+      if (cursor) editor.setMouseCursor(cursor, grab.pane.pickElement);
+      return;
+    }
+    const hit = generatorPathHit(host, editor.lastPointerClientX, editor.lastPointerClientY, false);
+    const cursor = hit ? GENERATOR_PATH_HOVER_CURSORS[hit.kind] : undefined;
+    if (hit && cursor) editor.setMouseCursor(cursor, hit.pane.pickElement);
   }
 
   /**

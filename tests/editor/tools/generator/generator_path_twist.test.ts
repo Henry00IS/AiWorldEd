@@ -153,6 +153,26 @@ describe('Twist in the scene', () => {
     expect(host.changeEnd).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a move cursor over a point, a hand over the twist tip and a closed hand while twisting', async () => {
+    const { editor, pick: surface } = await pathSetup();
+    const cursorAt = (x: number, y: number): string | undefined => {
+      [editor.lastPointerClientX, editor.lastPointerClientY] = [x, y];
+      editor.onRepaint();
+      managerMouseCursor.update();
+      return surface?.style.cursor;
+    };
+    expect(cursorAt(150, 50)).toBe('move');
+    expect(cursorAt(125, 90)).toBe('');
+    pick(editor, [1]);
+    expect(cursorAt(150, 37.5)).toBe('grab');
+    drag(editor, [150, 37.5], [150, 20]);
+    editor.onRepaint();
+    managerMouseCursor.update();
+    expect(surface?.style.cursor).toBe('grabbing');
+    editor.onGlobalMouseUp(0);
+    expect(cursorAt(10, 10)).toBe('');
+  });
+
   it('takes a twist back with Escape', async () => {
     const { editor, host } = await pathSetup();
     pick(editor, [1]);

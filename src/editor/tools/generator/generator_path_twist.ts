@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { WidgetScreenElements } from '@/editor/widgets/screen_button/widget_screen_elements.js';
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
-import type { GeneratorPathCoilLayer } from './generator_path_coil_layer.js';
+import type { GeneratorPathCoilLayer, GeneratorPathCoilWorld } from './generator_path_coil_layer.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
 import { pathEditSelected } from '@/path/edit/path_edit_selection.js';
@@ -132,8 +132,7 @@ function generatorPathTwistCoilDraw(
   coil: PathAssetTwistCoil,
   shown: Set<HTMLElement>,
 ): void {
-  const points = coil.points.map((point) => point.clone().applyMatrix4(path.frame));
-  const centres = coil.centres.map((centre) => centre.clone().applyMatrix4(path.frame));
+  const { points, centres } = generatorPathTwistCoilWorld(coil, path.frame);
   layers.coils.draw(pane, `${path.key}:c${coil.stretch}`, { points, centres }, GENERATOR_PATH_TWIST_COLOR);
   if (Math.abs(coil.turns) < GENERATOR_PATH_TWIST_LABEL_TURNS) return;
   const middle = Math.floor(points.length / 2);
@@ -141,6 +140,30 @@ function generatorPathTwistCoilDraw(
   const label = layers.labels.place(pane, `${path.key}:l${coil.stretch}`, at.add(centres[middle]!));
   label.textContent = generatorPathTwistTurnsText(coil.turns);
   shown.add(label);
+}
+
+/** World points of each coil, kept while its object stays where it is. */
+const GENERATOR_PATH_TWIST_WORLDS = new WeakMap<
+  PathAssetTwistCoil,
+  { frame: THREE.Matrix4; world: GeneratorPathCoilWorld }
+>();
+
+/**
+ * Returns a coil in the world, worked out again only once its object moves.
+ *
+ * @param coil Coil in the path's own coordinates.
+ * @param frame Matrix from the path's coordinates to the world.
+ * @returns Coil in the world.
+ */
+function generatorPathTwistCoilWorld(coil: PathAssetTwistCoil, frame: THREE.Matrix4): GeneratorPathCoilWorld {
+  const known = GENERATOR_PATH_TWIST_WORLDS.get(coil);
+  if (known?.frame.equals(frame)) return known.world;
+  const world = {
+    points: coil.points.map((point) => point.clone().applyMatrix4(frame)),
+    centres: coil.centres.map((centre) => centre.clone().applyMatrix4(frame)),
+  };
+  GENERATOR_PATH_TWIST_WORLDS.set(coil, { frame: frame.clone(), world });
+  return world;
 }
 
 /**

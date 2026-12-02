@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { widgetScreenClip } from '@/editor/widgets/screen_button/widget_screen_clip.js';
+import { widgetScreenClipPolyline } from '@/editor/widgets/screen_button/widget_screen_clip.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 
 /** A coil in the world: its points and the path points they wind round. */
@@ -118,6 +118,27 @@ export class GeneratorPathCoilLayer {
   }
 }
 
+/** Gives the way from a point toward the camera of a pane. */
+type GeneratorPathCoilToward = (point: THREE.Vector3) => THREE.Vector3;
+
+/**
+ * Returns the way toward the camera of a pane from any point: the same way
+ * everywhere in an orthographic view, toward the eye in a perspective one.
+ *
+ * @param pane Pane.
+ * @returns Way from a point; the vector is reused between calls.
+ */
+function generatorPathCoilToward(pane: EditorViewportPickContext): GeneratorPathCoilToward {
+  const camera = pane.camera;
+  if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+    const way = camera.getWorldDirection(new THREE.Vector3()).negate();
+    return () => way;
+  }
+  const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+  const way = new THREE.Vector3();
+  return (point) => way.subVectors(eye, point);
+}
+
 /**
  * Returns whether a coil point faces the camera of a pane: whether it lies on
  * the near side of the path point it winds round.
@@ -132,11 +153,7 @@ export function generatorPathCoilFacing(
   centre: THREE.Vector3,
   offset: THREE.Vector3,
 ): boolean {
-  const camera = pane.camera;
-  const toward = (camera as THREE.OrthographicCamera).isOrthographicCamera
-    ? camera.getWorldDirection(new THREE.Vector3()).negate()
-    : new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld).sub(centre);
-  return offset.dot(toward) >= 0;
+  return offset.dot(generatorPathCoilToward(pane)(centre)) >= 0;
 }
 
 /**
@@ -153,39 +170,45 @@ export function generatorPathCoilStrokes(
 ): GeneratorPathCoilStrokes {
   const parts = { front: [] as string[], back: [] as string[] };
   const ends: { front: [number, number] | null; back: [number, number] | null } = { front: null, back: null };
-  for (let index = 0; index + 1 < coil.points.length; index++) {
-    const side = generatorPathCoilStepSide(pane, coil, index);
-    const segment = widgetScreenClip(coil.points[index]!, coil.points[index + 1]!, pane);
-    if (!segment) continue;
+  const toward = generatorPathCoilToward(pane);
+  widgetScreenClipPolyline(coil.points, pane).forEach((segment, index) => {
+    if (!segment) return;
+    const side = generatorPathCoilStepSide(toward, coil, index);
     const last = ends[side];
     const joined = last !== null && Math.abs(last[0] - segment.x0) < 0.5 && Math.abs(last[1] - segment.y0) < 0.5;
     const start = joined ? '' : `M${generatorPathCoilNumber(segment.x0)} ${generatorPathCoilNumber(segment.y0)}`;
     parts[side].push(`${start}L${generatorPathCoilNumber(segment.x1)} ${generatorPathCoilNumber(segment.y1)}`);
     ends[side] = [segment.x1, segment.y1];
-  }
+  });
   return { front: parts.front.join(''), back: parts.back.join('') };
 }
+
+/** Middle of a coil step's path points, reused between steps. */
+const GENERATOR_PATH_COIL_CENTRE = new THREE.Vector3();
+
+/** Middle of a coil step, reused between steps. */
+const GENERATOR_PATH_COIL_MIDDLE = new THREE.Vector3();
 
 /**
  * Returns whether one step of a coil is in front of its path or behind it.
  *
- * @param pane Pane.
+ * @param toward Way toward the camera.
  * @param coil Coil in the world.
  * @param index Index of the step's first point.
  * @returns Side.
  */
 function generatorPathCoilStepSide(
-  pane: EditorViewportPickContext,
+  toward: GeneratorPathCoilToward,
   coil: GeneratorPathCoilWorld,
   index: number,
 ): 'front' | 'back' {
-  const centre = coil.centres[index]!.clone()
-    .add(coil.centres[index + 1]!)
-    .multiplyScalar(0.5);
-  const point = coil.points[index]!.clone()
-    .add(coil.points[index + 1]!)
-    .multiplyScalar(0.5);
-  return generatorPathCoilFacing(pane, centre, point.sub(centre)) ? 'front' : 'back';
+  const centre = GENERATOR_PATH_COIL_CENTRE.addVectors(coil.centres[index]!, coil.centres[index + 1]!).multiplyScalar(
+    0.5,
+  );
+  const middle = GENERATOR_PATH_COIL_MIDDLE.addVectors(coil.points[index]!, coil.points[index + 1]!).multiplyScalar(
+    0.5,
+  );
+  return middle.sub(centre).dot(toward(centre)) >= 0 ? 'front' : 'back';
 }
 
 /**

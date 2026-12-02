@@ -151,9 +151,15 @@ function generatorPathHandlesDraw(
  * @param host Edit host.
  * @param x Client X.
  * @param y Client Y.
+ * @param lines Whether a stretch's line counts, true by default.
  * @returns Target, or null.
  */
-export function generatorPathHit(host: GeneratorEditHost, x: number, y: number): GeneratorPathTarget | null {
+export function generatorPathHit(
+  host: GeneratorEditHost,
+  x: number,
+  y: number,
+  lines = true,
+): GeneratorPathTarget | null {
   let best: { target: GeneratorPathTarget; distance: number } | null = null;
   for (const pane of host.panes()) {
     for (const target of generatorPathTargets(host.paths(), pane)) {
@@ -163,7 +169,7 @@ export function generatorPathHit(host: GeneratorEditHost, x: number, y: number):
         best = { target, distance };
     }
   }
-  return best?.target ?? generatorPathLineHit(host, x, y);
+  return best?.target ?? (lines ? generatorPathLineHit(host, x, y) : null);
 }
 
 /**
