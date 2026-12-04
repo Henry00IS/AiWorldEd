@@ -31,7 +31,12 @@ import {
   type ImageManagerSlot,
 } from './image_manager_entry.js';
 import { ImageManagerHandle } from './image_manager_handle.js';
-import { imageManagerThumbnailImageEnsure, imageManagerThumbnailImageFree } from './image_manager_thumbnail_image.js';
+import { ImageManagerReadQueue } from './image_manager_read_queue.js';
+import {
+  imageManagerThumbnailBytes,
+  imageManagerThumbnailImageEnsure,
+  imageManagerThumbnailImageFree,
+} from './image_manager_thumbnail_image.js';
 
 export { ImageManagerHandle } from './image_manager_handle.js';
 
@@ -101,6 +106,7 @@ export class ManagerImage {
   private readonly contexts: () => number;
   private readonly schedule: (callback: () => void, ms: number) => unknown;
   private readonly warnLeaks: boolean;
+  private readonly reads = new ImageManagerReadQueue();
   private sweepPending = false;
   private evictions = 0;
   readonly ramBudgetBytes: number;
@@ -457,12 +463,14 @@ export class ManagerImage {
   }
 
   /**
-   * A level lost its last user: a remote full fetch nobody waits for is
-   * cancelled (it is large), and a remote full image is dropped after a while
-   * unused (see {@link IMAGE_MANAGER_REMOTE_FULL_UNUSED_MS}). A thumbnail fetch
-   * is left to finish: a virtual grid releases and reclaims tiles quickly, and
-   * the slot (the image, not a particular handle) still notifies whoever waits
-   * or claims it next.
+   * A level lost its last user: the decoded pixels of a thumbnail are freed
+   * (its small file stays and is decoded again when needed). A remote full
+   * fetch nobody waits for is cancelled (it is large), and a remote full image
+   * is dropped after a while unused (see
+   * {@link IMAGE_MANAGER_REMOTE_FULL_UNUSED_MS}). A thumbnail fetch is left to
+   * finish: a virtual grid releases and reclaims tiles quickly, and the slot
+   * (the image, not a particular handle) still notifies whoever waits or claims
+   * it next.
    *
    * @param entry Entry.
    * @param full True for the full level, false for the thumbnail.
@@ -476,7 +484,22 @@ export class ManagerImage {
         abort.abort();
       }
       if (entry.source?.remote !== undefined) this.sweepSchedule();
-    }
+    } else this.thumbnailPixelsFree(entry);
+  }
+
+  /**
+   * Frees a thumbnail's decoded pixels unless another image showing the same
+   * thumbnail is in use.
+   *
+   * @param entry Entry nobody uses the thumbnail of.
+   */
+  private thumbnailPixelsFree(entry: ImageManagerEntry): void {
+    const thumbnail = entry.thumbnail.value;
+    if (thumbnail?.image === undefined) return;
+    const sharing = [...this.entries.values()].filter((other) => other.thumbnail.value === thumbnail);
+    if (sharing.some((other) => other.thumbnail.users > 0)) return;
+    imageManagerThumbnailImageFree(thumbnail);
+    sharing.forEach((other) => (other.thumbnail.bytes = imageManagerThumbnailBytes(thumbnail)));
   }
 
   /**
@@ -499,24 +522,26 @@ export class ManagerImage {
     const slot = entry.full;
     if (source === null) return this.slotSettle(slot, null, 'failed');
     slot.state = 'loading';
-    if (source.remote !== undefined && source.blob.size === 0) return this.fullStartRemote(entry, source.remote);
+    const { remote, read } = source;
+    if (source.blob.size === 0 && remote !== undefined)
+      return this.fullStartFetch(entry, (signal) => remote.full(signal));
+    if (source.blob.size === 0 && read !== undefined) return this.fullStartFetch(entry, read);
     this.fullLoad(source, (image) => this.fullFinish(entry, image));
   }
 
   /**
-   * Fetches a remote image's file, decodes it and lets go of the file: only the
-   * decoded image is kept, and once that is dropped the file is fetched again
-   * on the next claim.
+   * Fetches an image's file (from a room owner or from disk), decodes it and
+   * lets go of the file: only the decoded image is kept, and once that is
+   * dropped the file is fetched again on the next claim.
    *
    * @param entry Entry (its full level is loading).
-   * @param remote Where the file comes from.
+   * @param fetch Fetches the file.
    */
-  private fullStartRemote(entry: ImageManagerEntry, remote: ImageManagerRemote): void {
+  private fullStartFetch(entry: ImageManagerEntry, fetch: (signal: AbortSignal) => Promise<Blob | null>): void {
     const slot = entry.full;
     const abort = new AbortController();
     slot.abort = abort;
-    void remote
-      .full(abort.signal)
+    void fetch(abort.signal)
       .catch(() => null)
       .then((blob) => {
         if (slot.abort !== abort) return;
@@ -576,7 +601,7 @@ export class ManagerImage {
     slot.state = 'loading';
     if (source.remote !== undefined && source.blob.size === 0) return this.thumbnailStartRemote(entry, source.remote);
     const full = entry.full.state === 'ready' ? this.acquireFull(entry.key) : null;
-    void this.thumbnailMake(source.blob, full?.value ?? null)
+    void this.thumbnailFromSource(entry, source, full?.value ?? null)
       .catch(() => null)
       .then(async (thumbnail) => {
         full?.release();
@@ -588,6 +613,31 @@ export class ManagerImage {
         }
         this.thumbnailSettle(entry, thumbnail);
       });
+  }
+
+  /**
+   * Makes a thumbnail from the full image or the file; a file not kept in
+   * memory is read for it, a few at a time, and let go of again.
+   *
+   * @param entry Entry (its thumbnail is loading).
+   * @param source Its source.
+   * @param full Full image when it is loaded.
+   * @returns Thumbnail, or null.
+   */
+  private thumbnailFromSource(
+    entry: ImageManagerEntry,
+    source: ImageManagerSource,
+    full: ImageManagerFullImage | null,
+  ): Promise<ImageManagerThumbnail | null> {
+    const read = source.read;
+    if (full !== null || source.blob.size > 0 || read === undefined) return this.thumbnailMake(source.blob, full);
+    return this.reads.run(
+      async () => {
+        const file = await read();
+        return file === null ? null : this.thumbnailMake(file, null);
+      },
+      () => entry.thumbnail.users > 0,
+    );
   }
 
   /**
@@ -625,7 +675,7 @@ export class ManagerImage {
   private thumbnailSettle(entry: ImageManagerEntry, thumbnail: ImageManagerThumbnail | null): void {
     const slot = entry.thumbnail;
     if (thumbnail !== null) {
-      slot.bytes = thumbnail.blob.size;
+      slot.bytes = imageManagerThumbnailBytes(thumbnail);
       if (entry.width === 0) {
         entry.width = thumbnail.sourceWidth;
         entry.height = thumbnail.sourceHeight;
@@ -675,7 +725,7 @@ export class ManagerImage {
     });
     let bytes = 0;
     this.thumbnailsByHash.forEach(({ thumbnail }) => {
-      if (!held.has(thumbnail.blob)) bytes += thumbnail.blob.size;
+      if (!held.has(thumbnail.blob)) bytes += imageManagerThumbnailBytes(thumbnail);
     });
     return bytes;
   }
@@ -798,8 +848,11 @@ export class ManagerImage {
       if (held.has(cached.thumbnail.blob)) return;
       candidates.push({
         lastUsedMs: cached.lastUsedMs,
-        bytes: cached.thumbnail.blob.size,
-        drop: () => this.thumbnailsByHash.delete(hash),
+        bytes: imageManagerThumbnailBytes(cached.thumbnail),
+        drop: () => {
+          this.thumbnailsByHash.delete(hash);
+          imageManagerThumbnailImageFree(cached.thumbnail);
+        },
       });
     });
     return candidates;

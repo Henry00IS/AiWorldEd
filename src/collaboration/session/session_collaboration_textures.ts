@@ -2,7 +2,11 @@ import type { NodeCollaborationState } from '@/collaboration/scene/node_collabor
 import type { SessionCollaborationTransport } from '@/collaboration/session/session_collaboration_types.js';
 import type { StreamCollaborationIncoming } from '@/collaboration/net/stream_collaboration_receiver.js';
 import type { StreamCollaborationSender } from '@/collaboration/net/stream_collaboration_sender.js';
-import { createTextureBrowserEntry, type TextureBrowserEntry } from '@/texture/library/texture_browser_entry.js';
+import {
+  createTextureBrowserEntry,
+  textureBrowserEntryFile,
+  type TextureBrowserEntry,
+} from '@/texture/library/texture_browser_entry.js';
 import { isDefaultCheckerTextureId } from '@/texture/library/texture_id.js';
 import type { TextureLibrary } from '@/texture/library/texture_library.js';
 import { getTextureMapCache } from '@/texture/library/texture_map_cache.js';
@@ -563,7 +567,9 @@ export class TexturesCollaborationSession {
    * @returns Bytes and content tag, or null when the file cannot be sent.
    */
   private async serveRead(entry: TextureBrowserEntry): Promise<{ bytes: Uint8Array; tag: string } | null> {
-    const bytes = await entry.sourceFile.arrayBuffer().catch(() => null);
+    const bytes = await textureBrowserEntryFile(entry)
+      .then((file) => file.arrayBuffer())
+      .catch(() => null);
     if (bytes === null || bytes.byteLength === 0 || bytes.byteLength > this.transport.limits.assetBytes) return null;
     return { bytes: new Uint8Array(bytes), tag: await bytesDigest(bytes) };
   }

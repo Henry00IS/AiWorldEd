@@ -59,14 +59,25 @@ export class ProjectTextureHashes {
     if (cached !== undefined && cached.size === record.size && cached.lastModified === record.lastModified)
       return cached.sha256;
     try {
-      const bytes = new Uint8Array(await (file ?? (await this.fileSystem.fileRead(record.path))).arrayBuffer());
-      const sha256 = await sha256Hex(bytes);
+      const sha256 = await this.compute(record.path, file);
       cache[record.path] = { size: record.size, lastModified: record.lastModified, sha256 };
       this.dirty = true;
       return sha256;
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Hashes a file, without loading it where the file system can.
+   *
+   * @param path File path.
+   * @param file The file when already read.
+   * @returns SHA-256 hex.
+   */
+  private async compute(path: string, file?: Blob): Promise<string> {
+    if (this.fileSystem.fileHash !== undefined) return this.fileSystem.fileHash(path);
+    return sha256Hex(new Uint8Array(await (file ?? (await this.fileSystem.fileRead(path))).arrayBuffer()));
   }
 
   /**

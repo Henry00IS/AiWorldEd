@@ -3,6 +3,9 @@ import type { ProjectFileSystemEntry } from '@/project/fs/project_file_system.js
 /** Largest file the desktop bridge reads or writes in one request. */
 export const PROJECT_DESKTOP_FILE_BYTES_MAXIMUM = 64 * 1024 * 1024;
 
+/** Response header carrying a served file's modification time. */
+export const PROJECT_DESKTOP_FILE_TIME_HEADER = 'X-File-Time';
+
 /** A project folder the desktop user picked. */
 export type ProjectDesktopRoot = {
   /** Absolute folder path; only folders the user picked are accepted. */
@@ -46,6 +49,8 @@ export type ProjectDesktopRequests = {
   projectLast: { params: undefined; response: ProjectDesktopRoot | null };
   projectList: { params: ProjectDesktopListParams; response: ProjectFileSystemEntry[] };
   projectRead: { params: ProjectDesktopPathParams; response: ProjectDesktopFile };
+  projectFileServer: { params: undefined; response: string | null };
+  projectHash: { params: ProjectDesktopPathParams; response: string };
   projectWrite: { params: ProjectDesktopWriteParams; response: void };
   projectRemove: { params: ProjectDesktopPathParams; response: void };
   projectRename: { params: ProjectDesktopRenameParams; response: void };
@@ -57,6 +62,9 @@ export interface ProjectDesktopBridge {
   last(): Promise<ProjectDesktopRoot | null>;
   list(params: ProjectDesktopListParams): Promise<ProjectFileSystemEntry[]>;
   read(params: ProjectDesktopPathParams): Promise<ProjectDesktopFile>;
+  /** Address project files can be read from as bytes, or null. */
+  fileServer(): Promise<string | null>;
+  hash(params: ProjectDesktopPathParams): Promise<string>;
   write(params: ProjectDesktopWriteParams): Promise<void>;
   remove(params: ProjectDesktopPathParams): Promise<void>;
   rename(params: ProjectDesktopRenameParams): Promise<void>;
@@ -69,6 +77,8 @@ export interface ProjectDesktopRpcClient {
     projectLast: () => Promise<ProjectDesktopRoot | null>;
     projectList: (params: ProjectDesktopListParams) => Promise<ProjectFileSystemEntry[]>;
     projectRead: (params: ProjectDesktopPathParams) => Promise<ProjectDesktopFile>;
+    projectFileServer: () => Promise<string | null>;
+    projectHash: (params: ProjectDesktopPathParams) => Promise<string>;
     projectWrite: (params: ProjectDesktopWriteParams) => Promise<void>;
     projectRemove: (params: ProjectDesktopPathParams) => Promise<void>;
     projectRename: (params: ProjectDesktopRenameParams) => Promise<void>;
@@ -93,6 +103,8 @@ export function createProjectDesktopBridge(rpc: ProjectDesktopRpcClient): Projec
     last: () => rpc.request.projectLast(),
     list: (params) => rpc.request.projectList(params),
     read: (params) => rpc.request.projectRead(params),
+    fileServer: () => rpc.request.projectFileServer(),
+    hash: (params) => rpc.request.projectHash(params),
     write: (params) => rpc.request.projectWrite(params),
     remove: (params) => rpc.request.projectRemove(params),
     rename: (params) => rpc.request.projectRename(params),

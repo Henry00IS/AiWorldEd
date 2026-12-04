@@ -10,6 +10,7 @@ import {
   projectDesktopBase64Encode,
 } from '@/project/desktop/project_file_system_desktop.js';
 import { ProjectScanner } from '@/project/scan/project_scanner.js';
+import { sha256Hex } from '@/utils/utils_sha256.js';
 
 let base = '';
 
@@ -47,6 +48,14 @@ describe('ProjectDesktopHost', () => {
     expect(await readFile(join(root, 'AiWorldEd/.Local/Autosave/s.json'), 'utf8')).toBe('{}');
     await host.remove({ root, path: 'AiWorldEd/.Local/Autosave/s.json' });
     expect(await host.list({ root, path: 'AiWorldEd/.Local/Autosave', extensions: [] })).toEqual([]);
+  });
+
+  it('hashes a file inside a picked folder and refuses paths that escape', async () => {
+    const { host } = await hostCreate();
+    const root = (await host.pick())?.root as string;
+    const expected = await sha256Hex(new TextEncoder().encode('png'));
+    expect(await host.hash({ root, path: 'textures/a.png' })).toBe(expected);
+    await expect(host.hash({ root, path: '../state/roots.json' })).rejects.toThrow();
   });
 
   it('renames a file inside its folder, replacing one of the new name, and refuses other folders', async () => {
@@ -93,6 +102,8 @@ describe('ProjectDesktopHost', () => {
         projectLast: () => host.last(),
         projectList: (params) => host.list(params),
         projectRead: (params) => host.read(params),
+        projectFileServer: async () => null,
+        projectHash: (params) => host.hash(params),
         projectWrite: (params) => host.write(params),
         projectRemove: (params) => host.remove(params),
         projectRename: (params) => host.rename(params),

@@ -1,3 +1,4 @@
+import { textureBrowserEntryFileSize } from '@/texture/library/texture_browser_entry.js';
 import { isDefaultCheckerTextureId } from '@/texture/library/texture_id.js';
 import { textureEmbeddedIdIs } from '@/texture/embedded/texture_embedded_id.js';
 import type { TextureLibrary } from '@/texture/library/texture_library.js';
@@ -135,7 +136,7 @@ export class TexturesCollaborationIndexPublisher {
   private encode(generation: number): Uint8Array {
     const limit = this.limit();
     const entries = (this.libraryGet()?.getEntries() ?? [])
-      .filter((entry) => !isDefaultCheckerTextureId(entry.id) && entry.sourceFile.size <= limit)
+      .filter((entry) => !isDefaultCheckerTextureId(entry.id) && textureBrowserEntryFileSize(entry) <= limit)
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .slice(0, TEXTURES_COLLABORATION_REVISION_IDS_MAXIMUM);
     const names = new Map<string, string>();
@@ -146,7 +147,7 @@ export class TexturesCollaborationIndexPublisher {
     const extras = this.onDemand()
       ? {
           capabilities: [TEXTURES_COLLABORATION_ON_DEMAND_CAPABILITY],
-          sizes: new Map(entries.map((entry) => [entry.id, entry.sourceFile.size])),
+          sizes: new Map(entries.map((entry) => [entry.id, textureBrowserEntryFileSize(entry)])),
         }
       : null;
     return texturesCollaborationRevisionEncode(

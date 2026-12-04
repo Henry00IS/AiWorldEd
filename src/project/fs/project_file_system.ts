@@ -61,6 +61,15 @@ export interface ProjectFileSystem {
    */
   fileRead(path: string): Promise<File>;
   /**
+   * Hashes a file without loading it into the editor. Only file systems whose
+   * fileRead copies the whole file into memory have it (the desktop app): their
+   * textures are listed without reading them and read when they are shown.
+   *
+   * @param path File path.
+   * @returns SHA-256 in lowercase hex.
+   */
+  fileHash?(path: string): Promise<string>;
+  /**
    * Replaces a file atomically, creating missing folders.
    *
    * @param path File path.

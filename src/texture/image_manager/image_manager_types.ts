@@ -55,6 +55,11 @@ export interface ImageManagerSource {
    * held while it decodes.
    */
   remote?: ImageManagerRemote;
+  /**
+   * Reads the file again from this machine when it is not kept in memory: the
+   * blob is then empty, and the bytes are only held while a level is made.
+   */
+  read?: () => Promise<Blob | null>;
 }
 
 /**
