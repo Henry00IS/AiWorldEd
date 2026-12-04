@@ -1,4 +1,4 @@
-import type { ImageManagerThumbnail } from './image_manager_types.js';
+import { imageManagerRgbaBytes, type ImageManagerThumbnail } from './image_manager_types.js';
 
 /**
  * CreateImageBitmap options so a thumbnail uploads like the full image (an
@@ -20,6 +20,18 @@ const imageManagerThumbnailImagePending = new WeakMap<ImageManagerThumbnail, Pro
 
 /** Images already prepared for a 3D surface (do not flip or convert again). */
 const imageManagerThumbnailSurfaceReady = new WeakSet<object>();
+
+/**
+ * Returns the memory a thumbnail holds: its file and its decoded pixels, which
+ * are many times larger.
+ *
+ * @param thumbnail Thumbnail.
+ * @returns Bytes.
+ */
+export function imageManagerThumbnailBytes(thumbnail: ImageManagerThumbnail): number {
+  const pixels = thumbnail.image === undefined ? 0 : imageManagerRgbaBytes(thumbnail.width, thumbnail.height);
+  return thumbnail.blob.size + pixels;
+}
 
 /**
  * Returns a thumbnail's decoded image when it is already in memory.

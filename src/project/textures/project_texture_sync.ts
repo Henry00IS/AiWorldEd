@@ -2,6 +2,7 @@ import type { ProjectFileSystem } from '@/project/fs/project_file_system.js';
 import { projectFileTextureMime } from '@/project/fs/project_file_kind.js';
 import type { ProjectFileRecord, ProjectSnapshot } from '@/project/scan/project_snapshot.js';
 import {
+  createTextureBrowserDiskEntry,
   createTextureBrowserEntry,
   revokeTextureBrowserEntry,
   type TextureBrowserEntry,
@@ -12,6 +13,9 @@ import { ProjectTextureHashes } from '@/project/textures/project_texture_hashes.
 
 /** How many texture files are read at once. */
 const PROJECT_TEXTURE_SYNC_READS_PARALLEL = 16;
+
+/** New hashes are saved after this many, so closing early keeps them. */
+const PROJECT_TEXTURE_SYNC_HASHES_SAVED = 1000;
 
 /**
  * Tells why the local texture source is refused (collaboration member), or
@@ -25,9 +29,10 @@ export type ProjectTextureSyncGate = () => string | null;
  * project-relative paths so scenes keep pointing at the same textures. While
  * the gate refuses (a collaboration member uses the owner's textures) nothing
  * is touched; the next sync after it lifts catches up. Files carry their
- * SHA-256 (from the hash cache in AiWorldEd/.Local, hashed once when missing
- * there), so an embedded texture with the same content shows them: the level of
- * a member that imported the same image keeps working.
+ * SHA-256 soon after they are listed (from the hash cache in AiWorldEd/.Local,
+ * hashed once when missing there), so an embedded texture with the same content
+ * shows them: the level of a member that imported the same image keeps
+ * working.
  */
 export class ProjectTextureSync {
   private readonly fileSystem: ProjectFileSystem;
@@ -95,9 +100,10 @@ export class ProjectTextureSync {
     const textures = [...snapshot.files.values()].filter((record) => record.kind === 'texture');
     const stale = textures.filter((record) => this.loaded.get(record.path) !== projectTextureSyncStamp(record));
     const entries = await this.entriesRead(stale);
-    await this.hashesRead(stale, entries, new Set(textures.map((record) => record.path)));
     if (this.stopped || this.gate() !== null) return entries.forEach((entry) => revokeTextureBrowserEntry(entry));
     this.libraryApply(snapshot, entries, stale);
+    await this.hashesRead(stale, entries, new Set(textures.map((record) => record.path)));
+    if (entries.length > 0 && !this.stopped && this.gate() === null) this.library.entriesHashed();
   }
 
   /**
@@ -140,11 +146,13 @@ export class ProjectTextureSync {
     const loose = entries.filter((entry) => byPath.has(entry.id));
     if (loose.length === 0) return;
     const hashes = new ProjectTextureHashes(this.fileSystem);
-    for (const entry of loose) {
+    for (const [index, entry] of loose.entries()) {
       if (this.stopped) return;
       const hash = await hashes.hashOf(byPath.get(entry.id)!, entry.sourceFile);
       if (hash === null) delete entry.sha256;
       else entry.sha256 = hash;
+      if (index % PROJECT_TEXTURE_SYNC_HASHES_SAVED === PROJECT_TEXTURE_SYNC_HASHES_SAVED - 1)
+        await hashes.save(present);
     }
     await hashes.save(present);
   }
@@ -175,6 +183,7 @@ export class ProjectTextureSync {
    * @returns Entry, or null when the file could not be read.
    */
   private async entryRead(record: ProjectFileRecord): Promise<TextureBrowserEntry | null> {
+    if (this.fileSystem.fileHash !== undefined) return this.entryOnDisk(record);
     try {
       const file = await this.fileSystem.fileRead(record.path);
       const typed = file.type
@@ -184,6 +193,18 @@ export class ProjectTextureSync {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Lists a texture file without reading it.
+   *
+   * @param record File to list.
+   * @returns Entry that reads the file when it is needed.
+   */
+  private entryOnDisk(record: ProjectFileRecord): TextureBrowserEntry {
+    return createTextureBrowserDiskEntry(record, projectFileTextureMime(record.name), () =>
+      this.fileSystem.fileRead(record.path).catch(() => null),
+    );
   }
 }
 

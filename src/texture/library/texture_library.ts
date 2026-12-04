@@ -152,6 +152,14 @@ export class TextureLibrary {
     return removed.length;
   }
 
+  /**
+   * Grows the revision after entries learned their content hash, so ids that
+   * name a texture by its content find them.
+   */
+  entriesHashed(): void {
+    this.revisionChanged();
+  }
+
   /** Clears folder entries and resets selection to the checker. */
   clear(): void {
     this.revokeFolderEntries();

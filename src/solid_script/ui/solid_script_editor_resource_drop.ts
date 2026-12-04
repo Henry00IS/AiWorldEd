@@ -11,6 +11,7 @@ import {
   solidScriptResourceFromFile,
   type SolidScriptResourceFileRead,
 } from '@/solid_script/document/solid_script_resource_file.js';
+import { textureBrowserEntryFile } from '@/texture/library/texture_browser_entry.js';
 import { getTextureMapCache } from '@/texture/library/texture_map_cache.js';
 import { TEXTURE_BROWSER_DRAG_TYPE, textureBrowserDragHas } from '@/texture/ui/browser/texture_browser_drag.js';
 
@@ -80,7 +81,7 @@ function solidScriptResourceDropTake(transfer: DataTransfer): SolidScriptResourc
   const texture = transfer.getData(TEXTURE_BROWSER_DRAG_TYPE);
   if (texture !== '') {
     const entry = getTextureMapCache().getLibrary()?.getEntryById(texture) ?? null;
-    return { curve: null, files: Promise.resolve([entry?.sourceFile ?? null]) };
+    return { curve: null, files: Promise.all([entry === null ? null : textureBrowserEntryFile(entry)]) };
   }
   const path = transfer.getData(PANEL_PROJECT_PATH_DRAG_TYPE);
   if (path !== '') return { curve: null, files: Promise.all([projectFileRead(path)]) };

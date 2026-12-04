@@ -31,6 +31,71 @@ export interface TextureBrowserEntry {
    * stays with the owner (sourceFile is then an empty placeholder).
    */
   remote?: ImageManagerRemote;
+  /**
+   * Reads the file from disk: set for project files that are not kept in memory
+   * (sourceFile is then an empty placeholder).
+   */
+  read?: () => Promise<File | null>;
+}
+
+/** A file on disk, known without reading it. */
+export interface TextureBrowserFileRecord {
+  path: string;
+  name: string;
+  size: number;
+  lastModified: number;
+}
+
+/**
+ * Creates a browser entry for a file on disk without reading it: its bytes are
+ * read when its thumbnail, its full image or the file itself is needed, and not
+ * kept.
+ *
+ * @param record File on disk; its path becomes the id.
+ * @param mimeType Image type.
+ * @param read Reads the file, or null when it cannot be read.
+ * @returns Entry with an empty placeholder file and a live object URL.
+ */
+export function createTextureBrowserDiskEntry(
+  record: TextureBrowserFileRecord,
+  mimeType: string,
+  read: () => Promise<File | null>,
+): TextureBrowserEntry {
+  const file = new File([], record.name, { type: mimeType, lastModified: record.lastModified });
+  const entry: TextureBrowserEntry = {
+    id: record.path,
+    displayName: stripExtension(record.name),
+    fileName: record.name,
+    relativePath: record.path,
+    previewObjectUrl: URL.createObjectURL(file),
+    mimeType,
+    byteSize: record.size,
+    sourceFile: file,
+    read,
+  };
+  textureRemoteBytesRegister(file, read);
+  getImageManager().sourceSet(textureBrowserEntryImageSource(entry, 'project'));
+  return entry;
+}
+
+/**
+ * Returns an entry's file, read from disk when it is not kept in memory.
+ *
+ * @param entry Entry.
+ * @returns File (the empty placeholder when it cannot be read).
+ */
+export async function textureBrowserEntryFile(entry: TextureBrowserEntry): Promise<File> {
+  return (await entry.read?.()) ?? entry.sourceFile;
+}
+
+/**
+ * Returns the size of the file {@link textureBrowserEntryFile} gives.
+ *
+ * @param entry Entry.
+ * @returns Bytes.
+ */
+export function textureBrowserEntryFileSize(entry: TextureBrowserEntry): number {
+  return entry.read === undefined ? entry.sourceFile.size : entry.byteSize;
 }
 
 /**
@@ -117,6 +182,7 @@ export function textureBrowserEntryImageSource(entry: TextureBrowserEntry, origi
     hash: () => entry.sha256,
     path: () => textureBrowserEntryPath(entry),
     ...(entry.remote === undefined ? {} : { remote: entry.remote }),
+    ...(entry.read === undefined ? {} : { read: entry.read }),
   };
 }
 

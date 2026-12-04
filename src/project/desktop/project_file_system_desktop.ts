@@ -6,7 +6,11 @@ import type {
 } from '@/project/fs/project_file_system.js';
 import { projectFileTextureMime } from '@/project/fs/project_file_kind.js';
 import { projectPathName, projectPathSegments } from '@/project/fs/project_path.js';
-import type { ProjectDesktopBridge, ProjectDesktopRoot } from './project_desktop_protocol.js';
+import {
+  PROJECT_DESKTOP_FILE_TIME_HEADER,
+  type ProjectDesktopBridge,
+  type ProjectDesktopRoot,
+} from './project_desktop_protocol.js';
 
 /** Extensions whose files the scan needs stats for. */
 const PROJECT_FILE_SYSTEM_DESKTOP_EXTENSIONS = [
@@ -35,6 +39,7 @@ export class ProjectFileSystemDesktop implements ProjectFileSystem {
   readonly writable = true;
   readonly root: string;
   private readonly bridge: ProjectDesktopBridge;
+  private fileServer: Promise<string | null> | null = null;
 
   /**
    * Wraps a picked desktop folder.
@@ -103,12 +108,44 @@ export class ProjectFileSystemDesktop implements ProjectFileSystem {
    */
   async fileRead(path: string): Promise<File> {
     projectPathSegments(path);
-    const read = await this.bridge.read({ root: this.root, path });
+    const served = await this.fileFetch(path);
+    const read = served === null ? await this.bridge.read({ root: this.root, path }) : null;
     const name = projectPathName(path);
-    return new File([projectDesktopBase64Decode(read.base64)], name, {
+    return new File([read === null ? served!.blob : projectDesktopBase64Decode(read.base64)], name, {
       type: projectFileTextureMime(name) === 'application/octet-stream' ? '' : projectFileTextureMime(name),
-      lastModified: read.lastModified,
+      lastModified: read?.lastModified ?? served!.lastModified,
     });
+  }
+
+  /**
+   * Reads a file as bytes from the desktop process's file server.
+   *
+   * @param path File path.
+   * @returns Contents and time, or null when the server cannot be reached.
+   */
+  private async fileFetch(path: string): Promise<{ blob: Blob; lastModified: number } | null> {
+    this.fileServer ??= this.bridge.fileServer().catch(() => null);
+    const server = await this.fileServer;
+    if (server === null) return null;
+    const query = new URLSearchParams({ root: this.root, path });
+    const response = await fetch(`${server}?${query}`, { cache: 'no-store' }).catch(() => null);
+    if (response === null) return null;
+    if (!response.ok) throw new Error(`Cannot read ${path}`);
+    return {
+      blob: await response.blob(),
+      lastModified: Number(response.headers.get(PROJECT_DESKTOP_FILE_TIME_HEADER)),
+    };
+  }
+
+  /**
+   * Hashes a file in the desktop process.
+   *
+   * @param path File path.
+   * @returns SHA-256 in lowercase hex.
+   */
+  async fileHash(path: string): Promise<string> {
+    projectPathSegments(path);
+    return this.bridge.hash({ root: this.root, path });
   }
 
   /**

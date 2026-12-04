@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { ProjectFileSystemEntry } from '@/project/fs/project_file_system.js';
@@ -98,11 +100,34 @@ export class ProjectDesktopHost {
    * @returns Contents and time.
    */
   async read(params: ProjectDesktopPathParams): Promise<ProjectDesktopFile> {
+    const { bytes, lastModified } = await this.readBytes(params);
+    return { base64: Buffer.from(bytes.buffer).toString('base64'), lastModified };
+  }
+
+  /**
+   * Reads a file as bytes.
+   *
+   * @param params File address.
+   * @returns Bytes and time.
+   */
+  async readBytes(params: ProjectDesktopPathParams): Promise<{ bytes: Uint8Array<ArrayBuffer>; lastModified: number }> {
     const file = await this.pathResolve(params, false);
     const stats = await stat(file);
     if (!stats.isFile() || stats.size > PROJECT_DESKTOP_FILE_BYTES_MAXIMUM)
       throw new Error('File is too large or not a file');
-    return { base64: (await readFile(file)).toString('base64'), lastModified: Math.floor(stats.mtimeMs) };
+    return { bytes: new Uint8Array(await readFile(file)), lastModified: Math.floor(stats.mtimeMs) };
+  }
+
+  /**
+   * Hashes a file piece by piece, so it is never whole in memory.
+   *
+   * @param params File address.
+   * @returns SHA-256 in lowercase hex.
+   */
+  async hash(params: ProjectDesktopPathParams): Promise<string> {
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(await this.pathResolve(params, false))) hash.update(chunk as Uint8Array);
+    return hash.digest('hex');
   }
 
   /**

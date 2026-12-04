@@ -1,4 +1,4 @@
-import type { TextureBrowserEntry } from '@/texture/library/texture_browser_entry.js';
+import { textureBrowserEntryFile, type TextureBrowserEntry } from '@/texture/library/texture_browser_entry.js';
 import type { TextureLibrary } from '@/texture/library/texture_library.js';
 import { bytesDigest } from '@/utils/utils_bytes_digest.js';
 
@@ -94,7 +94,9 @@ export class TexturesCollaborationHashes {
     if (entry === null) return null;
     const known = this.cache.get(entry);
     if (known !== undefined) return known;
-    const bytes = await entry.sourceFile.arrayBuffer().catch(() => null);
+    const bytes = await textureBrowserEntryFile(entry)
+      .then((file) => file.arrayBuffer())
+      .catch(() => null);
     const tag = bytes === null || bytes.byteLength === 0 || bytes.byteLength > limit ? null : await bytesDigest(bytes);
     this.cache.set(entry, tag);
     return tag;

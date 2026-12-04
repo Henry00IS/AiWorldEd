@@ -9,6 +9,7 @@ import { enableWindowsPerMonitorDpiAwareness } from '@/desktop/windows_dpi_aware
 import { applyWindowsWindowIcon } from '@/desktop/windows_window_icon.js';
 import { applyLinuxWindowIcon } from '@/desktop/linux_window_icon.js';
 import { windowsWindowKeyboardInstall } from '@/desktop/windows_window_keyboard.js';
+import { ProjectDesktopFileServer } from '@/project/desktop/project_desktop_file_server.js';
 import { ProjectDesktopHost } from '@/project/desktop/project_desktop_host.js';
 
 await enableWindowsPerMonitorDpiAwareness();
@@ -17,6 +18,7 @@ const { BrowserView, BrowserWindow, Screen, Updater, Utils } = await import('ele
 
 const mcpHost = new McpHost();
 const projectHost = new ProjectDesktopHost(`${Utils.paths.userData}/project_folders.json`, pickProjectFolder);
+const projectFileServer = new ProjectDesktopFileServer(projectHost);
 let desktopRpc: ElectrobunDesktopWebviewCaller | null = null;
 let desktopWindow: InstanceType<typeof BrowserWindow> | null = null;
 let appVersion = APPLICATION_VERSION;
@@ -35,6 +37,8 @@ const desktopRpcBinding = BrowserView.defineRPC<ElectrobunDesktopRpcSchema>({
       projectLast: () => projectHost.last(),
       projectList: (params) => projectHost.list(params),
       projectRead: (params) => projectHost.read(params),
+      projectFileServer: () => projectFileServer.url(),
+      projectHash: (params) => projectHost.hash(params),
       projectWrite: (params) => projectHost.write(params),
       projectRemove: (params) => projectHost.remove(params),
       projectRename: (params) => projectHost.rename(params),
