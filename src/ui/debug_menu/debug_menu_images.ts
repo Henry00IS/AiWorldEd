@@ -4,6 +4,8 @@ import type { ImageManagerEntryInfo, ImageManagerLevel } from '@/texture/image_m
 import { bytesFormatBinary } from '@/utils/utils_bytes_format.js';
 import { debugMenuNote, debugMenuRow, debugMenuTable, type DebugMenuTab } from './debug_menu_tab.js';
 import { DebugMenuScroll } from './debug_menu_scroll.js';
+import { imageManagerThumbnailWorkerStatus } from '@/texture/image_manager/image_manager_thumbnail_maker.js';
+import { projectDesktopFileTransportStatus } from '@/project/desktop/project_desktop_file_channel.js';
 
 /** Rows shown at most (the most recently used). */
 const DEBUG_MENU_IMAGES_MAX_ROWS = 400;
@@ -32,6 +34,7 @@ export class DebugMenuImages implements DebugMenuTab {
   readonly label = 'Image handles';
   readonly element = document.createElement('div');
   private readonly summary = debugMenuNote('');
+  private readonly background = debugMenuNote('');
   private readonly tableHost = document.createElement('div');
   private readonly scroll = new DebugMenuScroll(this.tableHost, 4);
 
@@ -51,10 +54,11 @@ export class DebugMenuImages implements DebugMenuTab {
     this.element.style.minHeight = '0';
     this.element.style.minWidth = '0';
     this.summary.style.padding = '8px 10px';
-    this.summary.style.borderBottom = `1px solid ${ThemeCss.separatorColor}`;
+    this.background.style.padding = '0 10px 8px';
+    this.background.style.borderBottom = `1px solid ${ThemeCss.separatorColor}`;
     this.tableHost.style.overflowX = 'auto';
     this.tableHost.style.padding = '0 4px 8px';
-    this.element.append(this.summary, this.scroll.host);
+    this.element.append(this.summary, this.background, this.scroll.host);
   }
 
   /** Builds the list. */
@@ -95,6 +99,7 @@ export class DebugMenuImages implements DebugMenuTab {
       `${bytesFormatBinary(rows.reduce((sum, row) => sum + row.fetchedBytes, 0))} fetched from the room owner. ` +
       'Thumb, Full and GPU count the users of each level; State is what the image holds in memory ' +
       '(hover a row for each level).';
+    this.background.textContent = debugMenuImagesBackgroundText();
     const { table, body } = debugMenuTable(DEBUG_MENU_IMAGES_HEADERS, DEBUG_MENU_IMAGES_NUMERIC);
     const now = this.now();
     rows.slice(0, DEBUG_MENU_IMAGES_MAX_ROWS).forEach((row) => {
@@ -114,6 +119,30 @@ export class DebugMenuImages implements DebugMenuTab {
   dispose(): void {
     this.hide();
   }
+}
+
+/**
+ * Tells where thumbnails are made and what desktop file reads go through, so a
+ * silent fall back to the main thread shows.
+ *
+ * @returns Text.
+ */
+export function debugMenuImagesBackgroundText(): string {
+  const worker = imageManagerThumbnailWorkerStatus();
+  const workerText =
+    worker.mode === 'idle'
+      ? 'not started yet'
+      : worker.mode === 'worker'
+        ? `running (${worker.worker} made)`
+        : `MAIN THREAD — ${worker.reason ?? 'unknown reason'} (${worker.mainThread} made there)`;
+  const files = projectDesktopFileTransportStatus();
+  const filesText =
+    files.mode === 'idle'
+      ? 'no desktop reads yet'
+      : files.mode === 'channel'
+        ? `loopback channel (${files.channelReads} reads, ${files.rpcReads} via RPC)`
+        : `RPC FALLBACK — ${files.reason ?? 'unknown reason'} (${files.rpcReads} reads via RPC, ${files.channelReads} via the channel)`;
+  return `Thumbnail worker: ${workerText}. Desktop file reads: ${filesText}.`;
 }
 
 /**

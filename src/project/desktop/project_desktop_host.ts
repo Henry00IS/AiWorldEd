@@ -203,7 +203,7 @@ export class ProjectDesktopHost {
    * @param root Folder path from the webview.
    * @returns The same path.
    */
-  private async rootAccepted(root: string): Promise<string> {
+  async rootAccepted(root: string): Promise<string> {
     if (!(await this.stateLoad()).roots.includes(root)) throw new Error('Folder was not picked by the user');
     return root;
   }

@@ -7,10 +7,14 @@ import type {
 import { projectFileTextureMime } from '@/project/fs/project_file_kind.js';
 import { projectPathName, projectPathSegments } from '@/project/fs/project_path.js';
 import {
-  PROJECT_DESKTOP_FILE_TIME_HEADER,
-  type ProjectDesktopBridge,
-  type ProjectDesktopRoot,
-} from './project_desktop_protocol.js';
+  ProjectDesktopFileChannelError,
+  projectDesktopFileChannelFetch,
+  projectDesktopFileTransportChannelRead,
+  projectDesktopFileTransportRpcRead,
+  type ProjectDesktopFileChannel,
+  type ProjectDesktopFileChannelRead,
+} from './project_desktop_file_channel.js';
+import type { ProjectDesktopBridge, ProjectDesktopRoot } from './project_desktop_protocol.js';
 
 /** Extensions whose files the scan needs stats for. */
 const PROJECT_FILE_SYSTEM_DESKTOP_EXTENSIONS = [
@@ -39,7 +43,9 @@ export class ProjectFileSystemDesktop implements ProjectFileSystem {
   readonly writable = true;
   readonly root: string;
   private readonly bridge: ProjectDesktopBridge;
-  private fileServer: Promise<string | null> | null = null;
+  private channel: Promise<ProjectDesktopFileChannel | null> | null = null;
+  private channelBroken: string | null = null;
+  private channelOpens = 0;
 
   /**
    * Wraps a picked desktop folder.
@@ -101,40 +107,106 @@ export class ProjectFileSystemDesktop implements ProjectFileSystem {
   }
 
   /**
-   * Reads a file.
+   * Reads a file: through the loopback file channel (plain bytes, nothing
+   * decoded on this thread), or through the RPC when the channel cannot be
+   * had.
    *
    * @param path File path.
    * @returns File contents.
    */
   async fileRead(path: string): Promise<File> {
     projectPathSegments(path);
-    const served = await this.fileFetch(path);
-    const read = served === null ? await this.bridge.read({ root: this.root, path }) : null;
     const name = projectPathName(path);
-    return new File([read === null ? served!.blob : projectDesktopBase64Decode(read.base64)], name, {
-      type: projectFileTextureMime(name) === 'application/octet-stream' ? '' : projectFileTextureMime(name),
-      lastModified: read?.lastModified ?? served!.lastModified,
-    });
+    const type = projectFileTextureMime(name) === 'application/octet-stream' ? '' : projectFileTextureMime(name);
+    const served = await this.fileReadChannel(path);
+    if (served !== null) return new File([served.blob], name, { type, lastModified: served.lastModified });
+    projectDesktopFileTransportRpcRead(this.channelBroken ?? 'no file channel');
+    const read = await this.bridge.read({ root: this.root, path });
+    return new File([projectDesktopBase64Decode(read.base64)], name, { type, lastModified: read.lastModified });
   }
 
   /**
-   * Reads a file as bytes from the desktop process's file server.
+   * Returns this folder's file channel (opening it on first use), for code that
+   * reads files itself, such as a worker given the channel by message.
+   *
+   * @returns Channel, or null when reads go through the RPC.
+   */
+  fileChannel(): Promise<ProjectDesktopFileChannel | null> {
+    if (this.channelBroken !== null) return Promise.resolve(null);
+    this.channel ??= this.channelOpen();
+    return this.channel;
+  }
+
+  /**
+   * Closes this folder's file channel; the desktop process stops the server
+   * when no project uses it. A later read opens it again.
+   */
+  dispose(): void {
+    this.channel = null;
+    this.channelBroken = null;
+    this.channelRelease();
+  }
+
+  /**
+   * Reads a file through the channel.
    *
    * @param path File path.
-   * @returns Contents and time, or null when the server cannot be reached.
+   * @returns Contents and time, or null when the channel is not usable (use the
+   *   RPC).
    */
-  private async fileFetch(path: string): Promise<{ blob: Blob; lastModified: number } | null> {
-    this.fileServer ??= this.bridge.fileServer().catch(() => null);
-    const server = await this.fileServer;
-    if (server === null) return null;
-    const query = new URLSearchParams({ root: this.root, path });
-    const response = await fetch(`${server}?${query}`, { cache: 'no-store' }).catch(() => null);
-    if (response === null) return null;
-    if (!response.ok) throw new Error(`Cannot read ${path}`);
-    return {
-      blob: await response.blob(),
-      lastModified: Number(response.headers.get(PROJECT_DESKTOP_FILE_TIME_HEADER)),
-    };
+  private async fileReadChannel(path: string): Promise<ProjectDesktopFileChannelRead | null> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const opening = this.fileChannel();
+      const channel = await opening;
+      if (channel === null) return null;
+      try {
+        const read = await projectDesktopFileChannelFetch(channel, path);
+        projectDesktopFileTransportChannelRead();
+        return read;
+      } catch (error) {
+        if (!(error instanceof ProjectDesktopFileChannelError) || error.kind === 'file') throw error;
+        // Refused once: the server may have restarted with a new token; open again (once for all
+        // reads that saw the same channel) and retry.
+        if (error.kind === 'refused' && attempt === 0) {
+          if (this.channel === opening) this.channel = null;
+          continue;
+        }
+        if (this.channelBroken === null) {
+          this.channelBroken = error.message;
+          this.channelRelease();
+        }
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Asks the desktop process for this folder's channel.
+   *
+   * @returns Channel, or null (the reason is kept for the Debug Menu).
+   */
+  private async channelOpen(): Promise<ProjectDesktopFileChannel | null> {
+    if (typeof this.bridge.fileChannelOpen !== 'function') {
+      this.channelBroken = 'the desktop app offers no file channel';
+      return null;
+    }
+    const origin = typeof location === 'undefined' ? '' : location.origin;
+    const channel = await this.bridge.fileChannelOpen({ root: this.root, origin }).catch((error: unknown) => {
+      this.channelBroken = `opening the file channel failed: ${String(error)}`;
+      return null;
+    });
+    if (channel === null) this.channelBroken ??= 'the desktop app refused to open a file channel';
+    else this.channelOpens += 1;
+    return channel;
+  }
+
+  /** Gives back every opening of the channel this folder made. */
+  private channelRelease(): void {
+    const opens = this.channelOpens;
+    this.channelOpens = 0;
+    for (let index = 0; index < opens; index += 1)
+      void this.bridge.fileChannelClose({ root: this.root }).catch(() => undefined);
   }
 
   /**

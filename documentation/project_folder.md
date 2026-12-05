@@ -126,6 +126,18 @@ With a project open, the editor saves your scene into the project folder by itse
 - **Delete.** The trash button asks **Delete this save?** first; only **Delete** removes it. **Escape** or **Cancel** keeps it.
 - **Keyboard.** **Up** and **Down** move through the days or the saves, **Enter** restores the selected save, **Delete** asks to delete it and **Escape** closes the window.
 
+## How the desktop app reads project files
+
+The desktop app reads project files (textures, models, scenes, scripts, sounds, history) through a private file channel instead of its message bridge, so even thousands of textures load without stalling the editor, and background workers can read files too.
+
+- The channel is a small server inside the desktop app that listens only on `127.0.0.1` (never on the network) on a random port. It starts when a project opens and stops when the project closes.
+- Every request must carry a secret that is new each time the channel starts. It is sent in a request header, never in the address, so it does not end up in logs or history.
+- Only the editor window is let in: requests from web pages or other apps are refused (other origins, other host names such as `localhost` or a rebinding domain, and any method other than reading).
+- Only folders you picked can be read, and nothing outside them: `..` paths and links that point outside the folder are refused. The channel cannot write, rename or delete anything; saving still goes through the message bridge.
+- If the channel cannot be used, the app falls back to the message bridge on its own. Files still load, only slower and on the editor's main thread.
+
+**Debug Menu → Image handles** shows whether thumbnails are made in the background (**Thumbnail worker: running**) and how desktop files are read (**Desktop file reads: loopback channel**). When either says **MAIN THREAD** or **RPC FALLBACK**, it gives the reason, which is also written once to the developer console.
+
 ## Browser support
 
 | Browser or app         | Project panel  | Live updates                       | Autosave and snapshots on disk |
@@ -141,4 +153,5 @@ Firefox and Safari cannot keep access to a folder. The panel says so and still l
 - **"Reopen" asks for permission every time.** That is how browsers protect folders; the permission lasts until the tab is closed.
 - **A new texture does not appear.** Check that its extension is one of the compatible ones and that it is not inside a hidden folder.
 - **An imported texture is not in the Texture Browser.** Click **Show Imported**.
+- **The desktop app stutters while a big texture folder loads.** Open **Debug Menu → Image handles** and check the two background lines described in [How the desktop app reads project files](#how-the-desktop-app-reads-project-files); a fallback line names its reason.
 - **Autosave says it cannot write.** The browser was given read-only access. Close the project and open it again, allowing edit access.

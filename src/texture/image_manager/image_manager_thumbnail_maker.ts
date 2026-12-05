@@ -19,6 +19,49 @@ export type ImageManagerThumbnailMake = (
   full: ImageManagerFullImage | null,
 ) => Promise<ImageManagerThumbnail | null>;
 
+/** Where thumbnails are made, for the Debug Menu. */
+export interface ImageManagerThumbnailWorkerStatus {
+  /**
+   * "idle" before the first thumbnail, "worker" while the worker runs,
+   * "main-thread" after falling back.
+   */
+  mode: 'idle' | 'worker' | 'main-thread';
+  /** Why thumbnails are made on the main thread, or null. */
+  reason: string | null;
+  /** Thumbnails the worker made. */
+  worker: number;
+  /** Thumbnails made on the main thread. */
+  mainThread: number;
+}
+
+const imageManagerThumbnailWorkerStatusValue: ImageManagerThumbnailWorkerStatus = {
+  mode: 'idle',
+  reason: null,
+  worker: 0,
+  mainThread: 0,
+};
+
+/**
+ * Returns where thumbnails are made.
+ *
+ * @returns A copy of the status.
+ */
+export function imageManagerThumbnailWorkerStatus(): ImageManagerThumbnailWorkerStatus {
+  return { ...imageManagerThumbnailWorkerStatusValue };
+}
+
+/**
+ * Notes that thumbnails are now made on the main thread, logging why once.
+ *
+ * @param reason Why.
+ */
+function imageManagerThumbnailWorkerFallback(reason: string): void {
+  if (imageManagerThumbnailWorkerStatusValue.reason !== reason)
+    console.warn(`Thumbnail worker unavailable; thumbnails are made on the main thread (slower): ${reason}`);
+  imageManagerThumbnailWorkerStatusValue.mode = 'main-thread';
+  imageManagerThumbnailWorkerStatusValue.reason = reason;
+}
+
 /**
  * Makes thumbnails off the main thread: a worker decodes the file, shrinks it
  * (createImageBitmap) and encodes it (OffscreenCanvas.convertToBlob, WebP with
@@ -75,7 +118,11 @@ export class ImageManagerThumbnailMaker {
     transfer: Transferable[],
   ): Promise<ImageManagerThumbnail | null> {
     const worker = this.workerGet();
-    if (worker === null) return imageManagerThumbnailMainThread(request);
+    if (worker === null) {
+      imageManagerThumbnailWorkerStatusValue.mainThread += 1;
+      return imageManagerThumbnailMainThread(request);
+    }
+    imageManagerThumbnailWorkerStatusValue.worker += 1;
     const id = this.nextId++;
     return new Promise((resolve) => {
       this.waiting.set(id, resolve);
@@ -90,7 +137,12 @@ export class ImageManagerThumbnailMaker {
    */
   private workerGet(): Worker | null {
     if (this.worker !== undefined) return this.worker;
-    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return (this.worker = null);
+    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') {
+      imageManagerThumbnailWorkerFallback(
+        typeof Worker === 'undefined' ? 'no Worker support' : 'no OffscreenCanvas support',
+      );
+      return (this.worker = null);
+    }
     try {
       const desktop = desktopViewWorkerUrl('image_manager_thumbnail_worker');
       this.worker =
@@ -101,8 +153,16 @@ export class ImageManagerThumbnailMaker {
         this.waiting.get(event.data.id)?.(event.data.thumbnail);
         this.waiting.delete(event.data.id);
       };
-      this.worker.onerror = () => this.dispose();
-    } catch {
+      this.worker.onerror = (event: ErrorEvent) => {
+        imageManagerThumbnailWorkerFallback(
+          `the worker failed (${event.message || `could not load ${desktop?.href ?? 'its script'}`})`,
+        );
+        this.dispose();
+      };
+      imageManagerThumbnailWorkerStatusValue.mode = 'worker';
+      imageManagerThumbnailWorkerStatusValue.reason = null;
+    } catch (error) {
+      imageManagerThumbnailWorkerFallback(`the worker could not start (${String(error)})`);
       this.worker = null;
     }
     return this.worker;

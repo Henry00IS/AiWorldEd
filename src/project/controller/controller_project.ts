@@ -256,6 +256,7 @@ export class ControllerProject {
   private deactivate(): void {
     this.watcher?.stop();
     this.textures?.stop();
+    this.current?.dispose?.();
     if (this.current !== null && this.gate() === null) this.library.folderNameSet(null);
     this.watcher = null;
     this.textures = null;

@@ -1,10 +1,8 @@
 import type { ProjectFileSystemEntry } from '@/project/fs/project_file_system.js';
+import type { ProjectDesktopFileChannel } from './project_desktop_file_channel.js';
 
 /** Largest file the desktop bridge reads or writes in one request. */
 export const PROJECT_DESKTOP_FILE_BYTES_MAXIMUM = 64 * 1024 * 1024;
-
-/** Response header carrying a served file's modification time. */
-export const PROJECT_DESKTOP_FILE_TIME_HEADER = 'X-File-Time';
 
 /** A project folder the desktop user picked. */
 export type ProjectDesktopRoot = {
@@ -37,6 +35,17 @@ export type ProjectDesktopWriteParams = ProjectDesktopPathParams & {
   base64: string;
 };
 
+/** Opens the file-read channel for one project folder. */
+export type ProjectDesktopFileChannelOpenParams = {
+  /** Project folder the editor opened. */
+  root: string;
+  /**
+   * The editor page's origin (location.origin); the server answers this origin
+   * only.
+   */
+  origin: string;
+};
+
 /** Renames a file inside its folder. */
 export type ProjectDesktopRenameParams = ProjectDesktopPathParams & {
   /** New file name in the same folder. */
@@ -49,7 +58,8 @@ export type ProjectDesktopRequests = {
   projectLast: { params: undefined; response: ProjectDesktopRoot | null };
   projectList: { params: ProjectDesktopListParams; response: ProjectFileSystemEntry[] };
   projectRead: { params: ProjectDesktopPathParams; response: ProjectDesktopFile };
-  projectFileServer: { params: undefined; response: string | null };
+  projectFileChannelOpen: { params: ProjectDesktopFileChannelOpenParams; response: ProjectDesktopFileChannel | null };
+  projectFileChannelClose: { params: { root: string }; response: void };
   projectHash: { params: ProjectDesktopPathParams; response: string };
   projectWrite: { params: ProjectDesktopWriteParams; response: void };
   projectRemove: { params: ProjectDesktopPathParams; response: void };
@@ -62,8 +72,13 @@ export interface ProjectDesktopBridge {
   last(): Promise<ProjectDesktopRoot | null>;
   list(params: ProjectDesktopListParams): Promise<ProjectFileSystemEntry[]>;
   read(params: ProjectDesktopPathParams): Promise<ProjectDesktopFile>;
-  /** Address project files can be read from as bytes, or null. */
-  fileServer(): Promise<string | null>;
+  /**
+   * Opens the loopback file-read channel for a project folder (starting the
+   * server with a fresh token when none runs), or null when it cannot be had.
+   */
+  fileChannelOpen(params: ProjectDesktopFileChannelOpenParams): Promise<ProjectDesktopFileChannel | null>;
+  /** Closes a folder's channel; the server stops when no folder is open. */
+  fileChannelClose(params: { root: string }): Promise<void>;
   hash(params: ProjectDesktopPathParams): Promise<string>;
   write(params: ProjectDesktopWriteParams): Promise<void>;
   remove(params: ProjectDesktopPathParams): Promise<void>;
@@ -77,7 +92,8 @@ export interface ProjectDesktopRpcClient {
     projectLast: () => Promise<ProjectDesktopRoot | null>;
     projectList: (params: ProjectDesktopListParams) => Promise<ProjectFileSystemEntry[]>;
     projectRead: (params: ProjectDesktopPathParams) => Promise<ProjectDesktopFile>;
-    projectFileServer: () => Promise<string | null>;
+    projectFileChannelOpen: (params: ProjectDesktopFileChannelOpenParams) => Promise<ProjectDesktopFileChannel | null>;
+    projectFileChannelClose: (params: { root: string }) => Promise<void>;
     projectHash: (params: ProjectDesktopPathParams) => Promise<string>;
     projectWrite: (params: ProjectDesktopWriteParams) => Promise<void>;
     projectRemove: (params: ProjectDesktopPathParams) => Promise<void>;
@@ -103,7 +119,8 @@ export function createProjectDesktopBridge(rpc: ProjectDesktopRpcClient): Projec
     last: () => rpc.request.projectLast(),
     list: (params) => rpc.request.projectList(params),
     read: (params) => rpc.request.projectRead(params),
-    fileServer: () => rpc.request.projectFileServer(),
+    fileChannelOpen: (params) => rpc.request.projectFileChannelOpen(params),
+    fileChannelClose: (params) => rpc.request.projectFileChannelClose(params),
     hash: (params) => rpc.request.projectHash(params),
     write: (params) => rpc.request.projectWrite(params),
     remove: (params) => rpc.request.projectRemove(params),

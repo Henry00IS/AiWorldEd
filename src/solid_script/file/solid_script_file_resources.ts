@@ -81,7 +81,7 @@ async function solidScriptFileResourceWrite(
  * @returns Zip entry path, or null when the image is not at hand.
  */
 async function solidScriptFileImageWrite(writer: ZipWriter, name: string, id: string): Promise<string | null> {
-  const blob = solidScriptResourceTextureBlob(id);
+  const blob = await solidScriptResourceTextureBlob(id);
   if (!blob) return null;
   const path = `${SOLID_SCRIPT_FILE_RESOURCES}${name}.${textureEmbeddedIdParse(id)?.extension ?? 'png'}`;
   await writer.addBlob(path, blob);

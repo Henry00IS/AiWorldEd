@@ -70,6 +70,11 @@ export interface ProjectFileSystem {
    */
   fileHash?(path: string): Promise<string>;
   /**
+   * Lets go of resources the folder holds while open (the desktop app's file
+   * channel); the folder still works afterwards and opens them again on use.
+   */
+  dispose?(): void;
+  /**
    * Replaces a file atomically, creating missing folders.
    *
    * @param path File path.

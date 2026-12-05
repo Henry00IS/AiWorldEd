@@ -1,3 +1,4 @@
+import { textureBlobResolve } from '@/texture/library/texture_remote_bytes.js';
 import { textureEmbeddedAdd } from '@/texture/embedded/texture_embedded_library.js';
 import { textureEmbeddedIdOf } from '@/texture/embedded/texture_embedded_id.js';
 import { textureImageExtension } from '@/texture/library/texture_image_sniff.js';
@@ -26,8 +27,9 @@ export async function solidScriptResourceTextureEmbed(blob: Blob, name: string):
  * @param id Texture id.
  * @returns Bytes, or null when the library lacks them.
  */
-export function solidScriptResourceTextureBlob(id: string): Blob | null {
-  return getTextureMapCache().getLibrary()?.getEntryById(id)?.sourceFile ?? null;
+export async function solidScriptResourceTextureBlob(id: string): Promise<Blob | null> {
+  const file = getTextureMapCache().getLibrary()?.getEntryById(id)?.sourceFile;
+  return file === undefined ? null : textureBlobResolve(file);
 }
 
 /**
