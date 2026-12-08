@@ -3,6 +3,8 @@ import { expect } from 'vitest';
 import { AudioSpaceProbe } from '@/audio/space/audio_space_probe.js';
 import type { AudioRoomCharacter } from '@/audio/space/audio_room_character.js';
 import type { AudioSpaceRoomEstimate } from '@/audio/space/sampling/audio_space_room_estimator.js';
+import { AudioSpaceRayScene } from '@/audio/space/ray/audio_space_ray_scene.js';
+import { AudioSpaceSampler } from '@/audio/space/sampling/audio_space_sampler.js';
 import { AUDIO_SPACE_CYCLE_DIRECTION_COUNT } from '@/audio/space/sampling/audio_space_sphere_directions.js';
 
 /** Wall thickness used by test rooms. */
@@ -75,20 +77,46 @@ export function createTestRoom(innerMin: THREE.Vector3, innerMax: THREE.Vector3)
 export function createTestProbe(meshes: THREE.Mesh[], clock: TestClock = createTestClock()): AudioSpaceProbe {
   const probe = new AudioSpaceProbe({ clock: clock.read, frameBudgetMs: 1000 });
   probe.bind({ getProbeOrigin: () => new THREE.Vector3(), getSolidMeshes: () => meshes });
+  probeClocks.set(probe, clock);
   return probe;
 }
 
+/** Manual clocks of the probes made by {@link createTestProbe}. */
+const probeClocks = new WeakMap<AudioSpaceProbe, TestClock>();
+
 /**
- * Samples a point, then ticks until its probe window holds a full cycle and
- * returns the converged estimate.
+ * Traces a probe point in a fixed scene for one full cycle and returns its
+ * estimate, without the field or frame budget around it.
+ *
+ * @param meshes World meshes.
+ * @param origin Probe point.
+ * @returns Converged estimate.
+ */
+export function settleSamplerAt(meshes: THREE.Mesh[], origin: THREE.Vector3): AudioSpaceRoomEstimate {
+  const scene = new AudioSpaceRayScene();
+  scene.prepare(meshes);
+  const sampler = new AudioSpaceSampler();
+  sampler.reset(origin, 0);
+  for (let sample = 0; sample < AUDIO_SPACE_CYCLE_DIRECTION_COUNT; sample++) {
+    sampler.traceNext(scene);
+  }
+  return sampler.getEstimate();
+}
+
+/**
+ * Samples a point, then ticks (advancing a manual clock 16 ms per frame when
+ * the probe has one) until its cell is committed and eased, and returns the
+ * estimate.
  *
  * @param probe Probe system.
  * @param position Sound position.
  * @returns Converged estimate.
  */
 export function settleEstimateAt(probe: AudioSpaceProbe, position: THREE.Vector3): AudioSpaceRoomEstimate {
+  const clock = probeClocks.get(probe);
   probe.sampleRoomEstimateAt(position);
   for (let frame = 0; frame < AUDIO_SPACE_CYCLE_DIRECTION_COUNT; frame++) {
+    if (clock) clock.now += 16;
     probe.tick(16, null);
   }
   return probe.sampleRoomEstimateAt(position);

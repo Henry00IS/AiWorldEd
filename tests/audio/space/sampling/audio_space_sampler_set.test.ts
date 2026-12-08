@@ -7,15 +7,21 @@ import {
 } from '@/audio/space/sampling/audio_space_sampler_set.js';
 
 describe('AudioSpaceSamplerSet', () => {
-  it('reuses the least recently heard source probe once the pool is full', () => {
+  it('reuses an idle probe first, then the least recently heard one, once the pool is full', () => {
     const set = new AudioSpaceSamplerSet();
-    for (let index = 0; index < AUDIO_SPACE_SOURCE_SAMPLER_MAXIMUM; index++) {
-      set.acquireSource(new THREE.Vector3(index * 10, 0, 0), 100 + index);
-    }
-    set.acquireSource(new THREE.Vector3(500, 0, 0), 200);
-    expect(set.findNearestSource(new THREE.Vector3(0, 0, 0), 1)).toBeNull();
-    expect(set.findNearestSource(new THREE.Vector3(10, 0, 0), 1)).not.toBeNull();
-    expect(set.findNearestSource(new THREE.Vector3(500, 0, 0), 1)).not.toBeNull();
+    const probes = Array.from({ length: AUDIO_SPACE_SOURCE_SAMPLER_MAXIMUM }, (_, index) =>
+      set.acquireSource(new THREE.Vector3(index * 10, 0, 0), 100 + index),
+    );
+    probes[3]!.markIdle();
+    expect(set.acquireSource(new THREE.Vector3(500, 0, 0), 200)).toBe(probes[3]);
+    expect(set.acquireSource(new THREE.Vector3(600, 0, 0), 201)).toBe(probes[0]);
+    expect(probes[0]!.origin.x).toBe(600);
+  });
+
+  it('leaves idle probes out of the active set', () => {
+    const set = new AudioSpaceSamplerSet();
+    set.acquireSource(new THREE.Vector3(0, 0, 0), 0).markIdle();
+    expect(set.collectActive(10, [])).toHaveLength(0);
   });
 
   it('keeps only recently heard probes active', () => {

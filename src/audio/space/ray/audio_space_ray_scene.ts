@@ -80,6 +80,28 @@ export class AudioSpaceRayScene {
   }
 
   /**
+   * Returns one prepared mesh.
+   *
+   * @param index Prepared mesh index.
+   * @returns Mesh, or null when out of range.
+   */
+  getPreparedMesh(index: number): THREE.Mesh | null {
+    return this.preparedMeshes[index] ?? null;
+  }
+
+  /**
+   * Copies one prepared world bounding sphere.
+   *
+   * @param index Prepared mesh index.
+   * @param target Receives the sphere.
+   * @returns The target.
+   */
+  readPreparedSphere(index: number, target: THREE.Sphere): THREE.Sphere {
+    this.loadPreparedSphere(index);
+    return target.copy(this.sphere);
+  }
+
+  /**
    * Finds the nearest solid hit of a ray against the prepared meshes.
    *
    * @param origin World ray origin.

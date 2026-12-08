@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { AUDIO_ROOM_CHARACTER_VOID, type AudioRoomCharacter } from '@/audio/space/audio_room_character.js';
 import { AudioSpaceFrameBudget, type AudioSpaceClock } from '@/audio/space/budget/audio_space_frame_budget.js';
-import { AudioSpaceRayScene, createAudioSpaceRayHit } from '@/audio/space/ray/audio_space_ray_scene.js';
+import { AudioSpaceRayScene } from '@/audio/space/ray/audio_space_ray_scene.js';
+import { AudioSpaceSceneChangeTracker } from '@/audio/space/ray/audio_space_scene_change_tracker.js';
+import {
+  AUDIO_SPACE_FIELD_PRIME_SAMPLE_COUNT,
+  AudioSpaceSourceField,
+} from '@/audio/space/field/audio_space_source_field.js';
+import { AUDIO_SPACE_FIELD_CHANGE_MARGIN } from '@/audio/space/field/audio_space_field_cache.js';
 import { AudioSpaceSampler } from '@/audio/space/sampling/audio_space_sampler.js';
 import { AudioSpaceListenerShare } from '@/audio/space/routing/audio_space_listener_share.js';
 import type { AudioSpaceRoomEstimate } from '@/audio/space/sampling/audio_space_room_estimator.js';
@@ -43,33 +49,11 @@ export interface AudioSpaceProbeOptions {
 /** How often the prepared mesh list is rebuilt from the world (milliseconds). */
 export const AUDIO_SPACE_SCENE_REFRESH_MS = 250;
 
-/** Samples a new probe traces at once before its first estimate. */
-export const AUDIO_SPACE_PRIME_SAMPLE_COUNT = 8;
-
 /** Rays one probe may trace per frame (a full cycle in about 16 frames). */
 export const AUDIO_SPACE_RAYS_PER_PROBE_PER_FRAME = 8;
 
 /** A sound within this distance of a probe uses that probe (world units). */
 const PROBE_REUSE_RADIUS = 2.5;
-
-/** A reused source probe follows the sound once it is this far (world units). */
-const PROBE_FOLLOW_DISTANCE = 0.75;
-
-/** Source probes sit at least this high above a floor (world units). */
-const SOURCE_PROBE_LIFT_HEIGHT = 1;
-
-/** Gap kept below a ceiling when lifting a source probe (world units). */
-const SOURCE_PROBE_CEILING_GAP = 0.1;
-
-/**
- * Height above a sound at which lift rays start, so a sound resting on a floor
- * does not hit it at zero (world units).
- */
-const SOURCE_PROBE_SURFACE_OFFSET = 0.05;
-
-/** Up and down directions for lifting source probes. */
-const DOWN = new THREE.Vector3(0, -1, 0);
-const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * Room acoustics heard around sounds and the listener. Each probe point traces
@@ -84,8 +68,8 @@ export class AudioSpaceProbe {
   private readonly scene = new AudioSpaceRayScene();
   private readonly samplers = new AudioSpaceSamplerSet();
   private readonly activeSamplers: AudioSpaceSampler[] = [];
-  private readonly liftHit = createAudioSpaceRayHit();
-  private readonly liftedOrigin = new THREE.Vector3();
+  private readonly changes = new AudioSpaceSceneChangeTracker();
+  private readonly field = new AudioSpaceSourceField(this.samplers);
   private readonly unboundSampler = new AudioSpaceSampler();
   private readonly listenerShare = new AudioSpaceListenerShare();
   private sceneRefreshedAtMs: number | null = null;
@@ -107,13 +91,15 @@ export class AudioSpaceProbe {
    */
   bind(providers: AudioSpaceProbeProviders | null): void {
     this.providers = providers;
+    this.field.clear();
     this.samplers.clear();
+    this.changes.clear();
     this.sceneRefreshedAtMs = null;
   }
 
   /**
-   * Returns the room character around a sound position. Reuses a nearby probe
-   * when it has samples; otherwise starts one and traces a few rays at once.
+   * Returns the room character around a sound position: the listener's when the
+   * sound is right by the listener, otherwise the sound's field cell.
    *
    * @param worldPosition Sound position.
    * @returns Room character (void when unbound).
@@ -141,9 +127,7 @@ export class AudioSpaceProbe {
     if (this.isNearWarmListener(worldPosition)) {
       return this.samplers.listener.getEstimate();
     }
-    const sampler = this.sourceSamplerFor(worldPosition, nowMs);
-    this.primeSampler(sampler);
-    return sampler.getEstimate();
+    return this.field.estimateAt(this.scene, worldPosition, nowMs);
   }
 
   /**
@@ -194,6 +178,16 @@ export class AudioSpaceProbe {
       this.samplers.updateListener(listenerPosition, nowMs);
     }
     this.traceActiveSamplers(this.samplers.collectActive(nowMs, this.activeSamplers));
+    this.field.update(nowMs);
+  }
+
+  /**
+   * Returns how many acoustic field cells are kept.
+   *
+   * @returns Cell count.
+   */
+  getFieldCellCount(): number {
+    return this.field.getCellCount();
   }
 
   /**
@@ -251,6 +245,24 @@ export class AudioSpaceProbe {
     }
     this.scene.prepare(this.providers.getSolidMeshes());
     this.sceneRefreshedAtMs = nowMs;
+    this.applySceneChanges(this.changes.update(this.scene));
+  }
+
+  /**
+   * Sends world changes to the field and wakes the listener probe when a change
+   * is near it.
+   *
+   * @param changes Changed world spheres.
+   */
+  private applySceneChanges(changes: readonly THREE.Sphere[]): void {
+    if (changes.length === 0) {
+      return;
+    }
+    this.field.applyChanges(changes);
+    const listener = this.samplers.listener;
+    if (changes.some((sphere) => sphere.distanceToPoint(listener.origin) <= AUDIO_SPACE_FIELD_CHANGE_MARGIN)) {
+      listener.wake();
+    }
   }
 
   /**
@@ -263,60 +275,9 @@ export class AudioSpaceProbe {
     const listener = this.samplers.listener;
     return (
       this.samplers.isListenerPlaced() &&
-      listener.getSampleCount() >= AUDIO_SPACE_PRIME_SAMPLE_COUNT &&
+      listener.getSampleCount() >= AUDIO_SPACE_FIELD_PRIME_SAMPLE_COUNT &&
       listener.origin.distanceTo(position) <= PROBE_REUSE_RADIUS
     );
-  }
-
-  /**
-   * Finds or starts the source probe for a sound and marks it heard.
-   *
-   * @param position Sound position.
-   * @param nowMs Current time.
-   * @returns Source probe.
-   */
-  private sourceSamplerFor(position: THREE.Vector3, nowMs: number): AudioSpaceSampler {
-    const existing = this.samplers.findNearestSource(position, PROBE_REUSE_RADIUS);
-    if (!existing) {
-      return this.samplers.acquireSource(this.resolveLiftedOrigin(position), nowMs);
-    }
-    if (existing.origin.distanceTo(position) > PROBE_FOLLOW_DISTANCE) {
-      existing.moveTo(this.resolveLiftedOrigin(position));
-    }
-    existing.touch(nowMs);
-    return existing;
-  }
-
-  /**
-   * Traces a new probe up to its first estimate.
-   *
-   * @param sampler Probe to prime.
-   */
-  private primeSampler(sampler: AudioSpaceSampler): void {
-    for (let ray = sampler.getSampleCount(); ray < AUDIO_SPACE_PRIME_SAMPLE_COUNT; ray++) {
-      sampler.traceNext(this.scene);
-    }
-  }
-
-  /**
-   * Raises a sound position that sits on a floor (such as a foot) so its probe
-   * hears the room rather than the floor, staying below any ceiling.
-   *
-   * @param position Sound position.
-   * @returns Lifted origin (shared scratch, copy before keeping).
-   */
-  private resolveLiftedOrigin(position: THREE.Vector3): THREE.Vector3 {
-    this.liftedOrigin.copy(position);
-    this.liftedOrigin.y += SOURCE_PROBE_SURFACE_OFFSET;
-    if (!this.scene.traceNearest(this.liftedOrigin, DOWN, SOURCE_PROBE_LIFT_HEIGHT, this.liftHit)) {
-      return this.liftedOrigin.copy(position);
-    }
-    let lift = SOURCE_PROBE_LIFT_HEIGHT - this.liftHit.distance;
-    if (this.scene.traceNearest(this.liftedOrigin, UP, lift + SOURCE_PROBE_CEILING_GAP, this.liftHit)) {
-      lift = Math.max(0, this.liftHit.distance - SOURCE_PROBE_CEILING_GAP);
-    }
-    this.liftedOrigin.y += lift;
-    return this.liftedOrigin;
   }
 }
 

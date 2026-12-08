@@ -54,6 +54,7 @@ export class AudioSpaceSampler {
   private nextSampleIndex = 0;
   private movedThisCycle = true;
   private settled = false;
+  private idle = false;
   private estimate: AudioSpaceRoomEstimate | null = null;
   private lastUsedMs = 0;
 
@@ -69,6 +70,7 @@ export class AudioSpaceSampler {
     this.nextSampleIndex = 0;
     this.movedThisCycle = true;
     this.settled = false;
+    this.idle = false;
     this.estimate = null;
     this.lastUsedMs = nowMs;
   }
@@ -97,6 +99,32 @@ export class AudioSpaceSampler {
    */
   getSamplesWanted(fullRate: number): number {
     return this.settled ? AUDIO_SPACE_SETTLED_SAMPLES_PER_FRAME : fullRate;
+  }
+
+  /**
+   * Brings a settled probe back to the full rate for a cycle, after the world
+   * changed near it.
+   */
+  wake(): void {
+    this.movedThisCycle = true;
+    this.settled = false;
+  }
+
+  /**
+   * Returns the probe to its pool: it stops tracing until it is reset for a new
+   * point.
+   */
+  markIdle(): void {
+    this.idle = true;
+  }
+
+  /**
+   * Tells whether the probe waits in its pool.
+   *
+   * @returns True after {@link markIdle} until the next reset.
+   */
+  isIdle(): boolean {
+    return this.idle;
   }
 
   /**

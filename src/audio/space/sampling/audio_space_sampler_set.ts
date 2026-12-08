@@ -47,29 +47,8 @@ export class AudioSpaceSamplerSet {
   }
 
   /**
-   * Finds the source probe nearest to a point within a radius.
-   *
-   * @param position World point.
-   * @param radius Search radius.
-   * @returns Nearest probe, or null when none is close enough.
-   */
-  findNearestSource(position: THREE.Vector3, radius: number): AudioSpaceSampler | null {
-    let nearest: AudioSpaceSampler | null = null;
-    let nearestDistance = radius;
-    for (let index = 0; index < this.sources.length; index++) {
-      const sampler = this.sources[index];
-      const distance = sampler ? sampler.origin.distanceTo(position) : radius + 1;
-      if (sampler && distance <= nearestDistance) {
-        nearest = sampler;
-        nearestDistance = distance;
-      }
-    }
-    return nearest;
-  }
-
-  /**
-   * Returns a fresh source probe at a point, reusing the least recently heard
-   * one when the pool is full.
+   * Returns a fresh source probe at a point, reusing an idle or the least
+   * recently heard one when the pool is full.
    *
    * @param origin Probe point.
    * @param nowMs Current time.
@@ -97,7 +76,7 @@ export class AudioSpaceSamplerSet {
     }
     for (let index = 0; index < this.sources.length; index++) {
       const sampler = this.sources[index];
-      if (sampler && nowMs - sampler.getLastUsedMs() <= AUDIO_SPACE_SAMPLER_ACTIVE_MS) {
+      if (sampler && !sampler.isIdle() && nowMs - sampler.getLastUsedMs() <= AUDIO_SPACE_SAMPLER_ACTIVE_MS) {
         target.push(sampler);
       }
     }
@@ -116,15 +95,15 @@ export class AudioSpaceSamplerSet {
   }
 
   /**
-   * Returns the source probe heard longest ago.
+   * Returns an idle source probe, or else the one heard longest ago.
    *
-   * @returns Least recently heard probe.
+   * @returns Probe to reuse.
    */
   private leastRecentSource(): AudioSpaceSampler {
     let oldest = this.sources[0] ?? this.appendSource();
-    for (let index = 1; index < this.sources.length; index++) {
+    for (let index = 1; index < this.sources.length && !oldest.isIdle(); index++) {
       const sampler = this.sources[index];
-      if (sampler && sampler.getLastUsedMs() < oldest.getLastUsedMs()) {
+      if (sampler && (sampler.isIdle() || sampler.getLastUsedMs() < oldest.getLastUsedMs())) {
         oldest = sampler;
       }
     }

@@ -47,7 +47,9 @@ describe('bindEditorAudioSpaceProbe', () => {
     expect(settleEstimateAt(audioSpaceProbe, EAR).character).not.toBe(AUDIO_ROOM_CHARACTER_VOID);
     walls.forEach((wall) => world.remove(wall));
     vi.advanceTimersByTime(300);
-    expect(settleEstimateAt(audioSpaceProbe, EAR).character).toBe(AUDIO_ROOM_CHARACTER_VOID);
+    settleEstimateAt(audioSpaceProbe, EAR);
+    vi.advanceTimersByTime(1000);
+    expect(audioSpaceProbe.sampleRoomCharacterAt(EAR)).toBe(AUDIO_ROOM_CHARACTER_VOID);
   });
 });
 
