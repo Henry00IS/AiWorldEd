@@ -2,6 +2,7 @@ import type { Camera } from 'three';
 import * as THREE from 'three';
 import type { AudioSpatialMode } from './audio_viewport_focus.js';
 import { AUDIO_LISTENER_SMOOTHING, syncAudioListenerFromCamera } from './audio_listener_camera_sync.js';
+import { AudioOcclusionChain, type AudioSpatialOcclusion } from '@/audio/spatial/audio_occlusion_chain.js';
 
 /** World-space placement for the next sound emission. */
 export interface AudioSpatialPlaybackPose {
@@ -17,10 +18,21 @@ export interface AudioSpatialPlaybackPose {
    * zipper. One-shot SFX leave it off so they start at the right place.
    */
   smooth?: boolean;
+  /**
+   * How walls and openings dim and muffle the direct sound (clear when
+   * missing). The source position is then where the sound seems to come from.
+   */
+  occlusion?: AudioSpatialOcclusion;
 }
 
 /** Minimum listener–source distance so equal-power panning stays stable. */
 const MIN_SOURCE_DISTANCE = 0.75;
+
+/** Distance up to which a sound plays at full level (world units). */
+export const AUDIO_SPATIAL_REF_DISTANCE = 6;
+
+/** How fast level falls beyond the reference distance (inverse model). */
+export const AUDIO_SPATIAL_ROLLOFF = 0.25;
 
 /**
  * Master mix after reverb: dry is lightly position-panned; wet is ambient
@@ -32,6 +44,8 @@ export class AudioSpatialBus {
   private dryMixInput: GainNode | null;
   private wetMixInput: GainNode | null;
   private panner: PannerNode | null;
+  private occlusion: AudioOcclusionChain | null = null;
+  private readonly sourceOcclusions = new WeakMap<PannerNode, AudioOcclusionChain>();
   private wetOutputGain: GainNode | null;
 
   /** Creates an unbound spatial bus. */
@@ -86,7 +100,9 @@ export class AudioSpatialBus {
     if (!this.panner) {
       return;
     }
-    if (pose.mode === 'spatial3d' && pose.camera) {
+    const spatial = pose.mode === 'spatial3d' && pose.camera !== null;
+    this.occlusion?.apply(spatial ? pose.occlusion : undefined, false);
+    if (spatial && pose.camera) {
       this.prepareSpatial3d(context, pose.camera, pose.sourcePosition);
       return;
     }
@@ -104,8 +120,22 @@ export class AudioSpatialBus {
   createSourcePanner(context: AudioContext): PannerNode {
     const panner = context.createPanner();
     this.configurePannerDefaults(panner);
-    panner.connect(context.destination);
+    const occlusion = new AudioOcclusionChain(context, context.destination);
+    panner.connect(occlusion.input);
+    this.sourceOcclusions.set(panner, occlusion);
     return panner;
+  }
+
+  /**
+   * Disconnects a lasting source panner from createSourcePanner together with
+   * the occlusion stage behind it.
+   *
+   * @param panner Source panner.
+   */
+  releaseSourcePanner(panner: PannerNode): void {
+    panner.disconnect();
+    this.sourceOcclusions.get(panner)?.dispose();
+    this.sourceOcclusions.delete(panner);
   }
 
   /**
@@ -116,6 +146,8 @@ export class AudioSpatialBus {
    * @param pose Spatial mode, camera, and source world position.
    */
   placeSourcePanner(context: AudioContext, panner: PannerNode, pose: AudioSpatialPlaybackPose): void {
+    const spatial = pose.mode === 'spatial3d' && pose.camera !== null;
+    this.sourceOcclusions.get(panner)?.apply(spatial ? pose.occlusion : undefined, pose.smooth === true);
     if (pose.mode === 'spatial3d' && pose.camera) {
       this.prepareSpatial3dPanner(context, panner, pose.camera, pose.sourcePosition, pose.smooth === true);
       return;
@@ -142,7 +174,8 @@ export class AudioSpatialBus {
     this.wetMixInput.gain.value = 1;
     this.wetOutputGain.gain.value = 1;
     this.dryMixInput.connect(this.panner);
-    this.panner.connect(context.destination);
+    this.occlusion = new AudioOcclusionChain(context, context.destination);
+    this.panner.connect(this.occlusion.input);
     this.wetMixInput.connect(this.wetOutputGain);
     this.wetOutputGain.connect(context.destination);
   }
@@ -155,9 +188,9 @@ export class AudioSpatialBus {
   private configurePannerDefaults(panner: PannerNode): void {
     panner.panningModel = 'equalpower';
     panner.distanceModel = 'inverse';
-    panner.refDistance = 6;
+    panner.refDistance = AUDIO_SPATIAL_REF_DISTANCE;
     panner.maxDistance = 250;
-    panner.rolloffFactor = 0.25;
+    panner.rolloffFactor = AUDIO_SPATIAL_ROLLOFF;
     panner.coneInnerAngle = 360;
     panner.coneOuterAngle = 360;
     panner.coneOuterGain = 0;

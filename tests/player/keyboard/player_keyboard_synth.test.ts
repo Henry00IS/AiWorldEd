@@ -54,7 +54,8 @@ describe('PlayerKeyboardSynth', () => {
     expect([volume?.['channelCount'], volume?.['channelCountMode']]).toEqual([1, 'explicit']);
     expect(volume?.outputs).toEqual([panner]);
     expect(panner?.kind).toBe('panner');
-    expect(panner?.outputs.map((node) => node.kind)).toEqual(['destination', 'wet']);
+    expect(panner?.outputs.map((node) => node.kind)).toEqual(['gain', 'wet']);
+    expect(panner?.outputs[0]?.outputs.map((node) => node.kind)).toEqual(['destination']);
     expect(audio.placed.at(-1)).toEqual({ x: 1, y: 2, z: 3 });
   });
 

@@ -152,7 +152,7 @@ export class AudioSpaceRayScene {
         continue;
       }
       const alongRay = signedDistanceAlongRay(this.ray, this.sphere.center);
-      if (alongRay > maxDistance || alongRay < -this.sphere.radius) {
+      if (alongRay - this.sphere.radius > maxDistance || alongRay < -this.sphere.radius) {
         continue;
       }
       this.insertCandidate(index, Math.max(0, alongRay), this.lowerBoundOf(index, alongRay));

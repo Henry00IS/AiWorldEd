@@ -5,6 +5,7 @@ import { audioContextHost } from '@/audio/context/audio_context_host.js';
 import { audioEffectSoftReverb } from '@/audio/effect/audio_effect_soft_reverb.js';
 import { AUDIO_ROOM_CHARACTER_DRY_2D } from '@/audio/space/audio_room_character.js';
 import { audioSpaceProbe } from '@/audio/space/audio_space_probe.js';
+import { occludeAudioSpatialPose } from '@/audio/space/occlusion/audio_space_occluded_pose.js';
 import { getAudioSelectionWorldBounds } from '@/audio/space/audio_space_probe_bind.js';
 import { resolveBoundsClosestSoundPose } from '@/audio/spatial/audio_bounds_closest_sound_pose.js';
 import { audioSpatialBus, type AudioSpatialPlaybackPose } from '@/audio/spatial/audio_spatial_bus.js';
@@ -167,14 +168,17 @@ export class ControllerAudioPlayback {
    * Applies room character and spatial bus routing for a resolved pose.
    *
    * @param pose Spatial pose used for both panner and room rays.
+   * @param occluded When true (world sounds), walls and openings between the
+   *   sound and the listener dim, muffle and re-place it; edit feedback stays
+   *   clear.
    */
-  private prepareSpatialAndRoomForPose(pose: AudioSpatialPlaybackPose): void {
+  private prepareSpatialAndRoomForPose(pose: AudioSpatialPlaybackPose, occluded = false): void {
     this.applyRoomCharacterForPoseMode(pose.mode, pose.sourcePosition);
     const context = audioContextHost.ensureContext();
     if (!context) {
       return;
     }
-    audioSpatialBus.prepareForPlayback(context, pose);
+    audioSpatialBus.prepareForPlayback(context, occluded ? occludeAudioSpatialPose(pose) : pose);
   }
 
   /**
@@ -238,11 +242,10 @@ export class ControllerAudioPlayback {
     camera.getWorldPosition(this.remoteListener);
     this.remoteVoices.select(sounds, this.remoteListener, performance.now()).forEach(({ sound, gain }) => {
       this.footstepSourcePosition.set(sound.x, sound.y, sound.z);
-      this.prepareSpatialAndRoomForPose({
-        mode: 'spatial3d',
-        camera,
-        sourcePosition: this.footstepSourcePosition.clone(),
-      });
+      this.prepareSpatialAndRoomForPose(
+        { mode: 'spatial3d', camera, sourcePosition: this.footstepSourcePosition.clone() },
+        true,
+      );
       const shape = audioRemoteSoundShape(sound, mapFootstepSpeedToPlaybackRate(sound.strength));
       this.softFootstep.play(shape.rate, gain * shape.level);
     });
@@ -308,7 +311,7 @@ export class ControllerAudioPlayback {
       notificationFrameEvents.getPlayerFootstepWorldYSnapshot(),
       notificationFrameEvents.getPlayerFootstepWorldZSnapshot(),
     );
-    this.prepareSpatialAndRoomForPose(this.resolveFootstepPlaybackPose(this.footstepSourcePosition));
+    this.prepareSpatialAndRoomForPose(this.resolveFootstepPlaybackPose(this.footstepSourcePosition), true);
     const speed = notificationFrameEvents.getPlayerFootstepSpeedSnapshot();
     this.softFootstep.play(mapFootstepSpeedToPlaybackRate(speed));
   }

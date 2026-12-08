@@ -160,3 +160,14 @@ function createSeededRandom(seed: number): () => number {
     return state / 4294967296;
   };
 }
+
+describe('AudioSpaceRayScene short rays inside a large mesh', () => {
+  it('hits a near wall of a mesh whose centre lies beyond the ray length', () => {
+    const scene = new AudioSpaceRayScene();
+    const big = createTestBox(4, 4, 40, new THREE.Vector3(0, 2, -18));
+    scene.prepare([big]);
+    const hit = createAudioSpaceRayHit();
+    expect(scene.traceNearest(new THREE.Vector3(0.3, 2.1, 3.5), new THREE.Vector3(0, 0, -1), 3, hit)).toBe(true);
+    expect(hit.distance).toBeCloseTo(1.5, 6);
+  });
+});

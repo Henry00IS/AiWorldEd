@@ -4,6 +4,34 @@ import { AudioSpatialBus } from '@/audio/spatial/audio_spatial_bus.js';
 import { AUDIO_LISTENER_SMOOTHING } from '@/audio/spatial/audio_listener_camera_sync.js';
 
 describe('AudioSpatialBus', () => {
+  it('dims and muffles an occluded lasting source after its panner and clears it on a 2D view', () => {
+    const context = createMockAudioContext(true);
+    const bus = new AudioSpatialBus();
+    const camera = new THREE.PerspectiveCamera();
+    camera.updateMatrixWorld(true);
+    const panner = bus.createSourcePanner(context as unknown as AudioContext);
+    const filter = context.filters[0];
+    const gain = context.gains.at(-1);
+    expect(panner.connect).toHaveBeenCalledWith(filter);
+    bus.placeSourcePanner(context as unknown as AudioContext, panner, {
+      mode: 'spatial3d',
+      camera,
+      sourcePosition: new THREE.Vector3(4, 1, 0),
+      occlusion: { gain: 0.2, cutoffHz: 800 },
+    });
+    expect(filter?.type).toBe('lowpass');
+    expect(filter?.frequency.setValueAtTime).toHaveBeenLastCalledWith(800, 0);
+    expect(gain?.gain.setValueAtTime).toHaveBeenLastCalledWith(0.2, 0);
+    bus.placeSourcePanner(context as unknown as AudioContext, panner, {
+      mode: 'mono',
+      camera: null,
+      sourcePosition: new THREE.Vector3(4, 1, 0),
+      occlusion: { gain: 0.2, cutoffHz: 800 },
+    });
+    expect(filter?.frequency.setValueAtTime).toHaveBeenLastCalledWith(20000, 0);
+    expect(gain?.gain.setValueAtTime).toHaveBeenLastCalledWith(1, 0);
+  });
+
   it('builds dry and wet mix paths and reuses them for the same context', () => {
     const context = createMockAudioContext();
     const bus = new AudioSpatialBus();
@@ -89,19 +117,21 @@ describe('AudioSpatialBus', () => {
 /**
  * Builds a minimal AudioContext double for spatial bus tests.
  *
+ * @param withFilter When true, the context can also create low-pass filters.
  * @returns Mock context with panner factories.
  */
-function createMockAudioContext() {
+function createMockAudioContext(withFilter = false) {
   const makeParam = (value = 0) => ({
     value,
     setTargetAtTime: vi.fn(),
     setValueAtTime: vi.fn(),
     cancelScheduledValues: vi.fn(),
   });
-  const makeGain = () => ({
-    gain: makeParam(1),
-    connect: vi.fn(),
-  });
+  const makeGain = () => {
+    const gain = { gain: makeParam(1), connect: vi.fn() };
+    context.gains.push(gain);
+    return gain;
+  };
   const makePanner = () => ({
     panningModel: 'equalpower',
     distanceModel: 'inverse',
@@ -133,6 +163,17 @@ function createMockAudioContext() {
     listener,
     lastPanner: null as ReturnType<typeof makePanner> | null,
     createGain: vi.fn(makeGain),
+    filters: [] as { type: string; frequency: ReturnType<typeof makeParam>; connect: () => void }[],
+    gains: [] as ReturnType<typeof makeGain>[],
+    ...(withFilter
+      ? {
+          createBiquadFilter: vi.fn(() => {
+            const filter = { type: 'allpass', frequency: makeParam(350), connect: vi.fn() };
+            context.filters.push(filter);
+            return filter;
+          }),
+        }
+      : {}),
     createPanner: vi.fn(() => {
       const panner = makePanner();
       context.lastPanner = panner;

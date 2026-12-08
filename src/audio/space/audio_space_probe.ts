@@ -8,6 +8,12 @@ import {
   AudioSpaceSourceField,
 } from '@/audio/space/field/audio_space_source_field.js';
 import { AUDIO_SPACE_FIELD_CHANGE_MARGIN } from '@/audio/space/field/audio_space_field_cache.js';
+import {
+  AudioSpaceOccluder,
+  createAudioSpaceOcclusion,
+  type AudioSpaceOcclusion,
+} from '@/audio/space/occlusion/audio_space_occluder.js';
+import { AudioSpaceOcclusionCache } from '@/audio/space/occlusion/audio_space_occlusion_cache.js';
 import { AudioSpaceRoomGrid } from '@/audio/space/grid/audio_space_room_grid.js';
 import type { SolidModel } from '@/solid/model/solid_model.js';
 import { AudioSpaceSampler } from '@/audio/space/sampling/audio_space_sampler.js';
@@ -85,6 +91,9 @@ export class AudioSpaceProbe {
   private readonly unboundSampler = new AudioSpaceSampler();
   private readonly listenerShare = new AudioSpaceListenerShare();
   private readonly rooms = new AudioSpaceRoomGrid();
+  private readonly occluder = new AudioSpaceOccluder();
+  private readonly occlusions = new AudioSpaceOcclusionCache();
+  private readonly clearOcclusion = createAudioSpaceOcclusion();
   private sceneRefreshedAtMs: number | null = null;
 
   /**
@@ -108,6 +117,7 @@ export class AudioSpaceProbe {
     this.samplers.clear();
     this.changes.clear();
     this.rooms.clear();
+    this.occlusions.clear();
     this.sceneRefreshedAtMs = null;
   }
 
@@ -157,6 +167,30 @@ export class AudioSpaceProbe {
     }
     this.sceneRefreshIfDue(this.clock());
     return this.listenerShare.resolve(this.scene, this.samplers.listener.origin, worldPosition, this.rooms.getMap());
+  }
+
+  /**
+   * Returns where a sound is heard from and how dimmed and muffled it is:
+   * straight when in sight, otherwise through the shortest chain of openings
+   * with a muffled leak through thin walls. Reused for 100 ms per spot.
+   *
+   * @param worldPosition Sound position.
+   * @returns Occlusion (shared record; copy what you keep).
+   */
+  resolveOcclusion(worldPosition: THREE.Vector3): AudioSpaceOcclusion {
+    if (!this.providers || !this.samplers.isListenerPlaced()) {
+      this.clearOcclusion.apparentPosition.copy(worldPosition);
+      return this.clearOcclusion;
+    }
+    const nowMs = this.clock();
+    this.sceneRefreshIfDue(nowMs);
+    const listener = this.samplers.listener.origin;
+    const cached = this.occlusions.find(worldPosition, listener, nowMs);
+    if (cached) {
+      return cached;
+    }
+    const target = this.occlusions.claim(worldPosition, listener, nowMs);
+    return this.occluder.resolve(this.scene, this.rooms.getMap(), listener, worldPosition, target);
   }
 
   /**

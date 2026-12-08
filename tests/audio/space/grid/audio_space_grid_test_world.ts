@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AudioSpaceFrameBudget } from '@/audio/space/budget/audio_space_frame_budget.js';
 import { AudioSpaceRoomGrid } from '@/audio/space/grid/audio_space_room_grid.js';
+import { AudioSpaceRayScene } from '@/audio/space/ray/audio_space_ray_scene.js';
+import { SolidBrushVisual } from '@/solid/model/solid_brush_visual.js';
 import { SolidModel } from '@/solid/model/solid_model.js';
 import type { SolidBrushInstance } from '@/solid/model/solid_brush_instance.js';
 import { SolidOperation } from '@/solid/types/solid_operation.js';
@@ -86,4 +88,35 @@ export function settleTestGrid(grid: AudioSpaceRoomGrid, solid: TestSolidWorld |
     }
   }
   throw new Error('room grid did not settle');
+}
+
+/** A compiled test world ready for rays and rooms. */
+export interface TestAcousticWorld {
+  scene: AudioSpaceRayScene;
+  grid: AudioSpaceRoomGrid;
+  meshes: THREE.Mesh[];
+}
+
+/**
+ * Compiles a solid world, prepares its result meshes for rays, and settles a
+ * room grid around a listener.
+ *
+ * @param solid Test world.
+ * @param listener Listener position.
+ * @returns Ray scene, room grid and meshes.
+ */
+export function prepareTestAcousticWorld(solid: TestSolidWorld, listener: THREE.Vector3): TestAcousticWorld {
+  solid.model.rebuild(true);
+  solid.world.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = [];
+  solid.world.traverse((object) => {
+    if (object instanceof THREE.Mesh && !SolidBrushVisual.isBrushObject(object)) {
+      meshes.push(object);
+    }
+  });
+  const scene = new AudioSpaceRayScene();
+  scene.prepare(meshes);
+  const grid = new AudioSpaceRoomGrid();
+  settleTestGrid(grid, solid, listener);
+  return { scene, grid, meshes };
 }

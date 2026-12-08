@@ -5,6 +5,7 @@ import type { AudioEffectReverbSend } from '@/audio/effect/audio_effect_reverb_s
 import { audioSettings } from '@/audio/settings/audio_settings.js';
 import { AUDIO_ROOM_CHARACTER_DRY_2D } from '@/audio/space/audio_room_character.js';
 import { audioSpaceProbe } from '@/audio/space/audio_space_probe.js';
+import { occludeAudioSpatialPose } from '@/audio/space/occlusion/audio_space_occluded_pose.js';
 import { audioSpatialBus } from '@/audio/spatial/audio_spatial_bus.js';
 import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
 import { PLAYER_KEYBOARD_FADE_SECONDS } from './player_keyboard_constants.js';
@@ -303,12 +304,16 @@ export class PlayerKeyboardSynth {
     const context = this.output?.context as AudioContext | undefined;
     if (!context || !this.panner) return;
     const camera = audioViewportFocus.getPerspectiveCamera();
-    audioSpatialBus.placeSourcePanner(context, this.panner, {
-      mode: camera ? 'spatial3d' : 'mono',
-      camera,
-      sourcePosition: this.position,
-      smooth: true,
-    });
+    audioSpatialBus.placeSourcePanner(
+      context,
+      this.panner,
+      occludeAudioSpatialPose({
+        mode: camera ? 'spatial3d' : 'mono',
+        camera,
+        sourcePosition: this.position,
+        smooth: true,
+      }),
+    );
   }
 
   /**
@@ -347,7 +352,8 @@ export class PlayerKeyboardSynth {
   dispose(): void {
     this.live.forEach((voice) => this.fade(voice, undefined, PLAYER_KEYBOARD_FADE_SECONDS / 3));
     this.voices.clear();
-    const nodes = [this.output, this.limiter, this.volume, this.panner];
+    const nodes = [this.output, this.limiter, this.volume];
+    const panner = this.panner;
     const send = this.send;
     this.shiftVibrato.dispose();
     this.output = null;
@@ -356,7 +362,11 @@ export class PlayerKeyboardSynth {
     this.panner = null;
     this.send = null;
     this.disposed = true;
-    setTimeout(() => (nodes.forEach((node) => node?.disconnect()), send?.dispose()), 250);
+    setTimeout(() => {
+      nodes.forEach((node) => node?.disconnect());
+      if (panner) audioSpatialBus.releaseSourcePanner(panner);
+      send?.dispose();
+    }, 250);
   }
 
   /**

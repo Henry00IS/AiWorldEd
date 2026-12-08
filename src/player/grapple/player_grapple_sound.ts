@@ -5,6 +5,7 @@ import type { AudioEffectReverbSend } from '@/audio/effect/audio_effect_reverb_s
 import { audioSettings } from '@/audio/settings/audio_settings.js';
 import { AUDIO_ROOM_CHARACTER_DRY_2D } from '@/audio/space/audio_room_character.js';
 import { audioSpaceProbe } from '@/audio/space/audio_space_probe.js';
+import { occludeAudioSpatialPose } from '@/audio/space/occlusion/audio_space_occluded_pose.js';
 import { audioSpatialBus } from '@/audio/spatial/audio_spatial_bus.js';
 import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
 import {
@@ -79,12 +80,16 @@ export class PlayerGrappleSound {
     const panner = this.panner;
     if (!panner || !this.positional) return;
     const camera = audioViewportFocus.getPerspectiveCamera();
-    audioSpatialBus.placeSourcePanner(panner.context as AudioContext, panner, {
-      mode: camera ? 'spatial3d' : 'mono',
-      camera,
-      sourcePosition: this.position,
-      smooth: true,
-    });
+    audioSpatialBus.placeSourcePanner(
+      panner.context as AudioContext,
+      panner,
+      occludeAudioSpatialPose({
+        mode: camera ? 'spatial3d' : 'mono',
+        camera,
+        sourcePosition: this.position,
+        smooth: true,
+      }),
+    );
   }
 
   /** Zaps and starts the hum (the beam hooked). */
@@ -139,10 +144,14 @@ export class PlayerGrappleSound {
   /** Silences everything and frees the output (the player left). */
   dispose(): void {
     this.humStop();
-    const nodes = [this.output, this.panner];
+    const output = this.output;
+    const panner = this.panner;
     this.output = null;
     this.panner = null;
-    setTimeout(() => nodes.forEach((node) => node?.disconnect()), 250);
+    setTimeout(() => {
+      output?.disconnect();
+      if (panner) audioSpatialBus.releaseSourcePanner(panner);
+    }, 250);
   }
 
   /**
