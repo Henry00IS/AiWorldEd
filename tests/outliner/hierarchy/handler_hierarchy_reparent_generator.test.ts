@@ -98,18 +98,33 @@ describe('outliner moves of generator and volume nodes', () => {
     expect(solidAtProbe(model)).toBe(true);
   });
 
-  it('never lets a generator leave its solid model', () => {
+  it('never lets a generator leave solid trees', () => {
     const { world, model, generator, handler, status } = scene();
-    const other = new SolidModel('Other');
-    world.add(other.root);
     const crate = new THREE.Mesh(new THREE.BoxGeometry());
     world.add(crate);
     handler.reparentFromDrop(generator, world, 'into');
     handler.reparentFromDrop(generator, crate, 'after');
-    handler.reparentFromDrop(generator, other.root, 'into');
     handler.reparentFromDrop(generator, model.root, 'before');
     expect(generator.parent).toBe(model.root);
-    expect(status.at(-1)).toMatch(/must stay under their solid model/);
+    expect(status.at(-1)).toMatch(/must stay inside a solid model/);
+  });
+
+  it('moves a generator into another solid, which takes over its pieces, with undo', () => {
+    const { world, model, generator, stack, handler, status } = scene();
+    const other = new SolidModel('Other');
+    world.add(other.root);
+    other.addBoxBrush(4, SolidOperation.Additive);
+    world.updateMatrixWorld(true);
+    expect(solidAtProbe(other)).toBe(true);
+    handler.reparentFromDrop(generator, other.root, 'into');
+    expect(generator.parent).toBe(other.root);
+    expect(status.at(-1)).toMatch(/to Other/);
+    expect(solidAtProbe(other)).toBe(false);
+    expect(solidAtProbe(model)).toBe(true);
+    undo(stack, world);
+    expect(generator.parent).toBe(model.root);
+    expect(solidAtProbe(other)).toBe(true);
+    expect(solidAtProbe(model)).toBe(false);
   });
 
   it('moves a generator to first and last among its siblings with To First and To Last', () => {

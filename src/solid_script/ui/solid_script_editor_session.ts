@@ -5,6 +5,7 @@ import {
   modifierStackParametersCommand,
   modifierStackParametersRead,
 } from '@/modifier/stack/modifier_stack_parameters_commit.js';
+import { modifierVolumeSceneRoot } from '@/modifier/stack/modifier_volume.js';
 import { SolidScriptEditorHistory } from './solid_script_editor_history.js';
 import { modifierStackSolidScriptRunStart } from '@/modifier/stack/kinds/generator/solid_script/modifier_stack_solid_script_received.js';
 import {
@@ -39,6 +40,13 @@ import {
  * level's.
  */
 export class SolidScriptEditorSession {
+  /** The generator node the script lives in right now. */
+  private current: Object3D;
+  /** The level the generator was in when the session started. */
+  private readonly root: Object3D;
+  /** True while the editor is open and runs time their lines. */
+  private timing = false;
+
   /**
    * Creates a session.
    *
@@ -49,19 +57,47 @@ export class SolidScriptEditorSession {
    * @param refresh Redraws the generator's inspector after a commit, or null.
    */
   constructor(
-    readonly node: Object3D,
+    node: Object3D,
     readonly stepId: string,
     private readonly commandStack: CommandStack | null,
     private readonly refresh: (() => void) | null = null,
-  ) {}
+  ) {
+    this.current = node;
+    this.root = modifierVolumeSceneRoot(node);
+  }
 
   /**
-   * Returns whether the generator and its script are still in the level.
+   * Returns the generator node the script lives in.
+   *
+   * @returns Generator node.
+   */
+  get node(): Object3D {
+    return this.current;
+  }
+
+  /**
+   * Returns whether the generator and its script are still in the level. When a
+   * shared session put a fresh copy of the generator in its place, the session
+   * moves to that copy and stays open.
    *
    * @returns True while editable.
    */
   exists(): boolean {
-    return this.node.parent !== null && modifierStackParametersRead(this.node, this.stepId) !== undefined;
+    this.follow();
+    return this.current.parent !== null && modifierStackParametersRead(this.current, this.stepId) !== undefined;
+  }
+
+  /**
+   * Moves to the generator with the same id when the one in use left the level
+   * because a newer copy replaced it.
+   */
+  private follow(): void {
+    if (this.current.parent !== null || this.current === this.root) return;
+    const copy = this.root.getObjectByProperty('uuid', this.current.uuid);
+    if (!copy || copy === this.current) return;
+    if (this.timing) modifierStackSolidScriptRunTimed(this.current, this.stepId, false);
+    this.current = copy;
+    if (this.timing) modifierStackSolidScriptRunTimed(this.current, this.stepId, true);
   }
 
   /**
@@ -152,7 +188,8 @@ export class SolidScriptEditorSession {
    * @param open True while the editor is open.
    */
   timed(open: boolean): void {
-    modifierStackSolidScriptRunTimed(this.node, this.stepId, open);
+    this.timing = open;
+    modifierStackSolidScriptRunTimed(this.current, this.stepId, open);
   }
 
   /**

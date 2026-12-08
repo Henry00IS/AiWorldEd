@@ -43,6 +43,8 @@ export class ViewportToolbar {
   private contentWireframesActive: boolean;
   private meshWireframesActive: boolean;
   private projectedGridActive: boolean;
+  private panelPaneMode: boolean;
+  private maximized: boolean;
 
   /**
    * Creates a viewport toolbar and appends it to the given parent.
@@ -74,6 +76,8 @@ export class ViewportToolbar {
     this.contentWireframesActive = true;
     this.meshWireframesActive = false;
     this.projectedGridActive = true;
+    this.panelPaneMode = false;
+    this.maximized = false;
     this.applyContainerStyles();
     this.buildTitle(titleText);
     this.contentWireframesButton = this.createToggleButton(
@@ -193,9 +197,12 @@ export class ViewportToolbar {
    * panel instead of a 3D view.
    */
   layoutControlsOnlyApply(): void {
+    this.panelPaneMode = true;
     this.buttonRow.style.display = 'none';
     this.maximizeButton.style.marginLeft = 'auto';
     this.container.appendChild(this.maximizeButton);
+    this.titleButton.title = 'Change Pane Type';
+    this.setMaximized(this.maximized);
   }
 
   /**
@@ -204,7 +211,14 @@ export class ViewportToolbar {
    * @param maximized Whether this viewport currently fills the workspace.
    */
   setMaximized(maximized: boolean): void {
-    const label = maximized ? 'Restore viewport layout' : 'Maximize viewport';
+    this.maximized = maximized;
+    const label = this.panelPaneMode
+      ? maximized
+        ? 'Restore Layout'
+        : 'Maximize Pane'
+      : maximized
+        ? 'Restore viewport layout'
+        : 'Maximize viewport';
     this.maximizeButton.title = label;
     this.maximizeButton.setAttribute('aria-label', label);
     this.applyActiveState(this.maximizeButton, maximized);

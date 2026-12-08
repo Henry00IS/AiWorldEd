@@ -39,6 +39,13 @@ export interface ModifierStackSettings {
    * pieces in its box, it captures nothing, and volumes still affect it.
    */
   role?: 'generator';
+  /**
+   * Column-major 4x4 matrix from the solid model space a generator node sits in
+   * to the space its world-aligned faces project textures from. Set when the
+   * node moves to another solid model, so its pieces keep the texture
+   * coordinates they had; absent means the node's own solid model space.
+   */
+  uvFrame?: number[];
 }
 
 /** One labeled choice of a choice field. */

@@ -1,3 +1,4 @@
+import { desktopViewWorkerUrl } from '@/desktop/desktop_view_workers.js';
 import { imageManagerThumbnailEncode } from './image_manager_thumbnail_encode.js';
 import type {
   ImageManagerThumbnailWorkerReply,
@@ -91,7 +92,11 @@ export class ImageManagerThumbnailMaker {
     if (this.worker !== undefined) return this.worker;
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return (this.worker = null);
     try {
-      this.worker = new Worker(new URL('./image_manager_thumbnail_worker.ts', import.meta.url), { type: 'module' });
+      const desktop = desktopViewWorkerUrl('image_manager_thumbnail_worker');
+      this.worker =
+        desktop !== null
+          ? new Worker(desktop, { type: 'module' })
+          : new Worker(new URL('./image_manager_thumbnail_worker.ts', import.meta.url), { type: 'module' });
       this.worker.onmessage = (event: MessageEvent<ImageManagerThumbnailWorkerReply>) => {
         this.waiting.get(event.data.id)?.(event.data.thumbnail);
         this.waiting.delete(event.data.id);

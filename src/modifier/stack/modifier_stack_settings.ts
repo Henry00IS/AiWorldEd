@@ -22,7 +22,20 @@ export function modifierStackSettingsNormalize(input: Partial<ModifierStackSetti
     excludedIds: modifierStackStringList(input.excludedIds),
     modifiers: modifiers.map((entry) => modifierStackEntryNormalize(entry, used)),
     ...(input.role === 'generator' ? { role: 'generator' as const } : {}),
+    ...modifierStackUvFrameKept(input.uvFrame),
   };
+}
+
+/**
+ * Keeps a stored texture frame when it holds sixteen finite numbers.
+ *
+ * @param input Stored frame.
+ * @returns Object holding the copied frame, or an empty object.
+ */
+function modifierStackUvFrameKept(input: unknown): { uvFrame?: number[] } {
+  if (!Array.isArray(input) || input.length !== 16) return {};
+  if (!input.every((value) => typeof value === 'number' && Number.isFinite(value))) return {};
+  return { uvFrame: [...(input as number[])] };
 }
 
 /**

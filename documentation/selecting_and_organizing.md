@@ -61,15 +61,50 @@ Grouping is useful when several objects should move together or belong to one lo
 Drag an item in the hierarchy onto another suitable item to change its parent. Parenting affects hierarchy and can affect how transforms are inherited.
 
 Inside a solid model the hierarchy order is the CSG order. Brushes, CSG groups
-and generators (such as Column or Arch) can be dragged into CSG groups of their
-own solid model and dropped before or after their siblings to reorder them; the
-solid rebuilds with the new order. The Properties panel's **To First** and **To
+and generators (such as Column or Arch) can be dragged into CSG groups and
+dropped before or after their siblings to reorder them; the solid rebuilds with
+the new order. The Properties panel's **To First** and **To
 Last** buttons do the same for a selected generator. A generator's pieces
 combine exactly where its node sits, like a brush there: inside an additive
 group a subtractive generator only cuts that group's own contents, so put it in
 a subtractive group, or at the solid root after the walls, to cut the world.
-Brushes and generators can never be dragged out of their solid model; such a
+Brushes and generators can never leave solid models for the world; such a
 drop is refused. Modifier volumes can be dropped in and out of a solid.
+
+### Move content to another solid model
+
+Brushes, CSG groups (with everything inside them), generators and modifier
+volumes can move to another solid model: drag them onto the other solid's root,
+into one of its CSG groups, or before or after one of its rows. Or right-click
+them and choose **Move To Model**, then the solid, which puts them at the end of
+that solid. A multi-selection moves together, even from several solids.
+
+Moved content stays exactly where it was in the world, even when the two solids
+have different positions, rotations or scales, and keeps its names, operations,
+materials and UVs. It joins the CSG order of the receiving solid where you drop
+it, so the result is the same as if it had been built there. Only the two solids
+involved rebuild, and one **Undo** moves everything back.
+
+Textures look exactly as they did before the move, whatever the **UVs stick to
+brush** setting of either solid. Generators whose faces use the default texture
+projection (for example Stairs steps) remember the old solid's texture frame, so
+their UVs do not shift with the new solid's rotation or scale; the frame is
+saved, sent to collaborators, and kept when you bake the generator into
+brushes. Moving the generator back to its original solid clears the frame.
+
+A few cases can differ by a hair or not at all exactly:
+
+- When the receiving solid is stretched unevenly (different X, Y and Z scale),
+  brushes and CSG groups stay exact by baking the stretch into their geometry,
+  but generators and modifier volumes keep a box shape and so cannot follow the
+  stretch exactly. A local-space bevel on such a brush also changes slightly.
+- Moving between a mirrored solid (negative scale) and an unmirrored one keeps
+  the geometry but not a generator's texture frame.
+- A bevel volume over Stairs can differ by a fraction of a texel on the small
+  chamfer faces, and a shatter volume over Stairs can pick the other face's
+  mapping where two steps touch.
+- Overlapping array copies can differ in the last few digits, because the CSG is
+  recomputed in the new solid.
 
 A modifier volume (such as a Bevel Volume) inside a solid model follows the
 same order. It affects only brushes and generators of its own parent (the CSG

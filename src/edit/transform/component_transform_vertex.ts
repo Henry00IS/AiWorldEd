@@ -117,5 +117,5 @@ function buildBrushWorldMatrix(vertex: ComponentTransformBrushVertex): THREE.Mat
   if (!instance) {
     return root.matrixWorld.clone();
   }
-  return root.matrixWorld.clone().multiply(instance.getLocalMatrix());
+  return root.matrixWorld.clone().multiply(instance.getModelSpaceMatrix());
 }

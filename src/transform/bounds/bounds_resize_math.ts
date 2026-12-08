@@ -197,6 +197,8 @@ function sanitizeScaleFactor(factor: number): number {
  * @param face The face being dragged.
  * @param deltaAlongNormal Signed displacement of the dragged face.
  * @param minHalfExtent Minimum half-extent after resize.
+ * @param meshWorldQuaternion World orientation of the mesh (picks the local
+ *   scale axis), or null to use world axes.
  * @returns New position and scale.
  */
 export function computeOneSidedMultiMeshResize(
@@ -206,13 +208,32 @@ export function computeOneSidedMultiMeshResize(
   face: BoundsFace,
   deltaAlongNormal: number,
   minHalfExtent: number = MIN_BOUNDS_HALF_EXTENT_FREE,
+  meshWorldQuaternion: THREE.Quaternion | null = null,
 ): MeshBoundsResizeResult {
   const resize = resolveResizeExtents(startBounds, face, deltaAlongNormal, minHalfExtent);
   const fixedFaceCenter = getFixedFaceWorldCenter(startBounds, face);
   const alongFromFixed = startPosition.clone().sub(fixedFaceCenter).dot(resize.outward);
   const position = startPosition.clone().addScaledVector(resize.outward, alongFromFixed * (resize.factor - 1));
-  const scale = multiplyScaleAlongWorldAxis(startScale, resize.outward, resize.factor);
+  const meshAxis = resolveMeshLocalResizeAxis(resize.outward, meshWorldQuaternion);
+  const scale = multiplyScaleAlongWorldAxis(startScale, meshAxis, resize.factor);
   return { position, scale };
+}
+
+/**
+ * Expresses a world resize direction in the mesh's own axes so the matching
+ * local scale component grows (a mesh turned by itself or by its groups).
+ *
+ * @param worldOutward World direction of the dragged face.
+ * @param meshWorldQuaternion World orientation of the mesh, or null for world
+ *   axes.
+ * @returns Direction in mesh-local axes.
+ */
+function resolveMeshLocalResizeAxis(
+  worldOutward: THREE.Vector3,
+  meshWorldQuaternion: THREE.Quaternion | null,
+): THREE.Vector3 {
+  if (!meshWorldQuaternion) return worldOutward;
+  return worldOutward.clone().applyQuaternion(meshWorldQuaternion.clone().invert());
 }
 
 /** Shared half-extent and normal data for a one-sided face drag. */

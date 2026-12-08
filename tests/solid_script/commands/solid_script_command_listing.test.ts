@@ -66,6 +66,19 @@ describe('SolidScript listing', () => {
     );
   });
 
+  it('shows Randomize Move, Turn, Scale and Seed only when they differ from their inert defaults', () => {
+    expect(listed('randomize')).toBe('Randomize');
+    expect(listed('randomize', { move: '0, 0, 0', turn: '0, 0, 0', scale: '1', seed: '0' })).toBe('Randomize');
+    expect(listed('randomize', { turn: '0,0,0', scale: '1.0' })).toBe('Randomize');
+    expect(listed('randomize', { move: '0.2, 0, 0.2' })).toBe("Randomize Move '0.2, 0, 0.2'");
+    expect(listed('randomize', { turn: '0, 180, 0' })).toBe("Randomize Turn '0, 180, 0'");
+    expect(listed('randomize', { scale: '0.8, 1.2' })).toBe("Randomize Scale '0.8, 1.2'");
+    expect(listed('randomize', { seed: '1' })).toBe("Randomize Seed '1'");
+    expect(listed('randomize', { move: '0.2, 0, 0', turn: '0, 180, 0', scale: '0.8, 1.2', seed: '1' })).toBe(
+      "Randomize Move '0.2, 0, 0' Turn '0, 180, 0' Scale '0.8, 1.2' Seed '1'",
+    );
+  });
+
   it('shows Project Box UVs Space only when it differs from Global', () => {
     expect(listed('project_box_uvs')).toBe("Project Box UVs Size '1'");
     expect(listed('project_box_uvs', { space: '' })).toBe("Project Box UVs Size '1'");

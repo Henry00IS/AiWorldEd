@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import { BoundsFace } from '@/types/bounds_face.js';
-import {
-  computeOneSidedMeshResize,
-  computeOneSidedMultiMeshResize,
-  MIN_BOUNDS_HALF_EXTENT_FREE,
-} from '@/transform/bounds/bounds_resize_math.js';
+import { MIN_BOUNDS_HALF_EXTENT_FREE } from '@/transform/bounds/bounds_resize_math.js';
+import { computeBoundsResizeObjectLocalPose } from '@/transform/bounds/bounds_resize_object.js';
+import { worldDeltaToLocal } from '@/transform/core/transform_parent_space.js';
 import type { DataOrientedBounds } from '@/transform/bounds/builder_oriented_bounds.js';
 import { TransformModalAxis } from './transform_modal_axis.js';
 import { transformModalAxisWorldVector } from './transform_modal_axis_vector.js';
@@ -37,7 +35,7 @@ export function transformModalApplyBoundsMoveNumeric(
   objects.forEach((object) => {
     const start = initialPositions.get(object);
     if (!start) return;
-    object.position.copy(start).add(delta);
+    object.position.copy(start).add(worldDeltaToLocal(object, delta));
   });
   outDelta?.copy(delta);
   return true;
@@ -66,12 +64,11 @@ export function transformModalApplyBoundsResizeNumeric(
 ): boolean {
   const multi = objects.length > 1;
   objects.forEach((object) => {
-    const startPos = initialPositions.get(object);
+    const startLocalPosition = initialPositions.get(object);
     const startScale = initialScales.get(object);
-    if (!startPos || !startScale) return;
-    const result = multi
-      ? computeOneSidedMultiMeshResize(startPos, startScale, startBounds, face, value, minHalfExtent)
-      : computeOneSidedMeshResize(startPos, startScale, startBounds, face, value, minHalfExtent);
+    if (!startLocalPosition || !startScale) return;
+    const request = { object, startLocalPosition, startScale, startBounds, face, minHalfExtent, multi };
+    const result = computeBoundsResizeObjectLocalPose({ ...request, deltaAlongNormal: value });
     object.position.copy(result.position);
     object.scale.copy(result.scale);
   });

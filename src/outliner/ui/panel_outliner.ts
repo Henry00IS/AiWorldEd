@@ -1,3 +1,4 @@
+import { outlinerMenuModelTransferItems } from './outliner_menu_model_transfer.js';
 import * as THREE from 'three';
 import { ManagerSelection } from '@/selection/object/manager_selection.js';
 import { MenuContext, MenuContextItem } from '@/ui/menu/menu_context.js';
@@ -838,6 +839,7 @@ export class PanelOutliner {
       items.push(this.buildSeparatorItem());
     }
     items.push(...groupItems);
+    items.push(...this.buildModelTransferMenuItems(obj));
     if (items.length > 0) {
       items.push(this.buildSeparatorItem());
     }
@@ -896,6 +898,20 @@ export class PanelOutliner {
       });
     }
     return items;
+  }
+
+  /**
+   * Builds the "Move To Model" submenu, which moves the row (or the selection
+   * it belongs to) to the end of another solid model like a drop on its root.
+   *
+   * @param obj The right-clicked object.
+   * @returns Zero or one submenu item.
+   */
+  private buildModelTransferMenuItems(obj: THREE.Object3D): MenuContextItem[] {
+    const objects = this.collectObjectsForReparent(obj);
+    return outlinerMenuModelTransferItems(this.root, objects, (solidRoot) =>
+      this.onReparentFromTree(obj, solidRoot, 'into'),
+    );
   }
 
   /**

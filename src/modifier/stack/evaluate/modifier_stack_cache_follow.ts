@@ -14,13 +14,15 @@ import { ModifierStackRecords } from './modifier_stack_records.js';
 /**
  * Returns how a generator node's last output can follow a pure move or turn of
  * the node: every enabled step must say so, and the node must name no cap
- * pieces. Volumes that capture brushes always evaluate again.
+ * pieces and keep no texture frame from another solid. Volumes that capture
+ * brushes always evaluate again.
  *
  * @param capture Capture of the node.
  * @returns Follow mode, or null when the node must evaluate again.
  */
 export function modifierStackPoseFollowOf(capture: ModifierStackCapture): ModifierStackPoseFollow | null {
   if (!ModifierVolume.isGenerator(capture.volume) || capture.units.length > 0 || capture.caps.size > 0) return null;
+  if (capture.settings.uvFrame) return null;
   const modes = capture.settings.modifiers
     .filter((step) => step.enabled)
     .map((step) => modifierStackKindFind(step.kind)?.volumePoseFollow(step.parameters) ?? null);

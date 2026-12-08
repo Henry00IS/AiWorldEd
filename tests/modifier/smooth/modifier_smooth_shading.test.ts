@@ -223,6 +223,33 @@ describe('smooth shading', () => {
     expect(smoothed(shaded(column(10), 2))).toBe(0);
   });
 
+  it('keeps smooth normals right when a compile reuses or rewelds the corners of generated pieces', () => {
+    const column = [{ kind: 'column', parameters: { sides: '16', profile: STRAIGHT, smoothAngle: 60 } }];
+    const turn = (volume: THREE.Object3D, angle: number) => {
+      volume.position.x = angle;
+      volume.rotation.y = angle;
+    };
+    const normalsOf = (model: SolidModel) => Array.from(model.getResultMesh().geometry.getAttribute('normal').array);
+    const rebuilt = (fixture: ReturnType<typeof stackFixture>) => {
+      fixture.world.updateMatrixWorld(true);
+      fixture.refresh();
+      fixture.model.markDirty();
+      fixture.model.rebuild(true);
+      return normalsOf(fixture.model);
+    };
+    const turnedFresh = shaded(column, 2, (volume) => turn(volume, 0.3));
+    const expectedTurned = rebuilt(turnedFresh.fixture);
+    const live = shaded(column, 2);
+    const expectedStill = normalsOf(live.fixture.model);
+    expect(smoothed(live)).toBeGreaterThan(30);
+    expect(rebuilt(live.fixture)).toEqual(expectedStill);
+    turn(live.fixture.volume, 0.3);
+    expect(rebuilt(live.fixture)).toEqual(expectedTurned);
+    expect(expectedTurned).not.toEqual(expectedStill);
+    turn(live.fixture.volume, 0);
+    expect(rebuilt(live.fixture)).toEqual(expectedStill);
+  });
+
   it('keeps square column segments flat', () => {
     const square = JSON.stringify({
       points: [

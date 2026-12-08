@@ -111,7 +111,7 @@ export function modifierStackOwnerCopy(source: THREE.Object3D | null | undefined
 export function modifierStackOwnersActive(solidRoot: THREE.Object3D): THREE.Object3D[] {
   const owners: THREE.Object3D[] = [];
   solidRoot.traverse((object) => {
-    if (modifierStackOwnerIs(object) && modifierVolumeVisible(object) && ModifierVolume.read(object).enabled)
+    if (modifierStackOwnerIs(object) && modifierVolumeVisible(object) && ModifierVolume.isEnabled(object))
       owners.push(object);
   });
   return owners;

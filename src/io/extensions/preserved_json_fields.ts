@@ -81,6 +81,7 @@ const STACK_KEYS = typedFieldKeys<ModifierStackSettings>({
   excludedIds: true,
   modifiers: true,
   role: true,
+  uvFrame: true,
 });
 const KNOWN: Record<string, string> = {
   modifier: typedFieldKeys<SerializedSolidTreeModifierNode>({
