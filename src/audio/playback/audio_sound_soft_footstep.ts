@@ -1,19 +1,55 @@
 import { audioContextHost, type AudioContextHost } from '@/audio/context/audio_context_host.js';
 import { audioEffectSoftReverb, type AudioEffectSoftReverb } from '@/audio/effect/audio_effect_soft_reverb.js';
+import { AudioVoiceFilteredPool } from '@/audio/playback/audio_voice_filtered_pool.js';
+import type { AudioVoiceFiltered } from '@/audio/playback/audio_voice_filtered.js';
 
-/** Peak level for the low body impact of a foot plant. */
-const FOOTSTEP_THUMP_PEAK = 1.15;
+/** Sound shape of one footstep layer (times at playback rate 1). */
+interface FootstepLayerShape {
+  filterType: BiquadFilterType;
+  durationSeconds: number;
+  startFrequency: number;
+  endFrequency: number;
+  frequencyRampFraction: number;
+  q: number;
+  peak: number;
+  attackSeconds: number;
+}
 
-/** Peak level for the brief surface scuff layer. */
-const FOOTSTEP_SCUFF_PEAK = 0.85;
+/** Soft low impact that sells boot weight on the floor. */
+const FOOTSTEP_BODY_THUMP_LAYER: FootstepLayerShape = Object.freeze({
+  filterType: 'lowpass',
+  durationSeconds: 0.11,
+  startFrequency: 380,
+  endFrequency: 140,
+  frequencyRampFraction: 0.85,
+  q: 0.55,
+  peak: 1.15,
+  attackSeconds: 0.006,
+});
+
+/** Brief mid scuff so the plant is not only a dull thump. */
+const FOOTSTEP_SURFACE_SCUFF_LAYER: FootstepLayerShape = Object.freeze({
+  filterType: 'bandpass',
+  durationSeconds: 0.07,
+  startFrequency: 900,
+  endFrequency: 380,
+  frequencyRampFraction: 0.9,
+  q: 0.7,
+  peak: 0.85,
+  attackSeconds: 0.005,
+});
 
 /**
  * Play-mode foot plant: layered low thump + short scuff into the soft reverb
  * bus (same wet/dry routing as other editor SFX, different sound character).
+ * Each layer reuses a rested filter-and-gain voice; only the buffer source is
+ * new per step.
  */
 export class AudioSoundSoftFootstep {
   private readonly contextHost: AudioContextHost;
   private readonly softReverb: AudioEffectSoftReverb;
+  private readonly thumpVoices: AudioVoiceFilteredPool;
+  private readonly scuffVoices: AudioVoiceFilteredPool;
 
   /**
    * Creates a procedural footstep player.
@@ -27,6 +63,8 @@ export class AudioSoundSoftFootstep {
   ) {
     this.contextHost = contextHost;
     this.softReverb = softReverb;
+    this.thumpVoices = new AudioVoiceFilteredPool(FOOTSTEP_BODY_THUMP_LAYER.filterType);
+    this.scuffVoices = new AudioVoiceFilteredPool(FOOTSTEP_SURFACE_SCUFF_LAYER.filterType);
   }
 
   /**
@@ -67,80 +105,38 @@ export class AudioSoundSoftFootstep {
   private scheduleFootstepGraph(context: AudioContext, playbackRate: number, level: number): void {
     const now = context.currentTime;
     const output = this.softReverb.getInput(context);
-    this.scheduleBodyThump(context, now, output, playbackRate, level);
-    this.scheduleSurfaceScuff(context, now, output, playbackRate, level);
+    this.scheduleLayer(context, now, output, playbackRate, level, FOOTSTEP_BODY_THUMP_LAYER, this.thumpVoices);
+    this.scheduleLayer(context, now, output, playbackRate, level, FOOTSTEP_SURFACE_SCUFF_LAYER, this.scuffVoices);
   }
 
   /**
-   * Soft low impact that sells boot weight on the floor.
+   * Plays one filtered noise layer through a reused filter-and-gain voice.
    *
    * @param context Audio context.
    * @param now Start time.
    * @param output Mix target.
    * @param playbackRate Pitch scale.
    * @param level Level scale.
+   * @param layer Sound shape of the layer.
+   * @param voices Voice pool of the layer.
    */
-  private scheduleBodyThump(
+  private scheduleLayer(
     context: AudioContext,
     now: number,
     output: AudioNode,
     playbackRate: number,
     level: number,
+    layer: FootstepLayerShape,
+    voices: AudioVoiceFilteredPool,
   ): void {
-    const durationSeconds = 0.11 / playbackRate;
+    const durationSeconds = layer.durationSeconds / playbackRate;
     const source = context.createBufferSource();
     source.buffer = this.createNoiseBuffer(context, durationSeconds);
     source.playbackRate.value = playbackRate;
-    const lowpass = context.createBiquadFilter();
-    const gain = context.createGain();
-    lowpass.type = 'lowpass';
-    lowpass.frequency.setValueAtTime(380 * playbackRate, now);
-    lowpass.frequency.exponentialRampToValueAtTime(140 * playbackRate, now + durationSeconds * 0.85);
-    lowpass.Q.setValueAtTime(0.55, now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, FOOTSTEP_THUMP_PEAK * level), now + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSeconds);
-    source.connect(lowpass);
-    lowpass.connect(gain);
-    gain.connect(output);
-    source.start(now);
-    source.stop(now + durationSeconds + 0.02);
-  }
-
-  /**
-   * Brief mid scuff so the plant is not only a dull thump.
-   *
-   * @param context Audio context.
-   * @param now Start time.
-   * @param output Mix target.
-   * @param playbackRate Pitch scale.
-   * @param level Level scale.
-   */
-  private scheduleSurfaceScuff(
-    context: AudioContext,
-    now: number,
-    output: AudioNode,
-    playbackRate: number,
-    level: number,
-  ): void {
-    const durationSeconds = 0.07 / playbackRate;
-    const source = context.createBufferSource();
-    source.buffer = this.createNoiseBuffer(context, durationSeconds);
-    source.playbackRate.value = playbackRate;
-    const bandpass = context.createBiquadFilter();
-    const gain = context.createGain();
-    bandpass.type = 'bandpass';
-    bandpass.frequency.setValueAtTime(900 * playbackRate, now);
-    bandpass.frequency.exponentialRampToValueAtTime(380 * playbackRate, now + durationSeconds * 0.9);
-    bandpass.Q.setValueAtTime(0.7, now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, FOOTSTEP_SCUFF_PEAK * level), now + 0.005);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSeconds);
-    source.connect(bandpass);
-    bandpass.connect(gain);
-    gain.connect(output);
-    source.start(now);
-    source.stop(now + durationSeconds + 0.02);
+    const stopSeconds = now + durationSeconds + 0.02;
+    const voice = voices.claim(context, output, now, stopSeconds);
+    shapeFootstepLayerVoice(voice, layer, now, durationSeconds, playbackRate, level);
+    voices.start(source, voice, now, stopSeconds);
   }
 
   /**
@@ -161,6 +157,37 @@ export class AudioSoundSoftFootstep {
     }
     return buffer;
   }
+}
+
+/**
+ * Writes one layer's filter sweep and gain envelope onto a voice.
+ *
+ * @param voice Voice playing the layer.
+ * @param layer Sound shape of the layer.
+ * @param now Start time.
+ * @param durationSeconds Layer length at this playback rate.
+ * @param playbackRate Pitch scale.
+ * @param level Level scale.
+ */
+function shapeFootstepLayerVoice(
+  voice: AudioVoiceFiltered,
+  layer: FootstepLayerShape,
+  now: number,
+  durationSeconds: number,
+  playbackRate: number,
+  level: number,
+): void {
+  const frequency = voice.filter.frequency;
+  frequency.setValueAtTime(layer.startFrequency * playbackRate, now);
+  frequency.exponentialRampToValueAtTime(
+    layer.endFrequency * playbackRate,
+    now + durationSeconds * layer.frequencyRampFraction,
+  );
+  voice.filter.Q.setValueAtTime(layer.q, now);
+  const gain = voice.gain.gain;
+  gain.setValueAtTime(0.0001, now);
+  gain.exponentialRampToValueAtTime(Math.max(0.0002, layer.peak * level), now + layer.attackSeconds);
+  gain.exponentialRampToValueAtTime(0.0001, now + durationSeconds);
 }
 
 /**

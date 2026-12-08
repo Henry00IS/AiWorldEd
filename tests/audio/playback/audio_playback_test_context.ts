@@ -231,13 +231,14 @@ function createPlaybackTestBuffer(): AudioBuffer {
  *
  * @returns Source with connect, start, and stop spies.
  */
-function createPlaybackTestSource(): PlaybackTestSource {
+export function createPlaybackTestSource(): PlaybackTestSource {
   return {
     buffer: null,
     playbackRate: { value: 1 },
     type: 'sine',
     frequency: createPlaybackTestParam(0),
     connect: vi.fn(),
+    disconnect: vi.fn(),
     start: vi.fn(),
     stop: vi.fn(),
     onended: null,
@@ -255,6 +256,7 @@ function createPlaybackTestFilter(): PlaybackTestFilter {
     frequency: createPlaybackTestParam(0),
     Q: createPlaybackTestParam(0),
     connect: vi.fn(),
+    disconnect: vi.fn(),
   };
 }
 
@@ -264,7 +266,7 @@ function createPlaybackTestFilter(): PlaybackTestFilter {
  * @returns Gain node with a param spy.
  */
 function createPlaybackTestGain(): PlaybackTestGain {
-  return { gain: createPlaybackTestParam(1), connect: vi.fn() };
+  return { gain: createPlaybackTestParam(1), connect: vi.fn(), disconnect: vi.fn() };
 }
 
 /**
@@ -333,12 +335,13 @@ interface PlaybackTestGraph {
 }
 
 /** Source node fields read by playback tests. */
-interface PlaybackTestSource {
+export interface PlaybackTestSource {
   buffer: AudioBuffer | null;
   playbackRate: { value: number };
   type: string;
   frequency: PlaybackTestParam;
   connect: Mock;
+  disconnect: Mock;
   start: Mock;
   stop: Mock;
   onended: (() => void) | null;
@@ -350,12 +353,14 @@ interface PlaybackTestFilter {
   frequency: PlaybackTestParam;
   Q: PlaybackTestParam;
   connect: Mock;
+  disconnect: Mock;
 }
 
 /** Gain node fields used while building a one-shot graph. */
 interface PlaybackTestGain {
   gain: PlaybackTestParam;
   connect: Mock;
+  disconnect: Mock;
 }
 
 /** Delay node fields used by the reverb graph. */
