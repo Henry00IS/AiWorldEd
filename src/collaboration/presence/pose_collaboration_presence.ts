@@ -59,6 +59,17 @@ export class PoseCollaborationPresence {
   }
 
   /**
+   * Returns the timeline time of the newest buffered pose, which other channels
+   * received with it use to stay on the same delayed timeline.
+   *
+   * @param fallback Time to return while nothing is buffered.
+   * @returns Timeline time in milliseconds.
+   */
+  getNewestTime(fallback: number): number {
+    return this.buffer.newest()?.time ?? fallback;
+  }
+
+  /**
    * Returns how far behind the clock the pose is shown.
    *
    * @returns Delay in milliseconds.

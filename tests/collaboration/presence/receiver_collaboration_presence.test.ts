@@ -253,6 +253,8 @@ describe('presence receiver', () => {
     const shown = character?.copyFrameTo(new THREE.Quaternion()) ?? new THREE.Quaternion();
     expect(new THREE.Vector3(0, 1, 0).applyQuaternion(shown).y).toBeCloseTo(-1, 2);
     receiver.frame(relayedCharacter(undefined));
+    expect(character?.getGear()).toBe('boots');
+    for (clock.now = 3000; clock.now < 4000; clock.now += 16) frames.splice(0).forEach((callback) => callback());
     expect(character?.getGear()).toBe('none');
   });
 

@@ -39,6 +39,7 @@ import {
   PLAYER_CHARACTER_HOLD_HANDS_GRIP_SPEED,
   PlayerCharacterHoldHands,
 } from '@/player/character/player_character_hold_hands.js';
+import { GravityCollaborationPresence } from '@/collaboration/presence/gravity_collaboration_presence.js';
 import { PlayerCharacterGearWear } from '@/player/character/player_character_gear_wear.js';
 import { playerGravityWireFromPresence, type PlayerGravityWire } from '@/player/gravity/player_gravity_wire.js';
 import { PLAYER_GRAVITY_GEAR_DEFAULT, type PlayerGravityGear } from '@/player/gravity/player_gravity_gear.js';
@@ -55,10 +56,6 @@ const CHARACTER_COLLABORATION_PRESENCE_STEP_SECONDS = 0.1;
 const CHARACTER_COLLABORATION_PRESENCE_SETTLE_MS = 600;
 /** Motion flags kept for the delayed timeline. */
 const CHARACTER_COLLABORATION_PRESENCE_FLAGS_KEPT = 16;
-/** Rate the shown gravity frame turns toward the received one, per second. */
-const CHARACTER_COLLABORATION_PRESENCE_FRAME_RATE = 20;
-/** Angle below which the shown gravity frame counts as settled, in radians. */
-const CHARACTER_COLLABORATION_PRESENCE_FRAME_SETTLED = 0.002;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Source of the shared character model. */
@@ -145,7 +142,12 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
   private readonly frameHands = new PlayerCharacterFrameHands(this.pivot);
   private readonly holdHands: PlayerCharacterHoldHands;
   private readonly frameShown = new THREE.Quaternion();
-  private readonly frameTarget = new THREE.Quaternion();
+  private readonly gravity = new GravityCollaborationPresence();
+  private readonly gravityShown = {
+    gear: PLAYER_GRAVITY_GEAR_DEFAULT,
+    stance: 'none' as PlayerStanceKind,
+    frame: this.frameShown,
+  };
   private readonly frameReach = new THREE.Vector3();
   private readonly frameFeet = new THREE.Vector3();
   private readonly soundPoint = new THREE.Vector3();
@@ -220,7 +222,9 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
     this.flags.push({ time: now, flags: entry.fov });
     if (this.flags.length > CHARACTER_COLLABORATION_PRESENCE_FLAGS_KEPT) this.flags.shift();
     this.pose.target(position, new THREE.Quaternion(...entry.quaternion), now);
-    this.gearSet(playerGravityWireFromPresence(entry.gravity));
+    const wire = playerGravityWireFromPresence(entry.gravity);
+    if (this.teleported) this.gravityStart(wire, now);
+    else this.gravity.push(wire, this.pose.getNewestTime(now));
     this.place();
   }
 
@@ -236,7 +240,7 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
     const delta = Number.isNaN(this.updated) ? 0 : Math.max(0, now - this.updated) / 1000;
     this.updated = now;
     this.clock = now;
-    const turning = this.frameTurn(delta);
+    const turning = this.gravityFollow(now);
     const motion = this.motionAt(now - this.pose.getDelay());
     if (this.teleported) this.teleport(now);
     this.placeBegin();
@@ -252,17 +256,40 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
   }
 
   /**
-   * Shows the member's gear, stance and gravity frame (null: no gear, upright,
-   * not holding on).
+   * Shows a first or teleported state at once, forgetting the timeline.
    *
-   * @param wire Gear state, or null.
+   * @param wire Received state, or null for the default one.
+   * @param now Current time in milliseconds.
    */
-  private gearSet(wire: PlayerGravityWire | null): void {
-    this.gear = wire?.gear ?? PLAYER_GRAVITY_GEAR_DEFAULT;
-    this.stance = wire?.stance ?? 'none';
-    if (wire) this.frameTarget.copy(wire.frame);
-    else this.frameTarget.identity();
-    this.wear?.wear(this.gear);
+  private gravityStart(wire: PlayerGravityWire | null, now: number): void {
+    this.gravity.reset(wire, this.pose.getNewestTime(now));
+    this.gravityFollow(now);
+  }
+
+  /**
+   * Shows the gear, stance and gravity frame the member had at the time the
+   * pose is shown for.
+   *
+   * @param now Current time in milliseconds.
+   * @returns True while the frame may still turn.
+   */
+  private gravityFollow(now: number): boolean {
+    const shown = this.gravityShown;
+    const gear = shown.gear;
+    const turning = this.gravity.sample(now - this.pose.getDelay(), shown);
+    this.gear = shown.gear;
+    this.stance = shown.stance;
+    if (gear !== shown.gear) this.wear?.wear(this.gear);
+    return turning;
+  }
+
+  /**
+   * Returns the shown stance.
+   *
+   * @returns Stance.
+   */
+  getStance(): PlayerStanceKind {
+    return this.stance;
   }
 
   /**
@@ -285,21 +312,6 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
   }
 
   /**
-   * Turns the shown gravity frame toward the received one.
-   *
-   * @param deltaSeconds Frame time.
-   * @returns True while still turning.
-   */
-  private frameTurn(deltaSeconds: number): boolean {
-    if (this.frameShown.angleTo(this.frameTarget) < CHARACTER_COLLABORATION_PRESENCE_FRAME_SETTLED) {
-      this.frameShown.copy(this.frameTarget);
-      return false;
-    }
-    this.frameShown.slerp(this.frameTarget, 1 - Math.exp(-deltaSeconds * CHARACTER_COLLABORATION_PRESENCE_FRAME_RATE));
-    return true;
-  }
-
-  /**
    * Starts afresh after a teleport: motion, animation, frame-space feet and a
    * quiet time.
    *
@@ -310,7 +322,7 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
     this.motion.reset();
     this.animator.reset();
     this.pivot.reset();
-    this.frameShown.copy(this.frameTarget);
+    this.gravityFollow(now);
     this.sound.teleport(now + this.pose.getDelay());
   }
 
