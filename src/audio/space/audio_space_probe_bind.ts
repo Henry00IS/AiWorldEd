@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ManagerSelection } from '@/selection/object/manager_selection.js';
 import { computeWorldBoundsFromObjects } from '@/audio/spatial/audio_bounds_closest_sound_pose.js';
 import { audioSpaceProbe } from '@/audio/space/audio_space_probe.js';
+import { SolidModelRegistry } from '@/solid/model/solid_model_registry.js';
 import { SolidBrushVisual } from '@/solid/model/solid_brush_visual.js';
 
 /** Provides live selection world bounds for volumetric snap placement. */
@@ -29,6 +30,7 @@ export function bindEditorAudioSpaceProbe(
   audioSpaceProbe.bind({
     getProbeOrigin: () => computeSelectionProbeOrigin(selectionManager),
     getSolidMeshes: () => collectSolidMeshes(worldObject),
+    getSolidModels: () => Array.from(SolidModelRegistry.collectUnder(worldObject)),
     isEditingBusy,
   });
 }

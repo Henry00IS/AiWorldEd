@@ -5,11 +5,10 @@ import { dtoToVec3, vec3ToDto } from './editor_api_math.js';
 import { findSolidModel, listSolidModels } from './editor_api_lookup.js';
 import { solidOperationToName } from './editor_api_operations.js';
 import { failResult, okResult } from './editor_api_result.js';
-import { BrushMembership } from '@/solid/algorithm/spatial/brush_membership.js';
+import { isPointInsidePreparedBrush, prepareSolidBrushForQuery } from '@/solid/algorithm/query/solid_point_query.js';
 import type { PreparedBrush } from '@/solid/algorithm/compile/solid_compile_types.js';
 import { SolidCsgTree } from '@/solid/algorithm/compile/solid_csg_tree.js';
 import { SolidCsgTreeEvaluator } from '@/solid/algorithm/compile/solid_csg_tree_evaluator.js';
-import type { SolidBrushInstance } from '@/solid/model/solid_brush_instance.js';
 import type { SolidModel } from '@/solid/model/solid_model.js';
 import { SolidOperation } from '@/solid/types/solid_operation.js';
 import type { McpToolResult } from '@/ai/shared/mcp_protocol_types.js';
@@ -167,25 +166,7 @@ function foldCsgAtModelPoint(model: SolidModel, modelPoint: THREE.Vector3): CsgF
  */
 function prepareBrushesForMembershipQuery(model: SolidModel): PreparedBrush[] {
   model.syncBrushOrderFromScene();
-  return model.getBrushes().map((instance) => prepareOneBrushForQuery(instance));
-}
-
-/**
- * Prepares one brush instance for point membership tests.
- *
- * @param instance Brush instance.
- * @returns Prepared brush entry.
- */
-function prepareOneBrushForQuery(instance: SolidBrushInstance): PreparedBrush {
-  instance.pullTransformFromMesh();
-  const brush = instance.getModelSpaceBrush();
-  return {
-    instance,
-    brush,
-    bounds: brush.computeLocalBounds(),
-    overlappingPeerIndices: [],
-    operation: instance.operation,
-  };
+  return model.getBrushes().map((instance) => prepareSolidBrushForQuery(instance));
 }
 
 /**
@@ -204,7 +185,7 @@ function evaluateTreeMembership(
   invertedWorld: boolean,
 ): boolean {
   return SolidCsgTreeEvaluator.evaluateMembership(modelPoint, prepared, tree, invertedWorld, (sample, entry) =>
-    pointInsidePreparedBrush(sample, entry),
+    isPointInsidePreparedBrush(sample, entry),
   );
 }
 
@@ -231,7 +212,7 @@ function buildBrushContainmentSteps(
   let solid = invertedWorld;
   for (let orderIndex = 0; orderIndex < prepared.length; orderIndex++) {
     const entry = prepared[orderIndex]!;
-    const containsPoint = pointInsidePreparedBrush(modelPoint, entry);
+    const containsPoint = isPointInsidePreparedBrush(modelPoint, entry);
     solid = isFlat ? applySolidOperation(solid, containsPoint, entry.operation) : finalSolid;
     steps.push(createFoldStep(entry, orderIndex, containsPoint, solid));
   }
@@ -273,17 +254,6 @@ function createFoldStep(
  */
 function isSolidAtModelPoint(model: SolidModel, modelPoint: THREE.Vector3): boolean {
   return foldCsgAtModelPoint(model, modelPoint).finalSolid;
-}
-
-/**
- * Tests whether a model-space point is inside a prepared brush volume.
- *
- * @param modelPoint Model-space point.
- * @param entry Prepared brush.
- * @returns True when inside or on boundary.
- */
-function pointInsidePreparedBrush(modelPoint: THREE.Vector3, entry: PreparedBrush): boolean {
-  return BrushMembership.isInsidePlanes(modelPoint, entry.brush.planes);
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   relativeDifference,
   settleEstimateAt,
 } from './audio_space_test_scene.js';
+import { createTwoRoomWorld } from './grid/audio_space_grid_test_world.js';
 
 const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
@@ -138,5 +139,18 @@ describe('AudioSpaceProbe', () => {
     for (let frame = 0; frame < 30; frame++) probe.tick(16, at(0, 1.6, 0));
     expect(probe.getLastTickUsedMs()).toBeLessThan(5);
     expectFiniteCharacter(probe.getListenerRoomCharacter());
+  });
+
+  it('builds rooms from bound solid models during ticks and shares fully inside one closed room', () => {
+    const solid = createTwoRoomWorld(false);
+    const probe = new AudioSpaceProbe({ clock: createTestClock().read, frameBudgetMs: 1000 });
+    probe.bind({ getProbeOrigin: () => at(0, 0, 0), getSolidMeshes: () => [], getSolidModels: () => [solid.model] });
+    for (let frame = 0; frame < 400 && !(probe.getRoomGrid().isIdle() && probe.getRoomGrid().getMap()); frame++) {
+      probe.tick(16, at(0.5, 1.5, 0.5));
+    }
+    expect(probe.getRoomGrid().getMap()).not.toBeNull();
+    expect(probe.resolveListenerShare(at(5.5, 1.5, 5.5))).toBe(1);
+    probe.bind(null);
+    expect(probe.getRoomGrid().getMemoryBytes()).toBe(0);
   });
 });

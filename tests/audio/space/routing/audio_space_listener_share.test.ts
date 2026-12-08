@@ -7,7 +7,9 @@ import {
   AudioSpaceListenerShare,
 } from '@/audio/space/routing/audio_space_listener_share.js';
 import { AudioSpaceProbe } from '@/audio/space/audio_space_probe.js';
+import { AudioSpaceRoomGrid } from '@/audio/space/grid/audio_space_room_grid.js';
 import { createTestBox, createTestProbe, createTestRoom } from '../audio_space_test_scene.js';
+import { createTwoRoomWorld, settleTestGrid } from '../grid/audio_space_grid_test_world.js';
 
 const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
@@ -37,5 +39,22 @@ describe('AudioSpaceListenerShare', () => {
   it('is zero from the probe system before any listener exists', () => {
     expect(new AudioSpaceProbe().resolveListenerShare(at(0, 0, 0))).toBe(0);
     expect(createTestProbe([]).resolveListenerShare(at(0, 0, 0))).toBe(0);
+  });
+
+  it('shares fully inside one closed room from the room grid, and falls back to sight across rooms', () => {
+    const grid = new AudioSpaceRoomGrid();
+    settleTestGrid(grid, createTwoRoomWorld(false), at(3, 1.5, 3));
+    const rooms = grid.getMap();
+    const empty = new AudioSpaceRayScene();
+    empty.prepare([]);
+    expect(share.resolve(empty, at(0.5, 1.5, 0.5), at(5.5, 1.5, 5.5), rooms)).toBe(1);
+    expect(share.resolve(empty, at(3, 1.5, 3), at(11, 1.5, 3), rooms)).toBeCloseTo(
+      AUDIO_SPACE_VISIBLE_LISTENER_SHARE,
+      9,
+    );
+    expect(share.resolve(empty, at(0.5, 1.5, 0.5), at(5.5, 1.5, 5.5), null)).toBeCloseTo(
+      AUDIO_SPACE_VISIBLE_LISTENER_SHARE,
+      9,
+    );
   });
 });

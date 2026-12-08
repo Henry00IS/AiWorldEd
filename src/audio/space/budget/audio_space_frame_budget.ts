@@ -21,6 +21,7 @@ export class AudioSpaceFrameBudget {
   private deadlineMs = 0;
   private usedSinceBeginMs = 0;
   private beganAtMs = 0;
+  private allowanceMs = 0;
 
   /**
    * Creates a budget.
@@ -42,7 +43,21 @@ export class AudioSpaceFrameBudget {
   begin(frameDeltaMs: number, editingBusy: boolean): void {
     this.beganAtMs = this.clock();
     this.usedSinceBeginMs = 0;
-    this.deadlineMs = this.beganAtMs + this.resolveAllowanceMs(frameDeltaMs, editingBusy);
+    this.allowanceMs = this.resolveAllowanceMs(frameDeltaMs, editingBusy);
+    this.deadlineMs = this.beganAtMs + this.allowanceMs;
+  }
+
+  /**
+   * Tells whether the frame is still within a leading part of its allowance, so
+   * one kind of work leaves the rest of the slice to another.
+   *
+   * @param fraction Part of the allowance in [0, 1].
+   * @returns True while before that part's end.
+   */
+  hasTimeLeftWithin(fraction: number): boolean {
+    const now = this.clock();
+    this.usedSinceBeginMs = now - this.beganAtMs;
+    return now < this.beganAtMs + this.allowanceMs * fraction;
   }
 
   /**

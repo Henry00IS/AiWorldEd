@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { AudioSpaceRoomMap } from '@/audio/space/grid/audio_space_room_map.js';
 import { createAudioSpaceRayHit, type AudioSpaceRayScene } from '@/audio/space/ray/audio_space_ray_scene.js';
 
 /** Listener share of a sound the listener cannot see at all (another room). */
@@ -31,8 +32,9 @@ const SIGHT_TARGET_OFFSETS: readonly THREE.Vector3[] = [
 
 /**
  * Decides how much of a sound's reverb rings in the listener's room rather than
- * the sound's own room: fully when the sound is right by the listener, half
- * when it is in plain sight, and a small share when walls hide it.
+ * the sound's own room: fully when the sound is right by the listener or in the
+ * same closed room, half when it is in plain sight, and a small share when
+ * walls hide it.
  */
 export class AudioSpaceListenerShare {
   private readonly target = new THREE.Vector3();
@@ -45,12 +47,18 @@ export class AudioSpaceListenerShare {
    * @param scene Prepared ray scene.
    * @param listener Listener position.
    * @param source Sound position.
+   * @param rooms Latest room map, or null without rooms.
    * @returns Share in [0, 1].
    */
-  resolve(scene: AudioSpaceRayScene, listener: THREE.Vector3, source: THREE.Vector3): number {
+  resolve(
+    scene: AudioSpaceRayScene,
+    listener: THREE.Vector3,
+    source: THREE.Vector3,
+    rooms: AudioSpaceRoomMap | null = null,
+  ): number {
     const distance = listener.distanceTo(source);
     const nearness = 1 - THREE.MathUtils.smoothstep(distance, FULL_SHARE_DISTANCE, SIGHT_SHARE_DISTANCE);
-    if (nearness >= 1) {
+    if (nearness >= 1 || isSameClosedRoom(rooms, listener, source)) {
       return 1;
     }
     const sight = this.measureSight(scene, listener, source);
@@ -83,4 +91,20 @@ export class AudioSpaceListenerShare {
     }
     return clear / SIGHT_TARGET_OFFSETS.length;
   }
+}
+
+/**
+ * Tells whether two points lie in the same closed room of the room map.
+ *
+ * @param rooms Room map, or null.
+ * @param listener Listener position.
+ * @param source Sound position.
+ * @returns True when both share one enclosed room.
+ */
+function isSameClosedRoom(rooms: AudioSpaceRoomMap | null, listener: THREE.Vector3, source: THREE.Vector3): boolean {
+  if (!rooms) {
+    return false;
+  }
+  const room = rooms.roomAt(listener);
+  return room !== 0 && room === rooms.roomAt(source) && rooms.getRoom(room)?.enclosed === true;
 }

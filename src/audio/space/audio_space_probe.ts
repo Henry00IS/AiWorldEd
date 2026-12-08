@@ -8,6 +8,8 @@ import {
   AudioSpaceSourceField,
 } from '@/audio/space/field/audio_space_source_field.js';
 import { AUDIO_SPACE_FIELD_CHANGE_MARGIN } from '@/audio/space/field/audio_space_field_cache.js';
+import { AudioSpaceRoomGrid } from '@/audio/space/grid/audio_space_room_grid.js';
+import type { SolidModel } from '@/solid/model/solid_model.js';
 import { AudioSpaceSampler } from '@/audio/space/sampling/audio_space_sampler.js';
 import { AudioSpaceListenerShare } from '@/audio/space/routing/audio_space_listener_share.js';
 import type { AudioSpaceRoomEstimate } from '@/audio/space/sampling/audio_space_room_estimator.js';
@@ -28,6 +30,13 @@ export interface AudioSpaceProbeProviders {
    * @returns Candidate solid meshes.
    */
   getSolidMeshes: () => readonly THREE.Mesh[];
+
+  /**
+   * Returns the solid models whose brushes split the world into rooms.
+   *
+   * @returns Solid models (none disables rooms).
+   */
+  getSolidModels?: () => readonly SolidModel[];
 
   /**
    * Tells whether the user is dragging or transforming right now, so acoustic
@@ -52,6 +61,9 @@ export const AUDIO_SPACE_SCENE_REFRESH_MS = 250;
 /** Rays one probe may trace per frame (a full cycle in about 16 frames). */
 export const AUDIO_SPACE_RAYS_PER_PROBE_PER_FRAME = 8;
 
+/** Part of the frame budget the probes may use before room grid work. */
+const PROBE_BUDGET_SHARE = 0.7;
+
 /** A sound within this distance of a probe uses that probe (world units). */
 const PROBE_REUSE_RADIUS = 2.5;
 
@@ -72,6 +84,7 @@ export class AudioSpaceProbe {
   private readonly field = new AudioSpaceSourceField(this.samplers);
   private readonly unboundSampler = new AudioSpaceSampler();
   private readonly listenerShare = new AudioSpaceListenerShare();
+  private readonly rooms = new AudioSpaceRoomGrid();
   private sceneRefreshedAtMs: number | null = null;
 
   /**
@@ -94,6 +107,7 @@ export class AudioSpaceProbe {
     this.field.clear();
     this.samplers.clear();
     this.changes.clear();
+    this.rooms.clear();
     this.sceneRefreshedAtMs = null;
   }
 
@@ -142,7 +156,7 @@ export class AudioSpaceProbe {
       return 0;
     }
     this.sceneRefreshIfDue(this.clock());
-    return this.listenerShare.resolve(this.scene, this.samplers.listener.origin, worldPosition);
+    return this.listenerShare.resolve(this.scene, this.samplers.listener.origin, worldPosition, this.rooms.getMap());
   }
 
   /**
@@ -179,6 +193,18 @@ export class AudioSpaceProbe {
     }
     this.traceActiveSamplers(this.samplers.collectActive(nowMs, this.activeSamplers));
     this.field.update(nowMs);
+    if (listenerPosition) {
+      this.rooms.work(this.budget, listenerPosition);
+    }
+  }
+
+  /**
+   * Returns the room grid (rooms and portals around the listener).
+   *
+   * @returns Room grid.
+   */
+  getRoomGrid(): AudioSpaceRoomGrid {
+    return this.rooms;
   }
 
   /**
@@ -220,7 +246,7 @@ export class AudioSpaceProbe {
   private traceActiveSamplers(active: readonly AudioSpaceSampler[]): void {
     for (let round = 0; round < AUDIO_SPACE_RAYS_PER_PROBE_PER_FRAME; round++) {
       for (let index = 0; index < active.length; index++) {
-        if (!this.budget.hasTimeLeft()) {
+        if (!this.budget.hasTimeLeftWithin(PROBE_BUDGET_SHARE)) {
           return;
         }
         const sampler = active[index];
@@ -244,6 +270,7 @@ export class AudioSpaceProbe {
       return;
     }
     this.scene.prepare(this.providers.getSolidMeshes());
+    this.rooms.refresh(this.providers.getSolidModels?.() ?? []);
     this.sceneRefreshedAtMs = nowMs;
     this.applySceneChanges(this.changes.update(this.scene));
   }

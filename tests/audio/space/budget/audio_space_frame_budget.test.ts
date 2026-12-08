@@ -32,3 +32,18 @@ describe('AudioSpaceFrameBudget', () => {
     expect(budget.hasTimeLeft()).toBe(false);
   });
 });
+
+describe('AudioSpaceFrameBudget.hasTimeLeftWithin', () => {
+  it('ends a leading share of the allowance before the whole allowance', () => {
+    let now = 0;
+    const budget = new AudioSpaceFrameBudget(() => now, 1);
+    budget.begin(16, false);
+    now = 0.6;
+    expect(budget.hasTimeLeftWithin(0.7)).toBe(true);
+    now = 0.8;
+    expect(budget.hasTimeLeftWithin(0.7)).toBe(false);
+    expect(budget.hasTimeLeft()).toBe(true);
+    budget.begin(16, true);
+    expect(budget.hasTimeLeftWithin(1)).toBe(false);
+  });
+});
