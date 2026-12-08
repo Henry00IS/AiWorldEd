@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioEffectSoftReverb } from '@/audio/effect/audio_effect_soft_reverb.js';
-import { AUDIO_ROOM_CHARACTER_MEDIUM } from '@/audio/space/audio_room_character.js';
+import { AUDIO_ROOM_CHARACTER_MEDIUM, AUDIO_ROOM_CHARACTER_SMALL } from '@/audio/space/audio_room_character.js';
+import {
+  createdWorklets,
+  createMockAudioContext,
+  flushMicrotasks,
+  stubAudioWorkletNode,
+} from './audio_effect_test_context.js';
 
 describe('AudioEffectSoftReverb', () => {
   afterEach(() => {
@@ -75,80 +81,34 @@ describe('AudioEffectSoftReverb', () => {
     expect(messages.some((message) => message.wet === 0)).toBe(true);
     expect(messages.some((message) => message.mute === true)).toBe(true);
   });
+
+  it('runs a second Freeverb for the listener room that the source room does not change', async () => {
+    const context = createMockAudioContext();
+    stubAudioWorkletNode();
+    const reverb = new AudioEffectSoftReverb();
+    reverb.getInput(context as unknown as AudioContext);
+    await flushMicrotasks();
+    expect(createdWorklets).toHaveLength(2);
+    createdWorklets.forEach((worklet) => worklet.port.postMessage.mockClear());
+    reverb.applyListenerRoomCharacter(AUDIO_ROOM_CHARACTER_MEDIUM);
+    const [source, listener] = createdWorklets;
+    expect(source?.port.postMessage).not.toHaveBeenCalled();
+    expect(listener?.port.postMessage).toHaveBeenCalled();
+    listener?.port.postMessage.mockClear();
+    reverb.applyRoomCharacter(AUDIO_ROOM_CHARACTER_SMALL);
+    expect(source?.port.postMessage).toHaveBeenCalled();
+    expect(listener?.port.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('leaves the source room alone for a sound fully in the listener room', async () => {
+    const context = createMockAudioContext();
+    stubAudioWorkletNode();
+    const reverb = new AudioEffectSoftReverb();
+    reverb.getInput(context as unknown as AudioContext);
+    await flushMicrotasks();
+    reverb.applyRoomCharacter(AUDIO_ROOM_CHARACTER_MEDIUM, 0.2);
+    createdWorklets.forEach((worklet) => worklet.port.postMessage.mockClear());
+    reverb.applyRoomCharacter(AUDIO_ROOM_CHARACTER_SMALL, 1);
+    expect(createdWorklets[0]?.port.postMessage).not.toHaveBeenCalled();
+  });
 });
-
-/** Yields so Freeverb worklet install promises can settle. */
-async function flushMicrotasks(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
-}
-
-/** Stubs global AudioWorkletNode for graph construction tests. */
-function stubAudioWorkletNode(): void {
-  vi.stubGlobal(
-    'AudioWorkletNode',
-    class {
-      port = { postMessage: vi.fn() };
-      connect = vi.fn();
-      constructor() {}
-    },
-  );
-}
-
-/**
- * Builds a minimal AudioContext double for Freeverb construction.
- *
- * @returns Mock context with Web Audio factories.
- */
-function createMockAudioContext() {
-  const makeParam = (value = 0) => ({
-    value,
-    setTargetAtTime: vi.fn(),
-    setValueAtTime: vi.fn(),
-    cancelScheduledValues: vi.fn(),
-  });
-  const makeGain = () => ({
-    gain: makeParam(1),
-    connect: vi.fn(),
-  });
-  const panner = {
-    panningModel: 'equalpower',
-    distanceModel: 'inverse',
-    refDistance: 1,
-    maxDistance: 10000,
-    rolloffFactor: 1,
-    coneInnerAngle: 360,
-    coneOuterAngle: 360,
-    coneOuterGain: 0,
-    positionX: makeParam(0),
-    positionY: makeParam(0),
-    positionZ: makeParam(0),
-    connect: vi.fn(),
-  };
-  const context = {
-    sampleRate: 48000,
-    currentTime: 0,
-    destination: {},
-    listener: {
-      positionX: { value: 0 },
-      positionY: { value: 0 },
-      positionZ: { value: 0 },
-      forwardX: { value: 0 },
-      forwardY: { value: 0 },
-      forwardZ: { value: -1 },
-      upX: { value: 0 },
-      upY: { value: 1 },
-      upZ: { value: 0 },
-    },
-    audioWorklet: {
-      addModule: vi.fn(async () => undefined),
-    },
-    createGain: vi.fn(makeGain),
-    createBiquadFilter: vi.fn(),
-    createDelay: vi.fn(),
-    createConvolver: vi.fn(),
-    createBuffer: vi.fn(),
-    createPanner: vi.fn(() => panner),
-  };
-  return context;
-}

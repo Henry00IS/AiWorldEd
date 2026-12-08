@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import { audioEffectSoftReverb } from '@/audio/effect/audio_effect_soft_reverb.js';
+import type { AudioEffectReverbSend } from '@/audio/effect/audio_effect_reverb_send.js';
 import { audioSpatialBus } from '@/audio/spatial/audio_spatial_bus.js';
 
 /** An audio node double that records its wiring and lifetime. */
@@ -126,7 +127,11 @@ export function playerKeyboardFakeAudio(clock: () => number = () => 0): PlayerKe
   });
   const wet = node('wet', nodes, context);
   const placed: PlayerKeyboardFakeAudio['placed'] = [];
-  vi.spyOn(audioEffectSoftReverb, 'getWetSendInput').mockReturnValue(wet as unknown as AudioNode);
+  vi.spyOn(audioEffectSoftReverb, 'createSourceSend').mockReturnValue({
+    input: wet,
+    applyRoom: vi.fn(),
+    dispose: vi.fn(),
+  } as unknown as AudioEffectReverbSend);
   vi.spyOn(audioSpatialBus, 'placeSourcePanner').mockImplementation((_context, _panner, pose) => {
     placed.push({ ...pose.sourcePosition });
   });

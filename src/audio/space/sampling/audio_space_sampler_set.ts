@@ -58,7 +58,7 @@ export class AudioSpaceSamplerSet {
     let nearestDistance = radius;
     for (let index = 0; index < this.sources.length; index++) {
       const sampler = this.sources[index];
-      const distance = sampler ? sampler.origin.distanceTo(position) : Infinity;
+      const distance = sampler ? sampler.origin.distanceTo(position) : radius + 1;
       if (sampler && distance <= nearestDistance) {
         nearest = sampler;
         nearestDistance = distance;

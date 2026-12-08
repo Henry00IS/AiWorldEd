@@ -17,6 +17,9 @@ import { audioSoundSoftClick, type AudioSoundSoftClick } from './audio_sound_sof
 import { audioSoundSoftFootstep, type AudioSoundSoftFootstep } from './audio_sound_soft_footstep.js';
 import { audioSoundSoftWhoosh, type AudioSoundSoftWhoosh } from './audio_sound_soft_whoosh.js';
 
+/** How often the listener reverb follows the room around the listener (ms). */
+const LISTENER_ROOM_REFRESH_MS = 100;
+
 /**
  * Consumes frame-event snapshots at the end of the editor update cycle and
  * plays mapped sounds when audio is enabled.
@@ -33,6 +36,7 @@ export class ControllerAudioPlayback {
   private readonly remoteListener: THREE.Vector3;
   private readonly probeListener: THREE.Vector3;
   private lastFrameAtMs: number;
+  private listenerRoomAppliedAtMs: number;
 
   /**
    * Creates a playback controller.
@@ -63,6 +67,7 @@ export class ControllerAudioPlayback {
     this.remoteListener = new THREE.Vector3();
     this.probeListener = new THREE.Vector3();
     this.lastFrameAtMs = performance.now();
+    this.listenerRoomAppliedAtMs = 0;
   }
 
   /** Plays sounds for events snapshotted at the start of this frame. */
@@ -122,6 +127,12 @@ export class ControllerAudioPlayback {
     this.lastFrameAtMs = now;
     const camera = audioViewportFocus.getPerspectiveCamera();
     audioSpaceProbe.tick(frameDeltaMs, camera ? camera.getWorldPosition(this.probeListener) : null);
+    if (now - this.listenerRoomAppliedAtMs >= LISTENER_ROOM_REFRESH_MS) {
+      this.listenerRoomAppliedAtMs = now;
+      audioEffectSoftReverb.applyListenerRoomCharacter(
+        camera ? audioSpaceProbe.getListenerRoomCharacter() : AUDIO_ROOM_CHARACTER_DRY_2D,
+      );
+    }
   }
 
   /**
@@ -178,7 +189,7 @@ export class ControllerAudioPlayback {
       return;
     }
     const character = audioSpaceProbe.sampleRoomCharacterAt(sourcePosition);
-    audioEffectSoftReverb.applyRoomCharacter(character);
+    audioEffectSoftReverb.applyRoomCharacter(character, audioSpaceProbe.resolveListenerShare(sourcePosition));
   }
 
   /**

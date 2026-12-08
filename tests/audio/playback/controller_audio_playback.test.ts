@@ -14,6 +14,9 @@ import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
 import { audioSpatialBus } from '@/audio/spatial/audio_spatial_bus.js';
 import * as THREE from 'three';
 import { MemorySettingsStorage } from '@/settings/storage/settings_storage.js';
+import { audioEffectSoftReverb } from '@/audio/effect/audio_effect_soft_reverb.js';
+import { audioSpaceProbe } from '@/audio/space/audio_space_probe.js';
+import { AUDIO_ROOM_CHARACTER_DRY_2D, AUDIO_ROOM_CHARACTER_MEDIUM } from '@/audio/space/audio_room_character.js';
 import type { AudioSoundPageTurn } from '@/audio/playback/audio_sound_page_turn.js';
 import type { AudioSoundSoftClick } from '@/audio/playback/audio_sound_soft_click.js';
 import type { AudioSoundSoftFootstep } from '@/audio/playback/audio_sound_soft_footstep.js';
@@ -43,6 +46,31 @@ describe('ControllerAudioPlayback', () => {
     expect(softWhoosh.play).not.toHaveBeenCalled();
     expect(pageTurn.play).not.toHaveBeenCalled();
     expect(notificationFrameEvents.hasAnySnapFeedbackSnapshot()).toBe(false);
+  });
+
+  it('keeps the listener reverb on the room around the listener, refreshed at most every 100 ms', () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const apply = vi.spyOn(audioEffectSoftReverb, 'applyListenerRoomCharacter').mockImplementation(() => undefined);
+    vi.spyOn(audioSpaceProbe, 'getListenerRoomCharacter').mockReturnValue(AUDIO_ROOM_CHARACTER_MEDIUM);
+    const tick = vi.spyOn(audioSpaceProbe, 'tick').mockImplementation(() => undefined);
+    const camera = vi.spyOn(audioViewportFocus, 'getPerspectiveCamera').mockReturnValue(new THREE.PerspectiveCamera());
+    const settings = new AudioSettings(new MemorySettingsStorage());
+    const controller = createController(
+      settings,
+      createSoftClickMock(),
+      createSoftWhooshMock().player,
+      createPageTurnMock(),
+    );
+    vi.advanceTimersByTime(200);
+    controller.endFrame();
+    controller.endFrame();
+    expect(tick).toHaveBeenCalledTimes(2);
+    expect(apply.mock.calls).toEqual([[AUDIO_ROOM_CHARACTER_MEDIUM]]);
+    camera.mockReturnValue(null);
+    vi.advanceTimersByTime(100);
+    controller.endFrame();
+    expect(apply.mock.calls.at(-1)).toEqual([AUDIO_ROOM_CHARACTER_DRY_2D]);
+    vi.useRealTimers();
   });
 
   it('plays whoosh for move snaps and click for scale snaps', () => {

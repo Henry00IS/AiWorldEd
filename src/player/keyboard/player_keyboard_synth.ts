@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { audioContextHost } from '@/audio/context/audio_context_host.js';
 import { audioEffectSoftReverb } from '@/audio/effect/audio_effect_soft_reverb.js';
+import type { AudioEffectReverbSend } from '@/audio/effect/audio_effect_reverb_send.js';
 import { audioSettings } from '@/audio/settings/audio_settings.js';
 import { AUDIO_ROOM_CHARACTER_DRY_2D } from '@/audio/space/audio_room_character.js';
 import { audioSpaceProbe } from '@/audio/space/audio_space_probe.js';
@@ -143,6 +144,7 @@ export class PlayerKeyboardSynth {
   private limiter: DynamicsCompressorNode | null = null;
   private volume: GainNode | null = null;
   private panner: PannerNode | null = null;
+  private send: AudioEffectReverbSend | null = null;
   private readonly position = new THREE.Vector3();
   private readonly shiftVibrato = new PlayerKeyboardVibrato();
   private disposed = false;
@@ -310,13 +312,14 @@ export class PlayerKeyboardSynth {
   }
 
   /**
-   * Sets the shared reverb to the room around the keyboard, as every editor
-   * sound does before it plays (dry on a 2D view).
+   * Routes the keyboard's reverb for the room around it and its share of the
+   * listener's room, so its tail rings in its own room for everyone (dry on a
+   * 2D view).
    */
   private roomApply(): void {
     const spatial = audioViewportFocus.getPerspectiveCamera() !== null;
     const room = spatial ? audioSpaceProbe.sampleRoomCharacterAt(this.position) : AUDIO_ROOM_CHARACTER_DRY_2D;
-    audioEffectSoftReverb.applyRoomCharacter(room);
+    this.send?.applyRoom(room, spatial ? audioSpaceProbe.resolveListenerShare(this.position) : 0);
   }
 
   /**
@@ -345,13 +348,15 @@ export class PlayerKeyboardSynth {
     this.live.forEach((voice) => this.fade(voice, undefined, PLAYER_KEYBOARD_FADE_SECONDS / 3));
     this.voices.clear();
     const nodes = [this.output, this.limiter, this.volume, this.panner];
+    const send = this.send;
     this.shiftVibrato.dispose();
     this.output = null;
     this.limiter = null;
     this.volume = null;
     this.panner = null;
+    this.send = null;
     this.disposed = true;
-    setTimeout(() => nodes.forEach((node) => node?.disconnect()), 250);
+    setTimeout(() => (nodes.forEach((node) => node?.disconnect()), send?.dispose()), 250);
   }
 
   /**
@@ -516,7 +521,8 @@ export class PlayerKeyboardSynth {
     this.volume.gain.value = PLAYER_KEYBOARD_VOLUME;
     this.panner = Object.assign(audioSpatialBus.createSourcePanner(context), PLAYER_KEYBOARD_FALLOFF);
     this.output.connect(this.limiter).connect(this.volume).connect(this.panner);
-    this.panner.connect(audioEffectSoftReverb.getWetSendInput(context));
+    this.send = audioEffectSoftReverb.createSourceSend(context);
+    this.panner.connect(this.send.input);
     this.place(this.position);
     return this.output;
   }

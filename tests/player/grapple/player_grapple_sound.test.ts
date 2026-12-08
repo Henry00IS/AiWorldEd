@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { audioEffectSoftReverb } from '@/audio/effect/audio_effect_soft_reverb.js';
+import type { AudioEffectReverbSend } from '@/audio/effect/audio_effect_reverb_send.js';
 import { audioSpatialBus } from '@/audio/spatial/audio_spatial_bus.js';
 import { PLAYER_GRAPPLE_VOLUME } from '@/player/grapple/player_grapple_constants.js';
 import { PlayerGrappleSound } from '@/player/grapple/player_grapple_sound.js';
@@ -111,7 +112,11 @@ function fakeAudio(): {
   const destination = make('destination');
   Object.assign(context, { destination });
   const wet = make('wet');
-  vi.spyOn(audioEffectSoftReverb, 'getWetSendInput').mockReturnValue(wet as unknown as AudioNode);
+  vi.spyOn(audioEffectSoftReverb, 'createSourceSend').mockReturnValue({
+    input: wet,
+    applyRoom: vi.fn(),
+    dispose: vi.fn(),
+  } as unknown as AudioEffectReverbSend);
   const createdPanners: unknown[] = [];
   vi.spyOn(audioSpatialBus, 'createSourcePanner').mockImplementation(() => {
     const panner = make('panner');

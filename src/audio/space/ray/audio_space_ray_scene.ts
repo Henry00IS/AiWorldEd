@@ -163,7 +163,7 @@ export class AudioSpaceRayScene {
   private lowerBoundOf(index: number, alongRay: number): number {
     const mesh = this.preparedMeshes[index];
     if (!mesh || isMeshBoundBySphereUnreliable(mesh)) {
-      return -Infinity;
+      return 0;
     }
     const radius = this.sphere.radius;
     return alongRay - radius - SPHERE_BOUND_SLACK * (1 + radius + Math.abs(alongRay));
@@ -241,7 +241,7 @@ export class AudioSpaceRayScene {
     hit.distance = maxDistance;
     let found = false;
     for (let slot = 0; slot < this.candidateIndices.length; slot++) {
-      if ((this.candidateLowerBounds[slot] ?? -Infinity) > hit.distance) {
+      if ((this.candidateLowerBounds[slot] ?? 0) > hit.distance) {
         break;
       }
       const index = this.candidateIndices[slot] ?? -1;

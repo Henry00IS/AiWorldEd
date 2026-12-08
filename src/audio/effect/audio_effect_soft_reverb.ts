@@ -1,9 +1,9 @@
 import type { AudioRoomCharacter } from '@/audio/space/audio_room_character.js';
 import { AUDIO_ROOM_CHARACTER_DRY_2D } from '@/audio/space/audio_room_character.js';
 import { audioSpatialBus } from '@/audio/spatial/audio_spatial_bus.js';
-import { mapRoomCharacterToFreeverbParameters } from './freeverb/audio_freeverb_room_map.js';
-import { AudioFreeverbNetwork } from './freeverb/audio_freeverb_network.js';
-import type { AudioFreeverbParameters } from './freeverb/audio_freeverb_parameters.js';
+import { writeAudioEffectParam } from '@/audio/effect/audio_effect_param_ramp.js';
+import { AudioEffectReverbRoom } from '@/audio/effect/audio_effect_reverb_room.js';
+import { AudioEffectReverbSend } from '@/audio/effect/audio_effect_reverb_send.js';
 
 /** Soft reverb mix levels for the external dry path and Freeverb wet send. */
 export interface AudioSoftReverbMix {
@@ -25,22 +25,21 @@ export const DEFAULT_AUDIO_SOFT_REVERB_MIX: Readonly<AudioSoftReverbMix> = Objec
   wetGain: AUDIO_ROOM_CHARACTER_DRY_2D.wetGain,
 });
 
-/** SetTarget time constant for dry/send gains when smoothing is allowed. */
-const PARAM_SMOOTH_SECONDS = 0.04;
-
 /**
- * Soft room bus: positional dry path + sample-accurate Freeverb wet path. 2D /
- * zero wet hard-gates Freeverb; non-zero wet uses send gain so tails can ring
- * when room wetness changes modestly in 3D.
+ * Soft room bus with two reverbs: one set to the room around the sound and one
+ * set to the room around the listener. The shared input has a positional dry
+ * path plus a send split between both rooms; lasting sources get their own
+ * split so each keeps its own share.
  */
 export class AudioEffectSoftReverb {
-  private boundContext: AudioContext | null;
-  private inputGain: GainNode | null;
-  private dryGain: GainNode | null;
-  private wetSend: GainNode | null;
-  private freeverb: AudioFreeverbNetwork | null;
-  private mix: AudioSoftReverbMix;
-  private freeverbParameters: AudioFreeverbParameters;
+  private boundContext: AudioContext | null = null;
+  private inputGain: GainNode | null = null;
+  private dryGain: GainNode | null = null;
+  private sharedSend: AudioEffectReverbSend | null = null;
+  private readonly sourceRoom: AudioEffectReverbRoom;
+  private readonly listenerRoom = new AudioEffectReverbRoom(AUDIO_ROOM_CHARACTER_DRY_2D);
+  private sharedCharacter: AudioRoomCharacter;
+  private sharedListenerShare = 0;
 
   /**
    * Creates a soft reverb effect with the given dry/send mix.
@@ -48,13 +47,8 @@ export class AudioEffectSoftReverb {
    * @param mix Optional dry and wet-send gains (defaults to dry boot mix).
    */
   constructor(mix: AudioSoftReverbMix = DEFAULT_AUDIO_SOFT_REVERB_MIX) {
-    this.boundContext = null;
-    this.inputGain = null;
-    this.dryGain = null;
-    this.wetSend = null;
-    this.freeverb = null;
-    this.mix = { dryGain: mix.dryGain, wetGain: mix.wetGain };
-    this.freeverbParameters = mapRoomCharacterToFreeverbParameters(AUDIO_ROOM_CHARACTER_DRY_2D);
+    this.sharedCharacter = { ...AUDIO_ROOM_CHARACTER_DRY_2D, dryGain: mix.dryGain, wetGain: mix.wetGain };
+    this.sourceRoom = new AudioEffectReverbRoom(this.sharedCharacter);
   }
 
   /**
@@ -66,46 +60,63 @@ export class AudioEffectSoftReverb {
    */
   getInput(context: AudioContext): AudioNode {
     this.ensureGraph(context);
-    const input = this.inputGain;
-    if (!input) {
-      return context.destination;
-    }
-    return input;
+    return this.inputGain ?? context.destination;
   }
 
   /**
-   * Returns the wet send of the reverb (ambient tail only) for sources that pan
-   * their own dry signal, building the graph once per context.
+   * Returns the wet send of the source reverb (ambient tail only) for sources
+   * that pan their own dry signal, building the graph once per context.
    *
    * @param context Live audio context.
    * @returns Wet send gain node.
    */
   getWetSendInput(context: AudioContext): AudioNode {
     this.ensureGraph(context);
-    return this.wetSend ?? context.destination;
+    return this.sourceRoom.getSendInput() ?? context.destination;
   }
 
   /**
-   * Applies room character: external dry/send gains and Freeverb size/damp/wet.
+   * Creates a send split for a lasting source that pans its own dry signal.
+   *
+   * @param context Live audio context.
+   * @returns Send whose input the source connects to.
+   */
+  createSourceSend(context: AudioContext): AudioEffectReverbSend {
+    this.ensureGraph(context);
+    return new AudioEffectReverbSend(context, this.sourceRoom, this.listenerRoom);
+  }
+
+  /**
+   * Applies the room around the next shared-input sound: its dry gain, its
+   * share of the listener's room, and (unless fully in the listener's room) the
+   * source reverb's character.
    *
    * @param character Room character from the space probe.
+   * @param listenerShare 0 = the sound's own room only (default), 1 = the
+   *   listener's room only.
    */
-  applyRoomCharacter(character: AudioRoomCharacter): void {
-    this.freeverbParameters = mapRoomCharacterToFreeverbParameters(character);
-    this.mix.dryGain = character.dryGain;
-    this.mix.wetGain = character.wetGain;
-    if (!this.inputGain || !this.boundContext) {
+  applyRoomCharacter(character: AudioRoomCharacter, listenerShare = 0): void {
+    this.sharedCharacter = { ...character };
+    this.sharedListenerShare = listenerShare;
+    if (!this.sharedSend) {
+      this.sourceRoom.apply(character);
       return;
     }
-    this.configureGains();
-    this.freeverb?.applyParameters(this.freeverbParameters);
-    if (this.mix.wetGain <= 1e-6) {
-      this.freeverb?.mute();
-    }
+    this.writeDryGain(false);
+    this.sharedSend.applyRoom(character, listenerShare);
   }
 
   /**
-   * Builds the dry/Freeverb graph once for the active context.
+   * Sets the reverb of the room around the listener.
+   *
+   * @param character Listener room character.
+   */
+  applyListenerRoomCharacter(character: AudioRoomCharacter): void {
+    this.listenerRoom.apply(character);
+  }
+
+  /**
+   * Builds the graph once for the active context.
    *
    * @param context Live audio context.
    */
@@ -118,167 +129,32 @@ export class AudioEffectSoftReverb {
   }
 
   /**
-   * Creates dry path, Freeverb network, and wet output.
+   * Creates the dry path, both rooms, and the shared send split.
    *
    * @param context Live audio context.
    */
   private buildGraph(context: AudioContext): void {
-    this.createCoreNodes(context);
-    this.freeverb = new AudioFreeverbNetwork(context);
-    this.configureGains(true);
-    this.freeverb.applyParameters(this.freeverbParameters);
-    if (this.mix.wetGain <= 1e-6) {
-      this.freeverb.mute();
-    }
-    this.wireGraph(context);
-  }
-
-  /**
-   * Creates shared input, dry, and wet-send gains.
-   *
-   * @param context Live audio context.
-   */
-  private createCoreNodes(context: AudioContext): void {
     this.inputGain = context.createGain();
     this.dryGain = context.createGain();
-    this.wetSend = context.createGain();
-  }
-
-  /**
-   * Sets input, dry, and wet-send gains from the current mix.
-   *
-   * @param instant When true, writes gains immediately (graph construction).
-   */
-  private configureGains(instant = false): void {
-    if (!this.inputGain || !this.dryGain || !this.wetSend) {
-      return;
-    }
-    this.writeGain(this.inputGain.gain, 1, instant);
-    this.writeGain(this.dryGain.gain, this.mix.dryGain, instant);
-    this.writeWetSendGain(instant);
-  }
-
-  /**
-   * Writes wet-send gain; zero is always hard-set so Freeverb cannot leak.
-   *
-   * @param instant When true, skip smoothing even for non-zero targets.
-   */
-  private writeWetSendGain(instant: boolean): void {
-    if (!this.wetSend) {
-      return;
-    }
-    if (this.mix.wetGain <= 1e-6) {
-      this.writeGain(this.wetSend.gain, 0, true);
-      this.freeverb?.setWetOutputEnabled(false);
-      return;
-    }
-    this.freeverb?.setWetOutputEnabled(true);
-    this.writeGain(this.wetSend.gain, this.mix.wetGain, instant);
-  }
-
-  /**
-   * Writes an AudioParam either instantly or with a short smooth ramp.
-   *
-   * @param param Parameter to update.
-   * @param value Target value.
-   * @param instant When true, hard-set without setTarget.
-   */
-  private writeGain(param: AudioParam, value: number, instant: boolean): void {
-    if (instant || value <= 1e-6) {
-      this.setParamImmediate(param, value);
-      return;
-    }
-    this.setParamTarget(param, value);
-  }
-
-  /**
-   * Hard-sets an AudioParam at the current time.
-   *
-   * @param param Parameter to update.
-   * @param value Target value.
-   */
-  private setParamImmediate(param: AudioParam, value: number): void {
-    const context = this.boundContext;
-    if (!context) {
-      param.value = value;
-      return;
-    }
-    const now = context.currentTime;
-    this.cancelParamAutomation(param, now);
-    if (typeof param.setValueAtTime === 'function') {
-      param.setValueAtTime(value, now);
-      return;
-    }
-    param.value = value;
-  }
-
-  /**
-   * Smoothly approaches an AudioParam target without stacking prior ramps.
-   *
-   * @param param Parameter to update.
-   * @param value Target value.
-   */
-  private setParamTarget(param: AudioParam, value: number): void {
-    const context = this.boundContext;
-    if (!context || typeof param.setTargetAtTime !== 'function') {
-      param.value = value;
-      return;
-    }
-    const now = context.currentTime;
-    this.cancelParamAutomation(param, now);
-    param.setTargetAtTime(value, now, PARAM_SMOOTH_SECONDS);
-  }
-
-  /**
-   * Clears scheduled automation and anchors the current value at now.
-   *
-   * @param param Parameter to reset.
-   * @param now Context currentTime.
-   */
-  private cancelParamAutomation(param: AudioParam, now: number): void {
-    if (typeof param.cancelScheduledValues === 'function') {
-      param.cancelScheduledValues(now);
-    }
-    if (typeof param.setValueAtTime === 'function') {
-      param.setValueAtTime(param.value, now);
-    }
-  }
-
-  /**
-   * Wires dry (positional) and Freeverb wet (ambient) paths.
-   *
-   * @param context Live audio context.
-   */
-  private wireGraph(context: AudioContext): void {
-    this.wireDryPath(context);
-    this.wireWetPath(context);
-  }
-
-  /**
-   * Connects input → dry → positional mix.
-   *
-   * @param context Live audio context.
-   */
-  private wireDryPath(context: AudioContext): void {
-    if (!this.inputGain || !this.dryGain) {
-      return;
-    }
+    this.sourceRoom.build(context, audioSpatialBus.getWetMixInput(context));
+    this.listenerRoom.build(context, audioSpatialBus.getWetMixInput(context));
+    this.sharedSend = new AudioEffectReverbSend(context, this.sourceRoom, this.listenerRoom);
+    this.writeDryGain(true);
+    this.sharedSend.applyRoom(this.sharedCharacter, this.sharedListenerShare);
     this.inputGain.connect(this.dryGain);
+    this.inputGain.connect(this.sharedSend.input);
     this.dryGain.connect(audioSpatialBus.getDryMixInput(context));
   }
 
   /**
-   * Connects input → wet send → Freeverb → ambient mix.
+   * Writes the shared input's dry gain.
    *
-   * @param context Live audio context.
+   * @param instant When true, hard-set without smoothing.
    */
-  private wireWetPath(context: AudioContext): void {
-    if (!this.inputGain || !this.wetSend || !this.freeverb) {
-      return;
+  private writeDryGain(instant: boolean): void {
+    if (this.dryGain) {
+      writeAudioEffectParam(this.boundContext, this.dryGain.gain, this.sharedCharacter.dryGain, instant);
     }
-    this.inputGain.connect(this.wetSend);
-    this.wetSend.connect(this.freeverb.getWetInput());
-    this.freeverb.getWetOutput().connect(audioSpatialBus.getWetMixInput(context));
   }
 }
 

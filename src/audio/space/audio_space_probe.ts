@@ -3,6 +3,7 @@ import { AUDIO_ROOM_CHARACTER_VOID, type AudioRoomCharacter } from '@/audio/spac
 import { AudioSpaceFrameBudget, type AudioSpaceClock } from '@/audio/space/budget/audio_space_frame_budget.js';
 import { AudioSpaceRayScene, createAudioSpaceRayHit } from '@/audio/space/ray/audio_space_ray_scene.js';
 import { AudioSpaceSampler } from '@/audio/space/sampling/audio_space_sampler.js';
+import { AudioSpaceListenerShare } from '@/audio/space/routing/audio_space_listener_share.js';
 import type { AudioSpaceRoomEstimate } from '@/audio/space/sampling/audio_space_room_estimator.js';
 import { AudioSpaceSamplerSet } from '@/audio/space/sampling/audio_space_sampler_set.js';
 
@@ -86,7 +87,8 @@ export class AudioSpaceProbe {
   private readonly liftHit = createAudioSpaceRayHit();
   private readonly liftedOrigin = new THREE.Vector3();
   private readonly unboundSampler = new AudioSpaceSampler();
-  private sceneRefreshedAtMs = -Infinity;
+  private readonly listenerShare = new AudioSpaceListenerShare();
+  private sceneRefreshedAtMs: number | null = null;
 
   /**
    * Creates an unbound probe system.
@@ -106,7 +108,7 @@ export class AudioSpaceProbe {
   bind(providers: AudioSpaceProbeProviders | null): void {
     this.providers = providers;
     this.samplers.clear();
-    this.sceneRefreshedAtMs = -Infinity;
+    this.sceneRefreshedAtMs = null;
   }
 
   /**
@@ -142,6 +144,21 @@ export class AudioSpaceProbe {
     const sampler = this.sourceSamplerFor(worldPosition, nowMs);
     this.primeSampler(sampler);
     return sampler.getEstimate();
+  }
+
+  /**
+   * Returns how much of a sound's reverb should ring in the listener's room
+   * instead of the sound's own room.
+   *
+   * @param worldPosition Sound position.
+   * @returns Share in [0, 1]; 0 before a listener exists.
+   */
+  resolveListenerShare(worldPosition: THREE.Vector3): number {
+    if (!this.providers || !this.samplers.isListenerPlaced()) {
+      return 0;
+    }
+    this.sceneRefreshIfDue(this.clock());
+    return this.listenerShare.resolve(this.scene, this.samplers.listener.origin, worldPosition);
   }
 
   /**
@@ -226,7 +243,10 @@ export class AudioSpaceProbe {
    * @param nowMs Current time.
    */
   private sceneRefreshIfDue(nowMs: number): void {
-    if (!this.providers || nowMs - this.sceneRefreshedAtMs < AUDIO_SPACE_SCENE_REFRESH_MS) {
+    if (
+      !this.providers ||
+      (this.sceneRefreshedAtMs !== null && nowMs - this.sceneRefreshedAtMs < AUDIO_SPACE_SCENE_REFRESH_MS)
+    ) {
       return;
     }
     this.scene.prepare(this.providers.getSolidMeshes());

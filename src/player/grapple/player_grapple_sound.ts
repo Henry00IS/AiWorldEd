@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { audioContextHost } from '@/audio/context/audio_context_host.js';
 import { audioEffectSoftReverb } from '@/audio/effect/audio_effect_soft_reverb.js';
+import type { AudioEffectReverbSend } from '@/audio/effect/audio_effect_reverb_send.js';
 import { audioSettings } from '@/audio/settings/audio_settings.js';
 import { AUDIO_ROOM_CHARACTER_DRY_2D } from '@/audio/space/audio_room_character.js';
 import { audioSpaceProbe } from '@/audio/space/audio_space_probe.js';
@@ -48,6 +49,7 @@ interface PlayerGrappleHum {
 export class PlayerGrappleSound {
   private output: GainNode | null = null;
   private panner: PannerNode | null = null;
+  private send: AudioEffectReverbSend | null = null;
   private hum: PlayerGrappleHum | null = null;
   private readonly position = new THREE.Vector3();
 
@@ -89,10 +91,10 @@ export class PlayerGrappleSound {
   hook(): void {
     const context = this.context();
     if (!context) return;
-    this.roomApply();
     this.sweep(context, 'sawtooth', 1900, 180, 0.16, 0.5);
     this.sweep(context, 'square', 3800, 700, 0.07, 0.18);
     this.humStart(context);
+    this.roomApply();
   }
 
   /** Stops the hum with a short snap (let go). */
@@ -209,13 +211,13 @@ export class PlayerGrappleSound {
   }
 
   /**
-   * Sets the shared reverb to the room around the player, as every editor sound
-   * does before it plays (dry on a 2D view).
+   * Routes the beam's reverb for the room around it and its share of the
+   * listener's room (dry on a 2D view).
    */
   private roomApply(): void {
     const spatial = audioViewportFocus.getPerspectiveCamera() !== null;
     const room = spatial ? audioSpaceProbe.sampleRoomCharacterAt(this.position) : AUDIO_ROOM_CHARACTER_DRY_2D;
-    audioEffectSoftReverb.applyRoomCharacter(room);
+    this.send?.applyRoom(room, spatial ? audioSpaceProbe.resolveListenerShare(this.position) : 0);
   }
 
   /**
@@ -230,9 +232,10 @@ export class PlayerGrappleSound {
   private outputFor(context: AudioContext): GainNode {
     if (this.output?.context === context) return this.output;
     this.output = new GainNode(context, { gain: this.volume, ...PLAYER_GRAPPLE_MONO });
+    this.send = audioEffectSoftReverb.createSourceSend(context);
     if (!this.positional) {
       this.output.connect(context.destination);
-      this.output.connect(audioEffectSoftReverb.getWetSendInput(context));
+      this.output.connect(this.send.input);
       return this.output;
     }
     this.panner = Object.assign(audioSpatialBus.createSourcePanner(context), {
@@ -242,7 +245,7 @@ export class PlayerGrappleSound {
       rolloffFactor: 1,
     } satisfies Partial<PannerNode>);
     this.output.connect(this.panner);
-    this.panner.connect(audioEffectSoftReverb.getWetSendInput(context));
+    this.panner.connect(this.send.input);
     this.place(this.position);
     return this.output;
   }

@@ -301,19 +301,22 @@ describe('PlayerKeyboardSynth', () => {
     expect(lfos()).toHaveLength(1);
   });
 
-  it('sets the shared reverb to the room at the keyboard before each note, dry on a 2D view', () => {
+  it('routes its own reverb send to the room at the keyboard before each note, dry on a 2D view', () => {
     const audio = playerKeyboardFakeAudio();
     const synth = new PlayerKeyboardSynth(() => audio.context);
     const sample = vi.spyOn(audioSpaceProbe, 'sampleRoomCharacterAt').mockReturnValue({ ...AUDIO_ROOM_CHARACTER_OPEN });
-    const apply = vi.spyOn(audioEffectSoftReverb, 'applyRoomCharacter');
+    vi.spyOn(audioSpaceProbe, 'resolveListenerShare').mockReturnValue(0.3);
     const focus = vi.spyOn(audioViewportFocus, 'getPerspectiveCamera').mockReturnValue(new THREE.PerspectiveCamera());
     synth.place(new THREE.Vector3(4, 1, -2));
     synth.noteOn(60, 0);
+    const send = vi.mocked(audioEffectSoftReverb.createSourceSend).mock.results[0]?.value as {
+      applyRoom: ReturnType<typeof vi.fn>;
+    };
     expect(sample.mock.calls.at(-1)?.[0].toArray()).toEqual([4, 1, -2]);
-    expect(apply.mock.calls.at(-1)?.[0]).toEqual(AUDIO_ROOM_CHARACTER_OPEN);
+    expect(send.applyRoom.mock.calls.at(-1)).toEqual([AUDIO_ROOM_CHARACTER_OPEN, 0.3]);
     focus.mockReturnValue(null);
     synth.noteOn(62, 0);
-    expect(apply.mock.calls.at(-1)?.[0]).toEqual(AUDIO_ROOM_CHARACTER_DRY_2D);
+    expect(send.applyRoom.mock.calls.at(-1)).toEqual([AUDIO_ROOM_CHARACTER_DRY_2D, 0]);
   });
 
   it('stays silent with editor audio off and skips empty sample slots', () => {
