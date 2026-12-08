@@ -11,7 +11,6 @@ import {
 import { PRESENCE_ID_CHARACTER, type PresenceEntry } from '@/collaboration/shared/presence_frame.js';
 import { playerGravityWireToPresence } from '@/player/gravity/player_gravity_wire.js';
 import type { PlayerStanceKind } from '@/player/stance/player_stance_kind.js';
-import { debugMenuPresenceTrace } from '@/ui/debug_menu/debug_menu_presence_trace.js';
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -19,8 +18,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  debugMenuPresenceTrace.setEnabled(false);
-  debugMenuPresenceTrace.clear();
 });
 
 /** Model without bones. */
@@ -104,18 +101,5 @@ describe('CharacterCollaborationPresence holding on', () => {
     const character = new CharacterCollaborationPresence('Bea', 0xff8800, model);
     character.target(holdEntry(3, 'none'), 0);
     expect(drawn(character).x).toBeCloseTo(3, 5);
-  });
-
-  it('logs packets and drawn frames to the trace only while it records', () => {
-    const character = new CharacterCollaborationPresence('Bea', 0xff8800, model);
-    character.target(holdEntry(0, 'hang'), 0);
-    character.update(16);
-    expect(debugMenuPresenceTrace.count()).toBe(0);
-    debugMenuPresenceTrace.setEnabled(true);
-    character.target(holdEntry(0.1, 'hang'), 200);
-    character.update(216);
-    const lines = debugMenuPresenceTrace.text().split('\n');
-    expect(lines[0]).toMatch(/^rx 200\.0 Presence character Bea feet 0\.100,2\.000,0\.000 flags 2 stance hang$/);
-    expect(lines[1]).toMatch(/^fr 216\.0 Presence character Bea body .* stance hang gear climb anim \w+/);
   });
 });

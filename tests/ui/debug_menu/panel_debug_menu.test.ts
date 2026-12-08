@@ -32,13 +32,13 @@ function managerWithImage(): ManagerImage {
 }
 
 describe('PanelDebugMenu', () => {
-  it('has four tabs and builds only the selected one while open', () => {
+  it('has three tabs and builds only the selected one while open', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const panel = new PanelDebugMenu(host, null, new StoreAiCaptureDebug(), managerWithImage());
     const root = panel.getRootElement();
     const tabs = [...root.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
-    expect(tabs).toEqual(['View capture', 'Image handles', 'Memory', 'Remote players']);
+    expect(tabs).toEqual(['View capture', 'Image handles', 'Memory']);
     expect(root.textContent).toContain('Debug Menu');
     panel.show();
     panel.tabSelect(1);
