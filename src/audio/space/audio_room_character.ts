@@ -16,36 +16,24 @@ export interface AudioRoomCharacter {
   wetLowpassHz: number;
 }
 
-/** Free-space totals along world X, Y, and Z (sum of opposite rays). */
-export interface AudioRoomAxisTotals {
-  /** Free distance along +X plus free distance along −X. */
-  totalX: number;
-  /** Free distance along +Y plus free distance along −Y. */
-  totalY: number;
-  /** Free distance along +Z plus free distance along −Z. */
-  totalZ: number;
-}
-
 /**
- * Estimated room acoustics from six axis rays (Steam Audio–style size model).
- * Mean free path mfp = 4V/S drives wetness and delay scales continuously.
+ * Estimated room acoustics from probe ray statistics. Mean free path mfp = 4V/S
+ * drives wetness and delay scales continuously.
  */
 export interface AudioRoomAcoustics {
-  /** Axis free lengths (opposite rays summed). */
-  totals: AudioRoomAxisTotals;
-  /** Approximate volume Lx·Ly·Lz. */
+  /** Estimated volume heard around the probe point. */
   volume: number;
-  /** Approximate surface 2(LxLy + LyLz + LzLx). */
+  /** Estimated boundary surface (walls plus open area). */
   surfaceArea: number;
-  /** Classic mean free path 4V/S (world units). */
+  /** Mean free path between reflections (world units). */
   meanFreePath: number;
-  /** LongAxis / shortMean — high values are corridors. */
+  /** LongExtent / shortMean — high values are corridors. */
   anisotropy: number;
-  /** Mean of the two shorter axis totals. */
+  /** Mean of the two shorter principal extents. */
   shortMean: number;
-  /** Longest axis total. */
+  /** Longest principal extent. */
   longTotal: number;
-  /** Sabine-style RT60 estimate in seconds (game units as metres, α fixed). */
+  /** Eyring RT60 estimate in seconds (game units as metres). */
   estimatedRt60Seconds: number;
 }
 
@@ -107,20 +95,17 @@ export const AUDIO_ROOM_CHARACTER_OPEN: Readonly<AudioRoomCharacter> = Object.fr
   wetLowpassHz: 2400,
 });
 
-/**
- * Both rays miss on an axis: use this free length. CSG maps are closed, so a
- * double miss means “beyond probe range”, not outdoor void.
- */
-const BOTH_RAYS_MISSED_AXIS_LENGTH = 24;
-
 /** Minimum axis length so volume/surface stay stable. */
-const MIN_AXIS_LENGTH = 0.75;
+export const AUDIO_ROOM_MIN_EXTENT = 0.75;
 
-/** Average wall absorption for hard CSG brushes (Sabine α). */
-const AVERAGE_ABSORPTION = 0.22;
+/** Average wall absorption for hard CSG brushes (α). */
+export const AUDIO_ROOM_AVERAGE_ABSORPTION = 0.22;
 
-/** Sabine constant (seconds · m² / m³); game units treated as metres. */
-const SABINE_RT60_CONSTANT = 0.161;
+/** Reverberation constant (seconds · m² / m³); game units treated as metres. */
+const RT60_CONSTANT = 0.161;
+
+/** Highest effective absorption used so the Eyring logarithm stays finite. */
+const MAX_EFFECTIVE_ABSORPTION = 0.95;
 
 /** Mfp where wetness starts rising from a tight box. */
 const MFP_WET_START = 0.6;
@@ -144,147 +129,28 @@ const CORRIDOR_ANISOTROPY_START = 2.2;
 const CORRIDOR_ANISOTROPY_FULL = 5;
 
 /**
- * Maps six world-axis ray distances (+X,−X,+Y,−Y,+Z,−Z) to continuous reverb
- * parameters via mean free path and Sabine RT60. With no solid hits, returns
- * the void character.
+ * Linearly blends two room characters.
  *
- * @param axisRayDistances Six distances or null when that ray missed, world
- *   order.
- * @returns Room character with dry, wet, feedback, delay, gain, and lowpass
- *   values.
+ * @param from Character at blend 0.
+ * @param to Character at blend 1.
+ * @param blend Blend factor (clamped to 0–1).
+ * @returns New blended character.
  */
-export function resolveAudioRoomCharacterFromRayDistances(
-  axisRayDistances: readonly (number | null)[],
+export function blendAudioRoomCharacters(
+  from: Readonly<AudioRoomCharacter>,
+  to: Readonly<AudioRoomCharacter>,
+  blend: number,
 ): AudioRoomCharacter {
-  if (!hasAnySolidHit(axisRayDistances)) {
-    return AUDIO_ROOM_CHARACTER_VOID;
-  }
-  const acoustics = estimateRoomAcousticsFromRayDistances(axisRayDistances);
-  return buildRoomCharacterFromAcoustics(acoustics);
-}
-
-/**
- * Maps a single average solid hit distance to a continuous room character by
- * treating all three axes as equal free lengths. When the distance is null,
- * returns the void character.
- *
- * @param averageHitDistance Average solid hit distance, or null when none.
- * @returns Continuous room character for that isotropic size, or the void
- *   character when distance is null.
- */
-export function resolveAudioRoomCharacter(averageHitDistance: number | null): AudioRoomCharacter {
-  if (averageHitDistance === null) {
-    return AUDIO_ROOM_CHARACTER_VOID;
-  }
-  const axisLength = Math.max(MIN_AXIS_LENGTH, averageHitDistance * 2);
-  const acoustics = estimateRoomAcousticsFromAxisTotals({
-    totalX: axisLength,
-    totalY: axisLength,
-    totalZ: axisLength,
-  });
-  return buildRoomCharacterFromAcoustics(acoustics);
-}
-
-/**
- * Builds world-axis free-space totals from six opposite ray distances. One hit
- * assumes a symmetric closed wall on the opposite side (CSG enclosure).
- *
- * @param distances Six distances in +X,−X,+Y,−Y,+Z,−Z order.
- * @returns Axis totals for volume / mean-free-path sizing.
- */
-export function computeWorldAxisTotals(distances: readonly (number | null)[]): AudioRoomAxisTotals {
+  const t = clamp01(Number.isFinite(blend) ? blend : 0);
   return {
-    totalX: axisFreeLength(distances[0], distances[1]),
-    totalY: axisFreeLength(distances[2], distances[3]),
-    totalZ: axisFreeLength(distances[4], distances[5]),
+    dryGain: from.dryGain + (to.dryGain - from.dryGain) * t,
+    wetGain: from.wetGain + (to.wetGain - from.wetGain) * t,
+    tailFeedback: from.tailFeedback + (to.tailFeedback - from.tailFeedback) * t,
+    earlyDelayScale: from.earlyDelayScale + (to.earlyDelayScale - from.earlyDelayScale) * t,
+    tailDelayScale: from.tailDelayScale + (to.tailDelayScale - from.tailDelayScale) * t,
+    earlyGainScale: from.earlyGainScale + (to.earlyGainScale - from.earlyGainScale) * t,
+    wetLowpassHz: from.wetLowpassHz + (to.wetLowpassHz - from.wetLowpassHz) * t,
   };
-}
-
-/**
- * Free length along one world axis from opposite rays. Both hits → sum. One hit
- * → twice that distance (closed opposite). Both miss → probe-range open extent
- * (still room-like, not dry void).
- *
- * @param positiveRay +axis distance or null.
- * @param negativeRay −axis distance or null.
- * @returns Axis free length used for volume.
- */
-function axisFreeLength(positiveRay: number | null | undefined, negativeRay: number | null | undefined): number {
-  const hasPositive = positiveRay !== null && positiveRay !== undefined;
-  const hasNegative = negativeRay !== null && negativeRay !== undefined;
-  if (hasPositive && hasNegative) {
-    return positiveRay + negativeRay;
-  }
-  if (hasPositive) {
-    return positiveRay * 2;
-  }
-  if (hasNegative) {
-    return negativeRay * 2;
-  }
-  return BOTH_RAYS_MISSED_AXIS_LENGTH;
-}
-
-/**
- * Estimates volume, surface, mean free path, anisotropy, and RT60 from six
- * rays.
- *
- * @param distances Six world-axis ray distances.
- * @returns Acoustic size measures used for reverb mapping.
- */
-export function estimateRoomAcousticsFromRayDistances(distances: readonly (number | null)[]): AudioRoomAcoustics {
-  return estimateRoomAcousticsFromAxisTotals(computeWorldAxisTotals(distances));
-}
-
-/**
- * Estimates acoustics from precomputed axis free lengths.
- *
- * @param totals Axis free lengths Lx, Ly, Lz.
- * @returns Acoustic size measures used for reverb mapping.
- */
-export function estimateRoomAcousticsFromAxisTotals(totals: AudioRoomAxisTotals): AudioRoomAcoustics {
-  const safeTotals = clampAxisTotals(totals);
-  const volume = safeTotals.totalX * safeTotals.totalY * safeTotals.totalZ;
-  const surfaceArea = computeBoxSurfaceArea(safeTotals);
-  const ordered = orderedAxisLengths(safeTotals);
-  const shortMean = (ordered[0] + ordered[1]) * 0.5;
-  const longTotal = ordered[2];
-  return {
-    totals: safeTotals,
-    volume,
-    surfaceArea,
-    meanFreePath: computeMeanFreePath(volume, surfaceArea),
-    anisotropy: longTotal / Math.max(shortMean, MIN_AXIS_LENGTH),
-    shortMean,
-    longTotal,
-    estimatedRt60Seconds: computeSabineRt60Seconds(volume, surfaceArea),
-  };
-}
-
-/**
- * Clamps each axis free length to a stable minimum.
- *
- * @param totals Raw axis totals.
- * @returns Totals with minimum lengths applied.
- */
-function clampAxisTotals(totals: AudioRoomAxisTotals): AudioRoomAxisTotals {
-  return {
-    totalX: Math.max(MIN_AXIS_LENGTH, totals.totalX),
-    totalY: Math.max(MIN_AXIS_LENGTH, totals.totalY),
-    totalZ: Math.max(MIN_AXIS_LENGTH, totals.totalZ),
-  };
-}
-
-/**
- * Box surface area 2(LxLy + LyLz + LzLx) from axis free lengths.
- *
- * @param totals Clamped axis totals.
- * @returns Approximate surface area.
- */
-function computeBoxSurfaceArea(totals: AudioRoomAxisTotals): number {
-  const lengthX = totals.totalX;
-  const lengthY = totals.totalY;
-  const lengthZ = totals.totalZ;
-  return 2 * (lengthX * lengthY + lengthY * lengthZ + lengthZ * lengthX);
 }
 
 /**
@@ -342,51 +208,31 @@ function computeSizeBlend(acoustics: AudioRoomAcoustics): number {
  */
 export function computeMeanFreePath(volume: number, surfaceArea: number): number {
   if (surfaceArea <= 1e-6) {
-    return MIN_AXIS_LENGTH;
+    return AUDIO_ROOM_MIN_EXTENT;
   }
   return (4 * volume) / surfaceArea;
 }
 
 /**
- * Sabine reverberation time RT60 = 0.161 · V / (S · α).
+ * Eyring reverberation time RT60 = 0.161 · V / (−S · ln(1 − α)), with α clamped
+ * below one so the result stays finite.
  *
  * @param volume Room volume (game units as metres).
  * @param surfaceArea Room surface area.
- * @returns Approximate RT60 in seconds.
+ * @param absorption Average absorption coefficient.
+ * @returns RT60 in seconds.
  */
-export function computeSabineRt60Seconds(volume: number, surfaceArea: number): number {
-  const absorptionArea = surfaceArea * AVERAGE_ABSORPTION;
-  if (absorptionArea <= 1e-6) {
+export function computeEyringRt60Seconds(volume: number, surfaceArea: number, absorption: number): number {
+  const alpha = clampRange(
+    Number.isFinite(absorption) ? absorption : AUDIO_ROOM_AVERAGE_ABSORPTION,
+    0.01,
+    MAX_EFFECTIVE_ABSORPTION,
+  );
+  const absorptionArea = -surfaceArea * Math.log(1 - alpha);
+  if (!(absorptionArea > 1e-6) || !Number.isFinite(volume)) {
     return 0.2;
   }
-  return (SABINE_RT60_CONSTANT * volume) / absorptionArea;
-}
-
-/**
- * Returns whether any ray hit solid geometry.
- *
- * @param distances Six probe distances.
- * @returns True when at least one hit exists.
- */
-function hasAnySolidHit(distances: readonly (number | null)[]): boolean {
-  for (let index = 0; index < distances.length; index++) {
-    if (distances[index] !== null && distances[index] !== undefined) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Returns axis lengths sorted ascending (short, mid, long).
- *
- * @param totals Axis free lengths.
- * @returns Sorted lengths.
- */
-function orderedAxisLengths(totals: AudioRoomAxisTotals): [number, number, number] {
-  const values = [totals.totalX, totals.totalY, totals.totalZ];
-  values.sort((a, b) => a - b);
-  return [values[0]!, values[1]!, values[2]!];
+  return (RT60_CONSTANT * Math.max(0, volume)) / absorptionArea;
 }
 
 /**

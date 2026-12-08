@@ -360,7 +360,11 @@ export abstract class ViewportLayoutCore {
     this.bindWorkspaceSystem();
     this.syncPrimitivesToViewports();
     this.updateTransformButtons();
-    bindEditorAudioSpaceProbe(this.worldObject, this.selectionManager);
+    bindEditorAudioSpaceProbe(
+      this.worldObject,
+      this.selectionManager,
+      () => this.transformHandler.isDragging() || this.componentTransformHandler?.isDragging() === true,
+    );
     void this.refreshMcpToolbarButton();
   }
 

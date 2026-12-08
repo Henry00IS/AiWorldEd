@@ -31,6 +31,8 @@ export class ControllerAudioPlayback {
   private readonly footstepSourcePosition: THREE.Vector3;
   private readonly remoteVoices: AudioRemoteVoiceGate;
   private readonly remoteListener: THREE.Vector3;
+  private readonly probeListener: THREE.Vector3;
+  private lastFrameAtMs: number;
 
   /**
    * Creates a playback controller.
@@ -59,12 +61,13 @@ export class ControllerAudioPlayback {
     this.footstepSourcePosition = new THREE.Vector3();
     this.remoteVoices = new AudioRemoteVoiceGate();
     this.remoteListener = new THREE.Vector3();
+    this.probeListener = new THREE.Vector3();
+    this.lastFrameAtMs = performance.now();
   }
 
   /** Plays sounds for events snapshotted at the start of this frame. */
   endFrame(): void {
-    if (!this.settings.isEnabled()) {
-      notificationFrameEvents.reset();
+    if (!this.beginEnabledFrame()) {
       return;
     }
     if (!notificationFrameEvents.hasAnySnapFeedbackSnapshot()) {
@@ -92,6 +95,33 @@ export class ControllerAudioPlayback {
       this.playSelectionScaledWithSnappingIfRaised();
       this.playSolidCsgOperationFlippedIfRaised();
     }
+  }
+
+  /**
+   * Starts the frame: drops this frame's events while audio is off, and
+   * otherwise gives the room probes their slice.
+   *
+   * @returns True when audio is enabled.
+   */
+  private beginEnabledFrame(): boolean {
+    if (!this.settings.isEnabled()) {
+      notificationFrameEvents.reset();
+      return false;
+    }
+    this.tickRoomProbes();
+    return true;
+  }
+
+  /**
+   * Gives the room probes their per-frame slice, heard from the perspective
+   * camera when one exists.
+   */
+  private tickRoomProbes(): void {
+    const now = performance.now();
+    const frameDeltaMs = now - this.lastFrameAtMs;
+    this.lastFrameAtMs = now;
+    const camera = audioViewportFocus.getPerspectiveCamera();
+    audioSpaceProbe.tick(frameDeltaMs, camera ? camera.getWorldPosition(this.probeListener) : null);
   }
 
   /**

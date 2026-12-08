@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ManagerSelection } from '@/selection/object/manager_selection.js';
 import { computeWorldBoundsFromObjects } from '@/audio/spatial/audio_bounds_closest_sound_pose.js';
 import { audioSpaceProbe } from '@/audio/space/audio_space_probe.js';
+import { SolidBrushVisual } from '@/solid/model/solid_brush_visual.js';
 
 /** Provides live selection world bounds for volumetric snap placement. */
 export type AudioSelectionBoundsProvider = () => THREE.Box3 | null;
@@ -11,21 +12,24 @@ let selectionBoundsProvider: AudioSelectionBoundsProvider | null = null;
 /** Reused mesh list refilled on every probe sample. */
 const probeSolidMeshes: THREE.Mesh[] = [];
 
-/** Reused ignored-object list refilled on every probe sample. */
-const probeIgnoredObjects: THREE.Object3D[] = [];
-
 /**
  * Binds the shared audio space probe to the live editor world and selection.
  *
  * @param worldObject Root world group containing solid geometry.
- * @param selectionManager Selection manager for probe origin and ignores.
+ * @param selectionManager Selection manager for the probe origin.
+ * @param isEditingBusy Tells whether an edit drag is active, so acoustic work
+ *   waits.
  */
-export function bindEditorAudioSpaceProbe(worldObject: THREE.Object3D, selectionManager: ManagerSelection): void {
+export function bindEditorAudioSpaceProbe(
+  worldObject: THREE.Object3D,
+  selectionManager: ManagerSelection,
+  isEditingBusy: () => boolean = () => false,
+): void {
   selectionBoundsProvider = () => computeWorldBoundsFromObjects(Array.from(selectionManager.getSelectedObjects()));
   audioSpaceProbe.bind({
     getProbeOrigin: () => computeSelectionProbeOrigin(selectionManager),
     getSolidMeshes: () => collectSolidMeshes(worldObject),
-    getIgnoredObjects: () => collectIgnoredObjects(selectionManager),
+    isEditingBusy,
   });
 }
 
@@ -62,9 +66,7 @@ function computeSelectionProbeOrigin(selectionManager: ManagerSelection): THREE.
 }
 
 /**
- * Collects visible solid meshes under the world root into a reused list. Sphere
- * culling during the six probe rays keeps 2000+ brush scenes cheap; no
- * hierarchy-order cap.
+ * Collects visible solid meshes under the world root into a reused list.
  *
  * @param worldObject World root.
  * @returns Mesh list for room ray probes, valid until the next call.
@@ -76,33 +78,32 @@ function collectSolidMeshes(worldObject: THREE.Object3D): readonly THREE.Mesh[] 
 }
 
 /**
- * Adds one traversed object to the probe mesh list when it is a visible mesh.
+ * Adds one traversed object to the probe mesh list when it is a visible mesh
+ * that renders a surface. Brush hulls are skipped: the compiled result carries
+ * the real walls, and a subtractive hull would close the opening it cuts.
  *
  * @param child Traversed object.
  */
 function pushProbeSolidMesh(child: THREE.Object3D): void {
-  if (child instanceof THREE.Mesh && child.visible && child.geometry) {
+  if (child instanceof THREE.Mesh && child.visible && child.geometry && isAcousticSurfaceMesh(child)) {
     probeSolidMeshes.push(child);
   }
 }
 
 /**
- * Copies the current selection into a reused list for probe ignores.
+ * Tells whether a mesh is a rendered surface rather than a brush hull or an
+ * invisible helper.
  *
- * @param selectionManager Selection manager.
- * @returns Selected objects, valid until the next call.
+ * @param mesh Candidate mesh.
+ * @returns True when rays should hit it.
  */
-function collectIgnoredObjects(selectionManager: ManagerSelection): readonly THREE.Object3D[] {
-  probeIgnoredObjects.length = 0;
-  selectionManager.getSelectedObjects().forEach(pushProbeIgnoredObject);
-  return probeIgnoredObjects;
-}
-
-/**
- * Adds one selected object to the probe ignore list.
- *
- * @param object Selected object.
- */
-function pushProbeIgnoredObject(object: THREE.Object3D): void {
-  probeIgnoredObjects.push(object);
+function isAcousticSurfaceMesh(mesh: THREE.Mesh): boolean {
+  if (SolidBrushVisual.isBrushObject(mesh)) {
+    return false;
+  }
+  const material = mesh.material;
+  if (Array.isArray(material)) {
+    return material.some((entry) => entry.visible);
+  }
+  return material.visible;
 }

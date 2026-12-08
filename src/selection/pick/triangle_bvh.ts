@@ -46,6 +46,9 @@ export class TriangleBvh {
   private readonly tvec = new THREE.Vector3();
   private readonly qvec = new THREE.Vector3();
   private readonly centroid = new THREE.Vector3();
+  private readonly traversalStack: number[] = [];
+  private closestHitDistance = 0;
+  private closestHitFaceIndex = -1;
 
   /**
    * Builds a BVH for the given geometry.
@@ -107,6 +110,38 @@ export class TriangleBvh {
   }
 
   /**
+   * Finds the closest hit distance on either face without allocating. The
+   * direction may be unnormalized; the distance is then measured in multiples
+   * of its length, so a local ray built from a world ray by an affine transform
+   * returns the world distance.
+   *
+   * @param localOrigin Ray origin in mesh-local coordinates.
+   * @param localDirection Ray direction in mesh-local coordinates.
+   * @param maxDistance Maximum ray parameter to consider.
+   * @returns Closest hit distance, or -1 when nothing is hit.
+   */
+  raycastNearestDistance(localOrigin: THREE.Vector3, localDirection: THREE.Vector3, maxDistance: number): number {
+    if (!this.traverseForClosestHit(localOrigin, localDirection, maxDistance, false)) {
+      return -1;
+    }
+    return this.closestHitDistance;
+  }
+
+  /**
+   * Writes the unit local normal of the triangle found by the latest successful
+   * ray query.
+   *
+   * @param target Output vector.
+   * @returns The target vector.
+   */
+  readClosestHitLocalNormal(target: THREE.Vector3): THREE.Vector3 {
+    this.loadTriangleVertices(Math.max(0, this.closestHitFaceIndex));
+    this.edge1.subVectors(this.vertexB, this.vertexA);
+    this.edge2.subVectors(this.vertexC, this.vertexA);
+    return target.crossVectors(this.edge1, this.edge2).normalize();
+  }
+
+  /**
    * Traverses the BVH for the closest triangle hit.
    *
    * @param localOrigin Ray origin in mesh-local coordinates.
@@ -121,28 +156,44 @@ export class TriangleBvh {
     maxDistance: number,
     frontFacingOnly: boolean,
   ): TriangleBvhHit | null {
-    if (this.nodes.length === 0) return null;
-    let bestDistance = maxDistance;
-    let bestFaceIndex = -1;
-    const stack: number[] = [0];
+    if (!this.traverseForClosestHit(localOrigin, localDirection, maxDistance, frontFacingOnly)) {
+      return null;
+    }
+    return this.buildHitResult(this.closestHitFaceIndex, localOrigin, localDirection, this.closestHitDistance);
+  }
+
+  /**
+   * Walks the tree with a reused stack and stores the closest accepted hit in
+   * the closest-hit fields.
+   *
+   * @param origin Ray origin.
+   * @param direction Ray direction.
+   * @param maxDistance Maximum ray parameter.
+   * @param frontFacingOnly When true, reject back-facing triangles.
+   * @returns True when a triangle was hit.
+   */
+  private traverseForClosestHit(
+    origin: THREE.Vector3,
+    direction: THREE.Vector3,
+    maxDistance: number,
+    frontFacingOnly: boolean,
+  ): boolean {
+    this.closestHitDistance = maxDistance;
+    this.closestHitFaceIndex = -1;
+    if (this.nodes.length === 0) return false;
+    const stack = this.traversalStack;
+    stack.length = 0;
+    stack.push(0);
     while (stack.length > 0) {
-      const nodeIndex = stack.pop()!;
-      const node = this.nodes[nodeIndex]!;
-      if (!this.rayIntersectsAabb(localOrigin, localDirection, node, bestDistance)) {
-        continue;
-      }
+      const node = this.nodes[stack.pop() ?? 0];
+      if (!node || !this.rayIntersectsAabb(origin, direction, node, this.closestHitDistance)) continue;
       if (node.left < 0) {
-        const leafHit = this.raycastLeaf(node, localOrigin, localDirection, bestDistance, frontFacingOnly);
-        if (leafHit) {
-          bestDistance = leafHit.distance;
-          bestFaceIndex = leafHit.faceIndex;
-        }
+        this.raycastLeaf(node, origin, direction, frontFacingOnly);
         continue;
       }
       stack.push(node.right, node.left);
     }
-    if (bestFaceIndex < 0) return null;
-    return this.buildHitResult(bestFaceIndex, localOrigin, localDirection, bestDistance);
+    return this.closestHitFaceIndex >= 0;
   }
 
   /**
@@ -448,34 +499,34 @@ export class TriangleBvh {
   }
 
   /**
-   * Tests every triangle in a leaf and returns the closest accepted hit.
+   * Tests every triangle in a leaf and folds closer hits into the closest-hit
+   * fields.
    *
    * @param node Leaf node.
    * @param origin Ray origin.
    * @param direction Ray direction.
-   * @param bestDistance Current best distance.
    * @param frontFacingOnly When true, reject back-facing triangles.
-   * @returns Closest leaf hit, or null.
    */
   private raycastLeaf(
     node: TriangleBvhNode,
     origin: THREE.Vector3,
     direction: THREE.Vector3,
-    bestDistance: number,
     frontFacingOnly: boolean,
-  ): { faceIndex: number; distance: number } | null {
+  ): void {
     const end = node.start + node.count;
-    let distance = bestDistance;
-    let faceIndex = -1;
     for (let index = node.start; index < end; index++) {
-      const candidate = this.triangleIndices[index]!;
-      const hitDistance = this.intersectTriangle(candidate, origin, direction, distance, frontFacingOnly);
-      if (hitDistance === null) continue;
-      distance = hitDistance;
-      faceIndex = candidate;
+      const candidate = this.triangleIndices[index] ?? 0;
+      const hitDistance = this.intersectTriangle(
+        candidate,
+        origin,
+        direction,
+        this.closestHitDistance,
+        frontFacingOnly,
+      );
+      if (hitDistance < 0) continue;
+      this.closestHitDistance = hitDistance;
+      this.closestHitFaceIndex = candidate;
     }
-    if (faceIndex < 0) return null;
-    return { faceIndex, distance };
   }
 
   /**
@@ -486,7 +537,7 @@ export class TriangleBvh {
    * @param direction Ray direction.
    * @param maxDistance Maximum accepted distance.
    * @param frontFacingOnly When true, reject back-facing triangles.
-   * @returns Hit distance, or null when missed / culled / farther.
+   * @returns Hit distance, or -1 when missed / culled / farther.
    */
   private intersectTriangle(
     faceIndex: number,
@@ -494,30 +545,40 @@ export class TriangleBvh {
     direction: THREE.Vector3,
     maxDistance: number,
     frontFacingOnly: boolean,
-  ): number | null {
-    const [i0, i1, i2] = getTriangleVertexIndices(this.geometry, faceIndex);
-    this.vertexA.set(this.positions.getX(i0), this.positions.getY(i0), this.positions.getZ(i0));
-    this.vertexB.set(this.positions.getX(i1), this.positions.getY(i1), this.positions.getZ(i1));
-    this.vertexC.set(this.positions.getX(i2), this.positions.getY(i2), this.positions.getZ(i2));
+  ): number {
+    this.loadTriangleVertices(faceIndex);
     this.edge1.subVectors(this.vertexB, this.vertexA);
     this.edge2.subVectors(this.vertexC, this.vertexA);
     this.pvec.crossVectors(direction, this.edge2);
     const determinant = this.edge1.dot(this.pvec);
-    if (frontFacingOnly) {
-      if (determinant <= 1e-12) return null;
-    } else if (Math.abs(determinant) <= 1e-12) {
-      return null;
-    }
+    if (frontFacingOnly ? determinant <= 1e-12 : Math.abs(determinant) <= 1e-12) return -1;
     const inverseDeterminant = 1 / determinant;
     this.tvec.subVectors(origin, this.vertexA);
     const u = this.tvec.dot(this.pvec) * inverseDeterminant;
-    if (u < 0 || u > 1) return null;
+    if (u < 0 || u > 1) return -1;
     this.qvec.crossVectors(this.tvec, this.edge1);
     const v = direction.dot(this.qvec) * inverseDeterminant;
-    if (v < 0 || u + v > 1) return null;
+    if (v < 0 || u + v > 1) return -1;
     const distance = this.edge2.dot(this.qvec) * inverseDeterminant;
-    if (distance < 0 || distance >= maxDistance) return null;
+    if (distance < 0 || distance >= maxDistance) return -1;
     return distance;
+  }
+
+  /**
+   * Loads the three vertices of a triangle into the vertex scratch vectors
+   * without allocating.
+   *
+   * @param faceIndex Triangle index.
+   */
+  private loadTriangleVertices(faceIndex: number): void {
+    const index = this.geometry.index;
+    const base = faceIndex * 3;
+    const i0 = index ? index.getX(base) : base;
+    const i1 = index ? index.getX(base + 1) : base + 1;
+    const i2 = index ? index.getX(base + 2) : base + 2;
+    this.vertexA.set(this.positions.getX(i0), this.positions.getY(i0), this.positions.getZ(i0));
+    this.vertexB.set(this.positions.getX(i1), this.positions.getY(i1), this.positions.getZ(i1));
+    this.vertexC.set(this.positions.getX(i2), this.positions.getY(i2), this.positions.getZ(i2));
   }
 
   /**
@@ -535,10 +596,7 @@ export class TriangleBvh {
     direction: THREE.Vector3,
     distance: number,
   ): TriangleBvhHit {
-    const [i0, i1, i2] = getTriangleVertexIndices(this.geometry, faceIndex);
-    this.vertexA.set(this.positions.getX(i0), this.positions.getY(i0), this.positions.getZ(i0));
-    this.vertexB.set(this.positions.getX(i1), this.positions.getY(i1), this.positions.getZ(i1));
-    this.vertexC.set(this.positions.getX(i2), this.positions.getY(i2), this.positions.getZ(i2));
+    this.loadTriangleVertices(faceIndex);
     this.edge1.subVectors(this.vertexB, this.vertexA);
     this.edge2.subVectors(this.vertexC, this.vertexA);
     const localNormal = new THREE.Vector3().crossVectors(this.edge1, this.edge2).normalize();
