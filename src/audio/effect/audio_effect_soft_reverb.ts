@@ -86,6 +86,16 @@ export class AudioEffectSoftReverb {
   }
 
   /**
+   * Returns the dry level of the current room character, for sources that pan
+   * their own dry signal instead of using the shared dry path.
+   *
+   * @returns Dry gain (0-1).
+   */
+  getDryGain(): number {
+    return this.mix.dryGain;
+  }
+
+  /**
    * Applies room character: external dry/send gains and Freeverb size/damp/wet.
    *
    * @param character Room character from the space probe.

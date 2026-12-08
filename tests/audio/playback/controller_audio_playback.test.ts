@@ -137,6 +137,40 @@ describe('ControllerAudioPlayback', () => {
     expect(softFootstep.play).not.toHaveBeenCalled();
   });
 
+  it('hands every clang its own pose and leaves the shared panner alone, so its ring cannot zipper', () => {
+    vi.spyOn(audioContextHost, 'isRunning').mockReturnValue(true);
+    vi.spyOn(audioViewportFocus, 'getPerspectiveCamera').mockReturnValue(new THREE.PerspectiveCamera());
+    const prepare = vi.spyOn(audioSpatialBus, 'prepareForPlayback');
+    const softFootstep = createSoftFootstepMock();
+    const metalFootstep = createSoftFootstepMock<AudioSoundMetalFootstep>();
+    const controller = createRemoteController(softFootstep, metalFootstep);
+    notificationFrameEvents.raisePlayerFootstep(1, 2, 3, 4, true);
+    notificationFrameEvents.beginFrame();
+    controller.endFrame();
+    notificationFrameEvents.raiseRemotePlayerSound({ kind: 'clang', x: 2, y: 0, z: 0, strength: 3 });
+    notificationFrameEvents.beginFrame();
+    controller.endFrame();
+    const poses = metalFootstep.play.mock.calls.map((call) => call[2] as { sourcePosition: THREE.Vector3 });
+    expect(poses.map((pose) => pose.sourcePosition.toArray())).toEqual([
+      [1, 2, 3],
+      [2, 0, 0],
+    ]);
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it('keeps the short soft footstep on the shared panner', () => {
+    vi.spyOn(audioContextHost, 'isRunning').mockReturnValue(true);
+    vi.spyOn(audioViewportFocus, 'getPerspectiveCamera').mockReturnValue(new THREE.PerspectiveCamera());
+    const prepare = vi.spyOn(audioSpatialBus, 'prepareForPlayback');
+    const softFootstep = createSoftFootstepMock();
+    const controller = createRemoteController(softFootstep);
+    notificationFrameEvents.raisePlayerFootstep(1, 2, 3, 4, false);
+    notificationFrameEvents.beginFrame();
+    controller.endFrame();
+    expect(softFootstep.play).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledTimes(1);
+  });
+
   it('plays the nearest remote player sound quieter with distance', () => {
     vi.spyOn(audioContextHost, 'isRunning').mockReturnValue(true);
     vi.spyOn(audioViewportFocus, 'getPerspectiveCamera').mockReturnValue(new THREE.PerspectiveCamera());
@@ -385,11 +419,11 @@ function createPageTurnMock(): AudioSoundPageTurn {
  * @returns Mock footstep player with a typed play spy.
  */
 function createSoftFootstepMock<T = AudioSoundSoftFootstep>(): T & {
-  play: Mock<(playbackRate?: number, gain?: number) => void>;
+  play: Mock<(playbackRate?: number, gain?: number, pose?: unknown) => void>;
 } {
   const play = vi.fn<(playbackRate?: number) => void>();
   return { play, unlock: vi.fn() } as unknown as T & {
-    play: Mock<(playbackRate?: number, gain?: number) => void>;
+    play: Mock<(playbackRate?: number, gain?: number, pose?: unknown) => void>;
   };
 }
 

@@ -202,14 +202,13 @@ export class ControllerAudioPlayback {
     camera.getWorldPosition(this.remoteListener);
     this.remoteVoices.select(sounds, this.remoteListener, performance.now()).forEach(({ sound, gain }) => {
       this.footstepSourcePosition.set(sound.x, sound.y, sound.z);
-      this.prepareSpatialAndRoomForPose({
+      const pose: AudioSpatialPlaybackPose = {
         mode: 'spatial3d',
         camera,
         sourcePosition: this.footstepSourcePosition.clone(),
-      });
+      };
       const shape = audioRemoteSoundShape(sound, mapFootstepSpeedToPlaybackRate(sound.strength));
-      const player = sound.kind === 'clang' ? this.metalFootstep : this.softFootstep;
-      player.play(shape.rate, gain * shape.level);
+      this.playFootstepSound(sound.kind === 'clang', pose, shape.rate, gain * shape.level);
     });
   }
 
@@ -273,10 +272,37 @@ export class ControllerAudioPlayback {
       notificationFrameEvents.getPlayerFootstepWorldYSnapshot(),
       notificationFrameEvents.getPlayerFootstepWorldZSnapshot(),
     );
-    this.prepareSpatialAndRoomForPose(this.resolveFootstepPlaybackPose(this.footstepSourcePosition));
+    const pose = this.resolveFootstepPlaybackPose(this.footstepSourcePosition);
     const speed = notificationFrameEvents.getPlayerFootstepSpeedSnapshot();
-    const player = notificationFrameEvents.getPlayerFootstepMetalSnapshot() ? this.metalFootstep : this.softFootstep;
-    player.play(mapFootstepSpeedToPlaybackRate(speed));
+    const metal = notificationFrameEvents.getPlayerFootstepMetalSnapshot();
+    this.playFootstepSound(metal, pose, mapFootstepSpeedToPlaybackRate(speed), undefined);
+  }
+
+  /**
+   * Plays one foot plant. The soft footstep is short and uses the shared
+   * panner. The metal clang rings for half a second, so it gets its own panner
+   * placed once; moving the shared one for the next sound would zipper its
+   * ring.
+   *
+   * @param metal True for the metal clang (gravity boots, gloves).
+   * @param pose Where the foot plant is heard from.
+   * @param rate Pitch scale.
+   * @param gain Level scale, or undefined for the default.
+   */
+  private playFootstepSound(
+    metal: boolean,
+    pose: AudioSpatialPlaybackPose,
+    rate: number,
+    gain: number | undefined,
+  ): void {
+    if (metal) {
+      this.applyRoomCharacterForPoseMode(pose.mode, pose.sourcePosition);
+      this.metalFootstep.play(rate, gain ?? 1, pose);
+      return;
+    }
+    this.prepareSpatialAndRoomForPose(pose);
+    if (gain === undefined) this.softFootstep.play(rate);
+    else this.softFootstep.play(rate, gain);
   }
 }
 

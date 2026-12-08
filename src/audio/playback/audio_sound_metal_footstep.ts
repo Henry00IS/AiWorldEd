@@ -1,5 +1,10 @@
 import { audioContextHost, type AudioContextHost } from '@/audio/context/audio_context_host.js';
 import { audioEffectSoftReverb, type AudioEffectSoftReverb } from '@/audio/effect/audio_effect_soft_reverb.js';
+import {
+  audioSpatialBus,
+  type AudioSpatialBus,
+  type AudioSpatialPlaybackPose,
+} from '@/audio/spatial/audio_spatial_bus.js';
 
 /**
  * Ringing partials of a heavy metal sole: frequency (Hz), level and ring time
@@ -19,27 +24,38 @@ const METAL_FOOTSTEP_STRIKE_PEAK = 0.9;
 /** Overall level of the clang. */
 const METAL_FOOTSTEP_LEVEL = 0.5625;
 
+/** Extra time before a finished clang's nodes are released. */
+const METAL_FOOTSTEP_RELEASE_SECONDS = 0.25;
+
 /**
  * Gravity boots foot plant: a deep metallic clang (a few inharmonic ringing
- * partials over a short low strike) into the soft reverb bus, like the soft
- * footstep but heavy and ringing.
+ * partials over a short low strike), heavy and ringing. A clang rings for about
+ * half a second, much longer than the soft footstep, so it is not sent through
+ * the shared spatial panner, which the next sound moves at once and would
+ * zipper the ring. With a pose, each clang gets its own panner placed once at
+ * its start (and its own wet send into the room reverb), like a lasting
+ * source.
  */
 export class AudioSoundMetalFootstep {
   private readonly contextHost: AudioContextHost;
   private readonly softReverb: AudioEffectSoftReverb;
+  private readonly spatialBus: AudioSpatialBus;
 
   /**
    * Creates a procedural metal footstep player.
    *
    * @param contextHost Shared context host for create/unlock/resume.
    * @param softReverb Soft reverb bus for wet/dry output.
+   * @param spatialBus Spatial bus that makes and places the per-clang panners.
    */
   constructor(
     contextHost: AudioContextHost = audioContextHost,
     softReverb: AudioEffectSoftReverb = audioEffectSoftReverb,
+    spatialBus: AudioSpatialBus = audioSpatialBus,
   ) {
     this.contextHost = contextHost;
     this.softReverb = softReverb;
+    this.spatialBus = spatialBus;
   }
 
   /**
@@ -48,13 +64,15 @@ export class AudioSoundMetalFootstep {
    * @param playbackRate Pitch scale (1 = default; faster steps ring a little
    *   higher).
    * @param gain Level scale (1 = default), clamped to [0, 2].
+   * @param pose Where the clang is heard from. Without it the clang goes
+   *   through the shared panner as set by the caller.
    */
-  play(playbackRate = 1, gain = 1): void {
+  play(playbackRate = 1, gain = 1, pose: AudioSpatialPlaybackPose | null = null): void {
     const level = Number.isFinite(gain) ? Math.min(2, Math.max(0, gain)) * METAL_FOOTSTEP_LEVEL : 0;
     if (level <= 0) return;
     const context = this.contextHost.ensureContext();
     if (!context || !this.contextHost.prepareOneShot(context)) return;
-    const output = this.softReverb.getInput(context);
+    const output = pose ? this.createVoiceOutput(context, pose) : this.softReverb.getInput(context);
     const pitch = Math.min(1.2, Math.max(0.85, playbackRate));
     const now = context.currentTime;
     METAL_FOOTSTEP_PARTIALS.forEach(([frequency, partLevel, ring]) =>
@@ -93,6 +111,29 @@ export class AudioSoundMetalFootstep {
     gain.connect(output);
     oscillator.start(now);
     oscillator.stop(now + ringSeconds + 0.02);
+  }
+
+  /**
+   * Builds the output of one clang: its own panner, placed once and scaled by
+   * the room's dry level, and a send into the room reverb's ambient tail. The
+   * nodes are released once the longest ring has ended.
+   *
+   * @param context Audio context.
+   * @param pose Where the clang is heard from.
+   * @returns Gain node every source of the clang connects to.
+   */
+  private createVoiceOutput(context: AudioContext, pose: AudioSpatialPlaybackPose): GainNode {
+    const output = context.createGain();
+    const dry = context.createGain();
+    dry.gain.value = this.softReverb.getDryGain();
+    const panner = this.spatialBus.createSourcePanner(context);
+    this.spatialBus.placeSourcePanner(context, panner, pose);
+    output.connect(dry);
+    dry.connect(panner);
+    output.connect(this.softReverb.getWetSendInput(context));
+    const releaseMilliseconds = (METAL_FOOTSTEP_PARTIALS[0]![2] + METAL_FOOTSTEP_RELEASE_SECONDS) * 1000;
+    globalThis.setTimeout(() => [output, dry, panner].forEach((node) => node.disconnect()), releaseMilliseconds);
+    return output;
   }
 
   /**
