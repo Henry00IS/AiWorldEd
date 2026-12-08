@@ -11,8 +11,10 @@ import { CommandModifierVolumeBake } from '@/modifier/stack/bake/command_modifie
 import { modifierBevelOptionsNormalize } from '@/modifier/volume/modifier_volume_bevel_options.js';
 import { modifierBevelRefreshScene } from '@/modifier/compile/modifier_bevel_scene_refresh.js';
 import { SolidModel } from '@/solid/model/solid_model.js';
+import { SolidOperation } from '@/solid/types/solid_operation.js';
 import { ModifierVolumeBevel } from '@/modifier/volume/modifier_volume_bevel.js';
 import { stackFixture, type StackFixtureStep } from '../stack/modifier_stack_fixture.js';
+import { modifierSmoothTagSet } from '@/modifier/smooth/modifier_smooth_shading.js';
 
 /**
  * Builds a fixture, refreshes it and returns the result normals.
@@ -309,5 +311,31 @@ describe('smooth shading', () => {
       kind: 'smooth',
       parameters: { maxAngle: 45 },
     });
+  });
+  it('re-reads the corners of a smooth-tagged brush whose pose changed between compiles', () => {
+    const build = (offset: number) => {
+      const world = new THREE.Group();
+      const model = new SolidModel('Smooth pose');
+      world.add(model.root);
+      const group = new THREE.Group();
+      model.root.add(group);
+      const left = model.addBoxBrush(1, SolidOperation.Additive, group, false);
+      const right = model.addBoxBrush(1, SolidOperation.Additive, group, false);
+      right.mesh!.position.set(1, 0.25, 0);
+      for (const brush of [left, right]) modifierSmoothTagSet(brush, { group: 'pair', maxAngle: 100 });
+      const move = (x: number) => {
+        left.mesh!.position.set(x, 0, 0);
+        world.updateMatrixWorld(true);
+        model.markDirty();
+        model.rebuild(true);
+        return Array.from(model.getResultMesh().geometry.getAttribute('normal').array);
+      };
+      return { move, first: move(offset) };
+    };
+    const live = build(0);
+    const expectedMoved = build(-0.375).first;
+    expect(expectedMoved).not.toEqual(live.first);
+    expect(live.move(-0.375)).toEqual(expectedMoved);
+    expect(live.move(0)).toEqual(live.first);
   });
 });

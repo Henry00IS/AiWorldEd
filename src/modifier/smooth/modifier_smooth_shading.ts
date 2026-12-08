@@ -101,16 +101,45 @@ export function modifierSmoothTagCopy(source: SolidBrushInstance, copy: SolidBru
 /** Corners of one smoothing group and the face corners they were built from. */
 interface ModifierSmoothGroupBuilt {
   /**
-   * Per face: corner count, model-space normal, smoothing class, then the
-   * model-space corners.
+   * Face corners of each brush of the group, in compile order; null when some
+   * brush's corners are not cached.
    */
-  input: number[];
+  parts: readonly (readonly number[])[] | null;
+  /**
+   * Per face: corner count, model-space normal, smoothing class, then the
+   * model-space corners; the parts joined, built when first compared.
+   */
+  input: number[] | null;
   /** Corners welded from the input. */
   corners: ModifierSmoothCorners;
 }
 
 /** Groups each solid built last, reused while their face corners stay the same. */
 const modifierSmoothGroupsByScope = new Map<string, Map<string, ModifierSmoothGroupBuilt>>();
+
+/**
+ * Face corners collected from a modifier-tagged brush, with what they depend
+ * on.
+ */
+interface ModifierSmoothCollected {
+  /** Smoothing the corners were collected with. */
+  tag: ModifierSmoothTag;
+  /** Convex brush the corners were read from. */
+  brush: SolidBrushInstance['brush'];
+  /** Its vertex list. */
+  vertices: SolidBrushInstance['brush']['vertices'];
+  /** Model-space matrix the corners were placed with. */
+  matrix: readonly number[];
+  /** Collected face corners. */
+  part: readonly number[];
+}
+
+/**
+ * Face corners of brushes a modifier made or reshaped, reused while the brush,
+ * its smoothing and its model-space matrix stay the same; such brushes are
+ * replaced, not edited, when their modifier runs again.
+ */
+const modifierSmoothCollectedByBrush = new WeakMap<SolidBrushInstance, ModifierSmoothCollected>();
 
 /**
  * Publishes the smoothing of a solid's final brushes for its mesh chunks. A
@@ -123,22 +152,19 @@ const modifierSmoothGroupsByScope = new Map<string, Map<string, ModifierSmoothGr
  */
 export function modifierSmoothPublish(scopeId: string, instances: readonly SolidBrushInstance[]): void {
   for (const id of modifierSmoothIdsByScope.get(scopeId) ?? []) modifierSmoothRecords.delete(id);
-  const inputs = new Map<string, number[]>();
+  const collecting = new Map<string, ModifierSmoothGroupCollecting>();
   const tagged: { brush: SolidBrushInstance; tag: ModifierSmoothTag }[] = [];
   for (const brush of instances) {
     const tag = modifierSmoothTagOf(brush);
     if (!tag) continue;
-    const input = inputs.get(tag.group) ?? [];
-    inputs.set(tag.group, input);
-    modifierSmoothCornersCollect(input, brush, tag);
+    let group = collecting.get(tag.group);
+    if (!group) collecting.set(tag.group, (group = { parts: [], input: null }));
+    modifierSmoothGroupAppend(group, brush, tag);
     tagged.push({ brush, tag });
   }
   const previous = modifierSmoothGroupsByScope.get(scopeId);
   const groups = new Map<string, ModifierSmoothGroupBuilt>();
-  for (const [group, input] of inputs) {
-    const kept = previous?.get(group);
-    groups.set(group, kept && modifierSmoothInputSame(kept.input, input) ? kept : modifierSmoothGroupBuild(input));
-  }
+  for (const [group, built] of collecting) groups.set(group, modifierSmoothGroupReuse(previous?.get(group), built));
   const ids: string[] = [];
   for (const { brush, tag } of tagged) {
     const cosine = Math.cos(THREE.MathUtils.degToRad(Math.min(tag.maxAngle, 180)));
@@ -150,14 +176,166 @@ export function modifierSmoothPublish(scopeId: string, instances: readonly Solid
 }
 
 /**
+ * A group being collected: the cached corners of each brush while every brush
+ * so far is modifier-tagged, else the joined input.
+ */
+interface ModifierSmoothGroupCollecting {
+  /** Face corners of each brush, while input is null. */
+  parts: (readonly number[])[];
+  /** Joined input once a brush without cacheable corners joined. */
+  input: number[] | null;
+}
+
+/**
+ * Adds a brush's face corners to a group. Modifier-tagged brushes seen by an
+ * earlier compile add their cached corners; a new one, or a brush with
+ * smoothing stored in its faces, which can be edited in place, is collected
+ * straight into the joined input.
+ *
+ * @param group Group being collected.
+ * @param brush Brush.
+ * @param tag Its smoothing.
+ */
+function modifierSmoothGroupAppend(
+  group: ModifierSmoothGroupCollecting,
+  brush: SolidBrushInstance,
+  tag: ModifierSmoothTag,
+): void {
+  const cacheable = modifierSmoothTags.get(brush) === tag && modifierSmoothSeenBefore(brush);
+  if (cacheable && !group.input) {
+    group.parts.push(modifierSmoothBrushCorners(brush, tag));
+    return;
+  }
+  if (!group.input) {
+    group.input = modifierSmoothJoin(group.parts);
+    group.parts = [];
+  }
+  if (!cacheable) {
+    modifierSmoothCornersCollect(group.input, brush, tag, brush.getModelSpaceMatrix());
+    return;
+  }
+  for (const value of modifierSmoothBrushCorners(brush, tag)) group.input.push(value);
+}
+
+/**
+ * Modifier-tagged brushes published once, whose corners get cached when seen
+ * again.
+ */
+const modifierSmoothSeen = new WeakSet<SolidBrushInstance>();
+
+/**
+ * Returns whether a brush was published by an earlier compile, marking it seen.
+ * Brushes a modifier rebuilds on every compile are then collected straight into
+ * their group, without a cache entry they would never reuse.
+ *
+ * @param brush Modifier-tagged brush.
+ * @returns True from its second compile on.
+ */
+function modifierSmoothSeenBefore(brush: SolidBrushInstance): boolean {
+  if (modifierSmoothSeen.has(brush)) return true;
+  modifierSmoothSeen.add(brush);
+  return false;
+}
+
+/**
+ * Keeps a group's welded corners when its face corners equal the last
+ * compile's, else welds them again.
+ *
+ * @param kept Group built by the last compile, if any.
+ * @param group Group collected now.
+ * @returns Group to publish.
+ */
+function modifierSmoothGroupReuse(
+  kept: ModifierSmoothGroupBuilt | undefined,
+  group: ModifierSmoothGroupCollecting,
+): ModifierSmoothGroupBuilt {
+  const { parts } = group;
+  if (
+    !group.input &&
+    kept?.parts &&
+    kept.parts.length === parts.length &&
+    kept.parts.every((part, index) => part === parts[index])
+  )
+    return kept;
+  const input = group.input ?? modifierSmoothJoin(parts);
+  const keptParts = group.input ? null : parts;
+  if (kept && modifierSmoothInputSame(modifierSmoothGroupInput(kept), input))
+    return { parts: keptParts, input, corners: kept.corners };
+  return { parts: keptParts, input, corners: modifierSmoothGroupBuild(input) };
+}
+
+/**
+ * Joins face corner parts into one input. Pushing into a fresh literal keeps an
+ * unboxed double array, which Array.prototype.flat does not guarantee.
+ *
+ * @param parts Face corners per brush.
+ * @returns Joined input.
+ */
+function modifierSmoothJoin(parts: readonly (readonly number[])[]): number[] {
+  const input: number[] = [];
+  for (const part of parts) for (const value of part) input.push(value);
+  return input;
+}
+
+/**
+ * Returns a group's joined input, joining its parts on first use.
+ *
+ * @param group Built group.
+ * @returns Group input.
+ */
+function modifierSmoothGroupInput(group: ModifierSmoothGroupBuilt): number[] {
+  group.input ??= modifierSmoothJoin(group.parts ?? []);
+  return group.input;
+}
+
+/**
+ * Returns every face corner of a brush in model space, reusing the corners of a
+ * modifier-tagged brush while nothing they depend on changed.
+ *
+ * @param brush Brush.
+ * @param tag Its smoothing.
+ * @returns Face corners.
+ */
+function modifierSmoothBrushCorners(brush: SolidBrushInstance, tag: ModifierSmoothTag): readonly number[] {
+  const matrix = brush.getModelSpaceMatrix();
+  const cached = modifierSmoothCollectedByBrush.get(brush);
+  if (
+    cached &&
+    cached.tag === tag &&
+    cached.brush === brush.brush &&
+    cached.vertices === brush.brush.vertices &&
+    cached.matrix.every((value, index) => Object.is(value, matrix.elements[index]))
+  )
+    return cached.part;
+  const part: number[] = [];
+  modifierSmoothCornersCollect(part, brush, tag, matrix);
+  if (modifierSmoothTags.get(brush) === tag) {
+    const { vertices } = brush.brush;
+    modifierSmoothCollectedByBrush.set(brush, {
+      tag,
+      brush: brush.brush,
+      vertices,
+      matrix: [...matrix.elements],
+      part,
+    });
+  }
+  return part;
+}
+
+/**
  * Appends every face corner of a brush, in model space, to a group's input.
  *
  * @param input Group input.
  * @param brush Brush.
  * @param tag Its smoothing.
+ * @param matrix Brush model-space matrix.
  */
-function modifierSmoothCornersCollect(input: number[], brush: SolidBrushInstance, tag: ModifierSmoothTag): void {
-  const matrix = brush.getModelSpaceMatrix();
+function modifierSmoothCornersCollect(
+  input: number[],
+  brush: SolidBrushInstance,
+  tag: ModifierSmoothTag,
+  matrix: THREE.Matrix4,
+): void {
   const normalMatrix = new THREE.Matrix3().getNormalMatrix(matrix);
   const { faces, planes, wingEdges, vertices } = brush.brush;
   const normal = new THREE.Vector3();
@@ -179,9 +357,9 @@ function modifierSmoothCornersCollect(input: number[], brush: SolidBrushInstance
  * Welds a group's corners from its input.
  *
  * @param input Group input.
- * @returns Input and corners.
+ * @returns Welded corners.
  */
-function modifierSmoothGroupBuild(input: number[]): ModifierSmoothGroupBuilt {
+function modifierSmoothGroupBuild(input: readonly number[]): ModifierSmoothCorners {
   const corners = new ModifierSmoothCorners();
   let at = 0;
   while (at < input.length) {
@@ -192,7 +370,7 @@ function modifierSmoothGroupBuild(input: number[]): ModifierSmoothGroupBuilt {
     for (let vertex = 0; vertex < count; vertex++, at += 3)
       corners.add(new THREE.Vector3(input[at], input[at + 1], input[at + 2]), { normal, smoothClass });
   }
-  return { input, corners };
+  return corners;
 }
 
 /**
