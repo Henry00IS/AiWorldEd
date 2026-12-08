@@ -23,6 +23,9 @@ export const PROJECT_WATCHER_OBSERVER_DEBOUNCE_MS = 250;
 /** Shortest gap between two scans. */
 export const PROJECT_WATCHER_SCAN_GAP_MS = 1000;
 
+/** Longest wait that repeated empty scans stretch a poll or a rescan to. */
+export const PROJECT_WATCHER_QUIET_MAXIMUM_MS = 15000;
+
 /** How many scan durations a poll waits at least, so huge trees poll slower. */
 const PROJECT_WATCHER_SCAN_COST_FACTOR = 4;
 
@@ -35,17 +38,26 @@ export type ProjectWatcherErrorListener = (error: unknown) => void;
 /** Tells whether the page is hidden. */
 export type ProjectWatcherHidden = () => boolean;
 
+/** Tells whether the editor window has the keyboard focus. */
+export type ProjectWatcherFocused = () => boolean;
+
 /**
  * Keeps a snapshot of a project current: a native FileSystemObserver (with a
  * slow safety rescan) where the browser has one, otherwise polling that
  * compares names, sizes and times every 2 s (15 s while the tab is hidden, and
- * never more often than a few scan durations). Scans never overlap.
+ * never more often than a few scan durations). Scans never overlap and never
+ * chain: a notification during a scan waits out the gap after it. While the
+ * window is focused and scans keep finding nothing, polls stretch (2, 4, 8 s up
+ * to 15 s); focusing the window, showing the tab or any change scans again at
+ * once, so outside edits still appear when you come back to the editor.
  */
 export class ProjectWatcher {
   private readonly fileSystem: ProjectFileSystem;
   private readonly scanner: ProjectScanner;
   private readonly listener: ProjectWatcherListener;
   private readonly hidden: ProjectWatcherHidden;
+  private readonly focused: ProjectWatcherFocused;
+  private quietScans: number;
   private errorListener: ProjectWatcherErrorListener;
   private current: ProjectSnapshot;
   private timer: ReturnType<typeof setTimeout> | null;
@@ -65,13 +77,17 @@ export class ProjectWatcher {
    * @param listener Receives changes.
    * @param hidden Tells whether the tab is hidden.
    * @param scanner Scanner.
+   * @param focused Tells whether the window has the keyboard focus.
    */
   constructor(
     fileSystem: ProjectFileSystem,
     listener: ProjectWatcherListener,
     hidden: ProjectWatcherHidden = projectWatcherDocumentHidden,
     scanner: ProjectScanner = new ProjectScanner(),
+    focused: ProjectWatcherFocused = projectWatcherDocumentFocused,
   ) {
+    this.focused = focused;
+    this.quietScans = 0;
     this.fileSystem = fileSystem;
     this.scanner = scanner;
     this.listener = listener;
@@ -86,7 +102,7 @@ export class ProjectWatcher {
     this.unobserve = null;
     this.observing = false;
     this.stopped = false;
-    this.visibilityChanged = () => this.visibilityFollow();
+    this.visibilityChanged = () => this.attentionFollow();
   }
 
   /**
@@ -130,7 +146,7 @@ export class ProjectWatcher {
     await this.rescan();
     if (this.stopped) return;
     await this.observeStart();
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.visibilityChanged);
+    this.attentionListen(true);
     this.scheduleNext();
   }
 
@@ -140,24 +156,33 @@ export class ProjectWatcher {
     this.unobserve?.();
     this.unobserve = null;
     this.timerClear();
-    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.visibilityChanged);
+    this.attentionListen(false);
   }
 
   /**
-   * Scans now (or right after a running scan) and reports the change.
+   * Scans now (or right after a running scan) and reports the change. Counts as
+   * activity, so polls return to their short interval.
    *
    * @returns Resolves after the scan.
    */
   rescan(): Promise<void> {
-    if (this.scanning !== null) {
-      this.scanAgain = true;
-      return this.scanning;
-    }
+    this.quietScans = 0;
+    if (this.scanning !== null) this.scanAgain = true;
+    return this.scanNow();
+  }
+
+  /**
+   * Starts a scan unless one runs, and returns the running scan.
+   *
+   * @returns Resolves after the scan.
+   */
+  private scanNow(): Promise<void> {
+    if (this.scanning !== null) return this.scanning;
     this.scanning = this.scanRun().finally(() => {
       this.scanning = null;
       if (this.scanAgain && !this.stopped) {
         this.scanAgain = false;
-        void this.rescan();
+        void this.scanNow();
       }
     });
     return this.scanning;
@@ -185,7 +210,12 @@ export class ProjectWatcher {
   private snapshotAccept(next: ProjectSnapshot): void {
     const diff = projectSnapshotDiff(this.current, next);
     this.current = next;
-    if (!projectSnapshotDiffEmpty(diff)) this.listener(diff, next);
+    if (projectSnapshotDiffEmpty(diff)) {
+      this.quietScans++;
+      return;
+    }
+    this.quietScans = 0;
+    this.listener(diff, next);
   }
 
   /** Connects the native observer where available. */
@@ -202,11 +232,25 @@ export class ProjectWatcher {
    */
   private observed(paths: readonly string[] | null): void {
     if (paths !== null && paths.every(projectWatcherPathHidden)) return;
-    const wait = Math.max(
-      PROJECT_WATCHER_OBSERVER_DEBOUNCE_MS,
-      this.scannedAt + PROJECT_WATCHER_SCAN_GAP_MS - Date.now(),
+    this.timerSet(this.waitAfterScan(PROJECT_WATCHER_OBSERVER_DEBOUNCE_MS));
+  }
+
+  /**
+   * Returns how long to wait before a notification-driven scan: at least the
+   * given delay, and the gap after the last scan, which grows with the scan's
+   * cost and with every scan in a row that found nothing.
+   *
+   * @param delay Shortest wait in milliseconds.
+   * @returns Milliseconds to wait.
+   */
+  private waitAfterScan(delay: number): number {
+    const quiet = PROJECT_WATCHER_SCAN_GAP_MS * 2 ** Math.min(this.quietScans, 4);
+    const gap = Math.max(
+      PROJECT_WATCHER_SCAN_GAP_MS,
+      this.scanMs * 2,
+      Math.min(quiet, PROJECT_WATCHER_QUIET_MAXIMUM_MS),
     );
-    this.timerSet(wait);
+    return Math.max(delay, this.scannedAt + gap - Date.now());
   }
 
   /** Schedules the next poll or safety rescan. */
@@ -214,9 +258,20 @@ export class ProjectWatcher {
     if (this.stopped) return;
     const mode = this.fileSystem.watchMode();
     if (mode === 'none') return;
-    const base = this.observing ? PROJECT_WATCHER_OBSERVER_SAFETY_MS : PROJECT_WATCHER_POLL_VISIBLE_MS;
-    const interval = this.hidden() ? Math.max(base, PROJECT_WATCHER_POLL_HIDDEN_MS) : base;
-    this.timerSet(Math.max(interval, this.scanMs * PROJECT_WATCHER_SCAN_COST_FACTOR));
+    this.timerSet(Math.max(this.pollInterval(), this.scanMs * PROJECT_WATCHER_SCAN_COST_FACTOR));
+  }
+
+  /**
+   * Returns the wait until the next poll or safety rescan.
+   *
+   * @returns Milliseconds.
+   */
+  private pollInterval(): number {
+    if (this.observing) return PROJECT_WATCHER_OBSERVER_SAFETY_MS;
+    if (this.hidden()) return PROJECT_WATCHER_POLL_HIDDEN_MS;
+    if (!this.focused()) return PROJECT_WATCHER_POLL_VISIBLE_MS;
+    const stretched = PROJECT_WATCHER_POLL_VISIBLE_MS * 2 ** Math.min(this.quietScans, 4);
+    return Math.min(stretched, PROJECT_WATCHER_QUIET_MAXIMUM_MS);
   }
 
   /**
@@ -228,8 +283,22 @@ export class ProjectWatcher {
     this.timerClear();
     this.timer = setTimeout(() => {
       this.timer = null;
-      void this.rescan().then(() => this.scheduleNext());
+      void this.timerScan();
     }, wait);
+  }
+
+  /**
+   * Scans for a fired timer. A timer that fires during a scan never starts a
+   * second one right behind it: it waits out the gap after that scan.
+   */
+  private async timerScan(): Promise<void> {
+    if (this.scanning === null) {
+      await this.scanNow();
+      this.scheduleNext();
+      return;
+    }
+    await this.scanning;
+    if (!this.stopped) this.timerSet(this.waitAfterScan(PROJECT_WATCHER_OBSERVER_DEBOUNCE_MS));
   }
 
   /** Cancels the pending timer. */
@@ -238,11 +307,29 @@ export class ProjectWatcher {
     this.timer = null;
   }
 
-  /** Rescans soon after the tab becomes visible, and slows down when hidden. */
-  private visibilityFollow(): void {
+  /**
+   * Starts or stops listening for the tab or window coming back.
+   *
+   * @param on True to listen, false to stop.
+   */
+  private attentionListen(on: boolean): void {
+    const method = on ? 'addEventListener' : 'removeEventListener';
+    if (typeof document !== 'undefined') document[method]('visibilitychange', this.visibilityChanged);
+    if (typeof window !== 'undefined') {
+      window[method]('focus', this.visibilityChanged);
+      window[method]('blur', this.visibilityChanged);
+    }
+  }
+
+  /**
+   * Rescans soon when the tab or window comes back (outside edits are likely
+   * then), and returns to the shorter poll when it leaves.
+   */
+  private attentionFollow(): void {
     if (this.stopped || this.fileSystem.watchMode() === 'none') return;
-    if (this.hidden()) this.scheduleNext();
-    else this.timerSet(PROJECT_WATCHER_OBSERVER_DEBOUNCE_MS);
+    if (this.hidden() || !this.focused()) return this.scheduleNext();
+    this.quietScans = 0;
+    this.timerSet(PROJECT_WATCHER_OBSERVER_DEBOUNCE_MS);
   }
 }
 
@@ -253,6 +340,15 @@ export class ProjectWatcher {
  */
 export function projectWatcherDocumentHidden(): boolean {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
+/**
+ * Tells whether the document has the keyboard focus.
+ *
+ * @returns True when focused.
+ */
+export function projectWatcherDocumentFocused(): boolean {
+  return typeof document !== 'undefined' && document.hasFocus();
 }
 
 /**

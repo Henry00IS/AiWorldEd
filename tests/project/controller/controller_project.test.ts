@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ControllerProject, type ControllerProjectEvent } from '@/project/controller/controller_project.js';
+import { ProjectWatcher } from '@/project/watch/project_watcher.js';
 import { ProjectFileSystemHandle } from '@/project/fs/project_file_system_handle.js';
 import type { ProjectPicker } from '@/project/fs/project_picker.js';
 import { StoreProjectHandle } from '@/project/fs/store_project_handle.js';
@@ -75,6 +76,41 @@ describe('ControllerProject', () => {
     expect(library.getEntryById('textures/brick.png')).not.toBeNull();
     expect(controller.snapshot().files.has('textures/brick.png')).toBe(true);
     expect(events.map((event) => event.type)).toContain('opened');
+    controller.dispose();
+  });
+
+  it('keeps a single running watcher when the project is opened again or closed', async () => {
+    mockObjectUrlApis();
+    const root = new ProjectMockDirectoryHandle('game');
+    const made: ProjectWatcher[] = [];
+    const stopped = new Set<ProjectWatcher>();
+    const picker: ProjectPicker = {
+      pick: async () => ({
+        fileSystem: new ProjectFileSystemHandle(root.asHandle()),
+        handle: root.asHandle(),
+        notice: null,
+      }),
+    };
+    const controller = new ControllerProject({
+      library: new TextureLibrary(),
+      picker,
+      store: new ControllerProjectMemoryStore(null),
+      desktop: null,
+      watcherCreate: (fileSystem, listener) => {
+        const watcher = new ProjectWatcher(fileSystem, listener);
+        vi.spyOn(watcher, 'stop').mockImplementation(() => void stopped.add(watcher));
+        made.push(watcher);
+        return watcher;
+      },
+    });
+    await controller.open();
+    await controller.open();
+    expect(made).toHaveLength(2);
+    expect(stopped.has(made[0]!)).toBe(true);
+    expect(stopped.has(made[1]!)).toBe(false);
+    await controller.close();
+    expect(stopped.has(made[1]!)).toBe(true);
+    made.forEach((watcher) => ProjectWatcher.prototype.stop.call(watcher));
     controller.dispose();
   });
 
