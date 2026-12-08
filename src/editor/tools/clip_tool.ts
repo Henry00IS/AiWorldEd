@@ -2,6 +2,7 @@ import type { Vector2 } from 'three';
 import { Tool } from './tool.js';
 import type { ToolClipPlane } from '@/tools/clip_plane/tool_clip_plane.js';
 import type { HandlerClipPlane } from '@/tools/clip_plane/handler_clip_plane.js';
+import type { BusyToolOptionAction } from '@/editor/window/editor_busy_tool_option_controls.js';
 import {
   resolveClipPlaneShortcutAction,
   type KeyboardShortcutSettingsProvider,
@@ -203,6 +204,29 @@ export class ClipTool extends Tool {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Runs Flip / Clip / Split from the clip options-bar buttons when they are
+   * pressed through the exclusive shield during a busy clip session.
+   *
+   * @param action Owned option action.
+   */
+  onBusyToolOptionAction(action: BusyToolOptionAction): void {
+    if (!this.sessionActive) {
+      return;
+    }
+    if (action === 'clip_flip') {
+      this.handler.flipPlane();
+      return;
+    }
+    if (action === 'clip_commit') {
+      this.handler.commitClip();
+      this.syncExclusiveViewportPin();
+      return;
+    }
+    this.handler.commitSplit();
+    this.syncExclusiveViewportPin();
   }
 
   /**

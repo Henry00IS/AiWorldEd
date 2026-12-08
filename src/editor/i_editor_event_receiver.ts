@@ -1,5 +1,6 @@
 import type { Vector2 } from 'three';
 import type { EditorWindow } from './window/editor_window.js';
+import type { BusyToolOptionAction } from './window/editor_busy_tool_option_controls.js';
 
 /** An object that can have input focus and receive editor events. */
 export interface IEditorEventReceiver {
@@ -95,6 +96,15 @@ export interface IEditorEventReceiver {
    * @returns True when the key was consumed.
    */
   onKeyUp(keyCode: string): boolean;
+
+  /**
+   * Runs an action from an options-bar button this receiver owns, pressed
+   * through the exclusive shield while the receiver is busy. Optional; only
+   * receivers that own option buttons implement it.
+   *
+   * @param action Owned option action.
+   */
+  onBusyToolOptionAction?(action: BusyToolOptionAction): void;
 
   /** Called when the object receives input focus. */
   onFocus(): void;

@@ -218,16 +218,6 @@ export class FloatingPanelStack {
     return false;
   }
 
-  /**
-   * Returns every registered overlay surface: floating windows and open menu or
-   * tool-chrome pointer-block surfaces.
-   *
-   * @returns Snapshot list of overlay surfaces.
-   */
-  static getOverlaySurfaces(): HTMLElement[] {
-    return [...this.registeredPanels, ...this.pointerBlockSurfaces];
-  }
-
   /** Reassigns sequential z-indices within each stacking layer. */
   private static reassignZIndices(): void {
     this.reassignLayerZIndices('tool');

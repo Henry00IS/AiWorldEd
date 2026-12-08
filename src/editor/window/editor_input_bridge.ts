@@ -3,7 +3,7 @@ import type { EditorWindow } from './editor_window.js';
 import { EditorExclusiveMouseShieldDomain } from './editor_exclusive_mouse_shield_domain.js';
 import { claimDomKeyboardFocus } from '@/utils/dom_focus.js';
 import { FloatingPanelStack } from '@/ui/floating_panel/panel_floating_stack.js';
-import { EditorExclusiveShieldOverlayClick } from './editor_exclusive_shield_overlay_click.js';
+import { EditorBusyToolOptionPress, type BusyToolOptionAction } from './editor_busy_tool_option_controls.js';
 
 /**
  * Routes browser pointer events into editor mouse-down, mouse-up, mouse-move,
@@ -43,8 +43,8 @@ export class EditorInputBridge {
   private navigationPassThroughRoot: HTMLElement | null;
   /** Document whose shield currently has pointer-events disabled for navigation. */
   private navigationPassThroughDocument: Document | null;
-  /** Left press on tool chrome or another overlay above the exclusive shield. */
-  private readonly shieldOverlayClick: EditorExclusiveShieldOverlayClick;
+  /** Left press on an options-bar button owned by the active busy tool. */
+  private readonly busyToolOptionPress: EditorBusyToolOptionPress;
   private boundNavigationWindowPointerUp: ((event: PointerEvent) => void) | null;
   /**
    * Invoked when a pointer hit resolves to a pinned exclusive viewport content
@@ -71,7 +71,7 @@ export class EditorInputBridge {
     this.navigationPassThroughActive = false;
     this.navigationPassThroughRoot = null;
     this.navigationPassThroughDocument = null;
-    this.shieldOverlayClick = new EditorExclusiveShieldOverlayClick();
+    this.busyToolOptionPress = new EditorBusyToolOptionPress();
     this.boundNavigationWindowPointerUp = null;
     this.exclusiveRootHitListener = null;
   }
@@ -277,7 +277,8 @@ export class EditorInputBridge {
   private handleShieldPointerDown(event: PointerEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    if (this.shieldOverlayClick.beginPress(event, this.resolveEventDocument(event))) {
+    const doc = this.resolveEventDocument(event);
+    if (this.busyToolOptionPress.beginPress(event, doc, this.editor.getActiveEventReceiver().isBusy())) {
       return;
     }
     if (this.shouldBeginViewportNavigationPassThrough(event.button)) {
@@ -322,7 +323,9 @@ export class EditorInputBridge {
   private handleShieldPointerUp(event: PointerEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    if (this.shieldOverlayClick.endPress(event)) {
+    const deliver = (action: BusyToolOptionAction) =>
+      this.editor.getActiveEventReceiver().onBusyToolOptionAction?.(action);
+    if (this.busyToolOptionPress.endPress(event, deliver)) {
       this.syncExclusiveShieldMount();
       return;
     }
