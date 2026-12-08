@@ -1,6 +1,8 @@
 import { PLAYER_TOY_GRAPPLE, PLAYER_TOY_KEYBOARD, type PlayerToyKind } from '@/player/toy/player_toy_kind.js';
 import { PLAYER_TOY_KINDS, PLAYER_TOY_LABELS } from '@/player/toy/player_toy_models.js';
 import { Theme } from '@/theme.js';
+import { keyboardCodeLayoutLabel } from '@/settings/keyboard/keyboard_layout_label.js';
+import { PLAYER_PLAY_GEAR_KEY_DEFAULT } from '@/player/tool/player_play_gear_key.js';
 import {
   PLAYER_GRAVITY_GEAR_DEFAULT,
   PLAYER_GRAVITY_GEAR_LABELS,
@@ -55,9 +57,6 @@ const PLAYER_TOY_PICKER_ICONS: Readonly<Record<PlayerToyKind | 'empty', string>>
     '<circle cx="19" cy="5" r="2.6" fill="#42d9ff"/><circle cx="4.5" cy="19.5" r="2" fill="#f4f1e8"/></svg>',
 };
 
-/** Key of the gear slot. */
-const PLAYER_TOY_PICKER_GEAR_KEY = '7';
-
 /** Gear slot icons (24 px): metal boots, a climbing claw, a bare sole. */
 const PLAYER_TOY_PICKER_GEAR_ICONS: Readonly<Record<PlayerGravityGear, string>> = {
   boots:
@@ -80,9 +79,9 @@ const PLAYER_TOY_PICKER_GEAR_ICONS: Readonly<Record<PlayerGravityGear, string>> 
  * The play-mode toy picker: a small hotbar at the bottom of the play viewport
  * with an empty-hands slot and one slot per toy. The keys 1-6 (and the wheel in
  * first person) move the selection; it shows the selected slot's name and dims
- * when left alone. A separate gear slot (key 7) shows the gear on the feet,
- * with an item block raised above it showing the gear the next press of 7 puts
- * on.
+ * when left alone. A separate gear slot shows the gear on the feet and its key
+ * (Q by default, rebindable in Settings), with an item block raised above it
+ * showing the gear the next press of that key puts on.
  */
 export class PlayerToyPicker {
   private readonly element: HTMLDivElement;
@@ -93,6 +92,7 @@ export class PlayerToyPicker {
   private readonly gearSlot: HTMLDivElement;
   private readonly gearBlock: HTMLDivElement;
   private gear: PlayerGravityGear;
+  private readonly gearKeyLabel: string;
 
   /**
    * Builds the hotbar (detached).
@@ -100,8 +100,14 @@ export class PlayerToyPicker {
    * @param ownerDocument Document to build in.
    * @param selected Initially selected toy (null: empty hands).
    * @param gear Gear worn.
+   * @param gearKeyLabel Label of the key that puts on the next gear.
    */
-  constructor(ownerDocument: Document, selected: PlayerToyKind | null, gear = PLAYER_GRAVITY_GEAR_DEFAULT) {
+  constructor(
+    ownerDocument: Document,
+    selected: PlayerToyKind | null,
+    gear = PLAYER_GRAVITY_GEAR_DEFAULT,
+    gearKeyLabel = keyboardCodeLayoutLabel(PLAYER_PLAY_GEAR_KEY_DEFAULT),
+  ) {
     this.element = ownerDocument.createElement('div');
     this.element.className = 'player-toy-picker';
     this.element.setAttribute('role', 'listbox');
@@ -111,6 +117,7 @@ export class PlayerToyPicker {
     Object.assign(this.label.style, playerToyPickerLabelStyle());
     this.slots = new Map();
     this.gear = gear;
+    this.gearKeyLabel = gearKeyLabel;
     this.gearBlock = ownerDocument.createElement('div');
     Object.assign(this.gearBlock.style, playerToyPickerGearBlockStyle());
     this.gearSlot = this.buildGearSlot(ownerDocument);
@@ -218,7 +225,7 @@ export class PlayerToyPicker {
     slot.title = PLAYER_GRAVITY_GEAR_LABELS[this.gear];
     slot.innerHTML = PLAYER_TOY_PICKER_GEAR_ICONS[this.gear];
     const key = slot.ownerDocument.createElement('span');
-    key.textContent = PLAYER_TOY_PICKER_GEAR_KEY;
+    key.textContent = this.gearKeyLabel;
     Object.assign(key.style, playerToyPickerKeyStyle());
     const next = playerGravityGearNext(this.gear);
     this.gearBlock.dataset['next'] = next;

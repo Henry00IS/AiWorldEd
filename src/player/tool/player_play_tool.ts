@@ -3,6 +3,7 @@ import { Tool } from '@/editor/tools/tool.js';
 import { managerPointerLock } from '@/input/manager_pointer_lock.js';
 import type { PlayerPlaySession } from '@/player/session/player_play_session.js';
 import { nativeContextMenuAllowed } from '@/ui/input/native_browser_defaults.js';
+import { PLAYER_PLAY_GEAR_KEY_DEFAULT } from './player_play_gear_key.js';
 import type { PlayerToyKind } from '@/player/toy/player_toy_kind.js';
 
 /**
@@ -17,9 +18,6 @@ const PLAYER_PLAY_TOY_KEYS: Readonly<Record<string, PlayerToyKind | null>> = {
   Digit5: 'keyboard',
   Digit6: 'grapple',
 };
-
-/** Key that puts on the next gear (gravity boots, climbing kit, none). */
-const PLAYER_PLAY_GEAR_KEY = 'Digit7';
 
 /**
  * Keys that switch a placed keyboard's instrument (the number keys play notes
@@ -36,6 +34,7 @@ const PLAYER_PLAY_OCTAVE_KEYS: Readonly<Record<string, number>> = { ArrowDown: -
  */
 export class PlayerPlayTool extends Tool {
   private readonly session: PlayerPlaySession;
+  private readonly getGearKeyCode: () => string;
   private isExiting: boolean;
   private holdsPointerLock: boolean;
   private pickElement: HTMLElement | null;
@@ -52,10 +51,13 @@ export class PlayerPlayTool extends Tool {
    * Creates a play tool bound to a session.
    *
    * @param session Play session that owns simulation state.
+   * @param getGearKeyCode Physical KeyboardEvent.code of the gear key, read on
+   *   each press so a rebinding takes effect at once.
    */
-  constructor(session: PlayerPlaySession) {
+  constructor(session: PlayerPlaySession, getGearKeyCode: () => string = () => PLAYER_PLAY_GEAR_KEY_DEFAULT) {
     super();
     this.session = session;
+    this.getGearKeyCode = getGearKeyCode;
     this.isExiting = false;
     this.holdsPointerLock = false;
     this.pickElement = null;
@@ -135,10 +137,10 @@ export class PlayerPlayTool extends Tool {
    * Handles Escape to leave play mode and consumes gameplay keys.
    *
    * @param keyCode Layout-stable key code.
-   * @param _event Optional keyboard event.
+   * @param event Optional keyboard event, whose physical code picks the gear.
    * @returns True when consumed.
    */
-  override onKeyDown(keyCode: string, _event?: KeyboardEvent): boolean {
+  override onKeyDown(keyCode: string, event?: KeyboardEvent): boolean {
     if (keyCode === 'Escape') {
       this.exitToParent();
       return true;
@@ -153,8 +155,23 @@ export class PlayerPlayTool extends Tool {
     }
     const toy = PLAYER_PLAY_TOY_KEYS[keyCode];
     if (toy !== undefined) this.session.selectToy(toy);
-    if (keyCode === PLAYER_PLAY_GEAR_KEY) this.session.cycleGear();
+    if (this.isGearKey(keyCode, event)) this.session.cycleGear();
     return true;
+  }
+
+  /**
+   * Returns whether a press is the gear key. The key is a physical position, so
+   * it is matched by the event's code and not by the character it produces (the
+   * key left of W prints A on AZERTY). Key repeat and a held modifier, such as
+   * Shift for running, do not matter.
+   *
+   * @param keyCode Layout-stable key code, used when there is no event.
+   * @param event Optional keyboard event.
+   * @returns True when the press puts on the next gear.
+   */
+  private isGearKey(keyCode: string, event?: KeyboardEvent): boolean {
+    if (event?.repeat) return false;
+    return (event?.code || keyCode) === this.getGearKeyCode();
   }
 
   /**

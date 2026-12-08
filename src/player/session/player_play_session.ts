@@ -36,6 +36,8 @@ import { PlayerGravityGearSet } from '@/player/gravity/player_gravity_gear_set.j
 import { PLAYER_GRAVITY_GEAR_LABELS } from '@/player/gravity/player_gravity_gear.js';
 import { playerGravityWireToPresence } from '@/player/gravity/player_gravity_wire.js';
 import type { PresenceGravity } from '@/collaboration/shared/presence_frame.js';
+import { keyboardCodeLayoutLabel } from '@/settings/keyboard/keyboard_layout_label.js';
+import { PLAYER_PLAY_GEAR_KEY_DEFAULT } from '@/player/tool/player_play_gear_key.js';
 
 /** Wheel travel that moves the toy picker by one slot (one mouse notch). */
 const PLAYER_PLAY_WHEEL_STEP = 100;
@@ -53,6 +55,8 @@ export interface PlayerPlaySessionHost {
   getPerspectiveViewports: () => readonly Viewport3D[];
   showStatusMessage: (message: string) => void;
   onPlayModeChanged?: (isPlaying: boolean) => void;
+  /** Physical KeyboardEvent.code of the gear key, shown on the toy picker. */
+  getGearKeyCode?: () => string;
 }
 
 /** Play-mode pose shared with collaborators. */
@@ -276,7 +280,12 @@ export class PlayerPlaySession {
     this.host.ballSystem.setGrappling(false);
     this.selected = null;
     const element = viewport.getContentElement();
-    this.picker = new PlayerToyPicker(element.ownerDocument, null, this.gear.getGear());
+    this.picker = new PlayerToyPicker(
+      element.ownerDocument,
+      null,
+      this.gear.getGear(),
+      keyboardCodeLayoutLabel(this.host.getGearKeyCode?.() ?? PLAYER_PLAY_GEAR_KEY_DEFAULT),
+    );
     this.picker.mount(element);
     this.crosshair = new PlayerGrappleCrosshair(element.ownerDocument);
     this.crosshair.mount(element);

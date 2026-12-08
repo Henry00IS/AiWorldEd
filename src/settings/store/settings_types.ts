@@ -155,7 +155,8 @@ export type KeyboardShortcutAction =
   | 'clip_split'
   | 'component_vertex'
   | 'component_edge'
-  | 'component_face';
+  | 'component_face'
+  | 'play_gear';
 
 /** Keyboard code and modifier state for one configured shortcut. */
 export interface KeyboardShortcut {

@@ -180,6 +180,29 @@ describe('SettingsDialog', () => {
     expect(clipInput.value).toBe('Enter');
   });
 
+  it('should rebind the play gear key by physical position, ignoring modifiers and the produced character', () => {
+    dialog.show();
+    dialog.showTab('keyboard');
+    const content = dialog.getContentElement();
+    const titles = Array.from(content.querySelectorAll('.settings-dialog-category-title')).map((element) =>
+      (element.textContent || '').trim(),
+    );
+    const gearInput = () =>
+      content.querySelector('[data-settings-field="keyboard-shortcut-play_gear"]') as HTMLInputElement;
+    expect(titles).toContain('Play Mode');
+    expect(gearInput().value).toBe('Q');
+    gearInput().dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyA', key: 'q', shiftKey: true, ctrlKey: true, bubbles: true }),
+    );
+    expect(store.getKeyboardShortcutSettings().play_gear).toEqual({
+      code: 'KeyA',
+      ctrl: false,
+      shift: false,
+      alt: false,
+      meta: false,
+    });
+  });
+
   it('should show fixed reminders for UV smear and 3D fly navigation keys', () => {
     dialog.show();
     dialog.showTab('keyboard');

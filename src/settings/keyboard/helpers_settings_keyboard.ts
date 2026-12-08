@@ -41,7 +41,26 @@ const KEYBOARD_SHORTCUT_ACTIONS = [
   'component_vertex',
   'component_edge',
   'component_face',
+  'play_gear',
 ] as const satisfies ReadonlyArray<keyof KeyboardShortcutSettings>;
+
+/**
+ * Actions bound to a physical key position (KeyboardEvent.code) instead of the
+ * character a key produces, so the binding sits on the same key on QWERTY,
+ * AZERTY, QWERTZ and Dvorak. They ignore Shift, Ctrl, Alt and Meta, because
+ * play mode uses Shift to run.
+ */
+const PHYSICAL_KEYBOARD_SHORTCUT_ACTIONS: ReadonlySet<keyof KeyboardShortcutSettings> = new Set(['play_gear']);
+
+/**
+ * Returns whether an action is bound to a physical key position.
+ *
+ * @param action Shortcut action.
+ * @returns True when the key is matched and captured by KeyboardEvent.code.
+ */
+export function isPhysicalKeyboardShortcutAction(action: keyof KeyboardShortcutSettings): boolean {
+  return PHYSICAL_KEYBOARD_SHORTCUT_ACTIONS.has(action);
+}
 
 /**
  * Accepts browser keyboard event codes suitable for a primary shortcut.

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { EditorSettingsStore } from '@/settings/store/editor_settings_store.js';
 import { MemorySettingsStorage } from '@/settings/storage/settings_storage.js';
-import { VIEW_SETTINGS_STORAGE_KEY } from '@/settings/storage/settings_storage_keys.js';
+import { KEYBOARD_SHORTCUTS_STORAGE_KEY, VIEW_SETTINGS_STORAGE_KEY } from '@/settings/storage/settings_storage_keys.js';
 
 describe('EditorSettingsStore', () => {
   let storage: MemorySettingsStorage;
@@ -136,6 +136,17 @@ describe('EditorSettingsStore', () => {
     });
     store.setTheme('light');
     expect(events).toEqual(['light']);
+  });
+
+  it('persists a rebound play gear key across reloads and keeps the default for older storage', () => {
+    expect(store.getKeyboardShortcutSettings().play_gear.code).toBe('KeyQ');
+    store.setKeyboardShortcut('play_gear', { code: 'KeyG', ctrl: false, shift: false, alt: false, meta: false });
+    const reloaded = new EditorSettingsStore(storage);
+    expect(reloaded.getKeyboardShortcutSettings().play_gear.code).toBe('KeyG');
+    const rewritten = new MemorySettingsStorage();
+    const { play_gear: _removed, ...older } = reloaded.getKeyboardShortcutSettings();
+    rewritten.setItem(KEYBOARD_SHORTCUTS_STORAGE_KEY, JSON.stringify(older));
+    expect(new EditorSettingsStore(rewritten).getKeyboardShortcutSettings().play_gear.code).toBe('KeyQ');
   });
 });
 

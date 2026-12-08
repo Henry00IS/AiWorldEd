@@ -93,6 +93,7 @@ import { SolidModelPanel } from '@/solid/ui/panel/solid_model_panel.js';
 import { SolidModelController } from '@/solid/controller/solid_model_controller.js';
 import { setupSolidModelLayout } from '@/solid/layout/solid_model_layout_setup.js';
 import { setupPlayerLayout } from '@/player/player_layout_setup.js';
+import { PLAYER_PLAY_GEAR_KEY_DEFAULT } from '@/player/tool/player_play_gear_key.js';
 import { applyPlayModeEditorChrome } from '@/layout/setup/layout_play_mode_chrome.js';
 import type { PlayerSystem } from '@/player/player_system.js';
 import { setupLayoutAi } from '@/layout/setup/layout_ai_setup.js';
@@ -1297,6 +1298,8 @@ export abstract class ViewportLayoutCore {
       getPerspectiveViewports: () => this.collectPerspectiveViewports(),
       getInteractiveViewports: () => this.getAllInteractiveViewports(),
       showStatusMessage: (message) => this.showStatusMessage(message),
+      getGearKeyCode: () =>
+        this.settingsStore?.getKeyboardShortcutSettings().play_gear.code ?? PLAYER_PLAY_GEAR_KEY_DEFAULT,
       helperAdd: (object) => this.sharedWorldScene.addHelper(object),
       helperRemove: (object) => this.sharedWorldScene.removeHelper(object),
       onPlayModeChanged: (isPlaying) => {
