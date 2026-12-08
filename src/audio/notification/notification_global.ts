@@ -62,9 +62,12 @@ export class NotificationGlobal {
    * @param worldY Foot world Y.
    * @param worldZ Foot world Z.
    * @param planarSpeed Body planar speed meters per second (pitch hint).
+   * @param metal Whether the step is a metal boot (a clang).
    */
-  static onPlayerFootstep(worldX: number, worldY: number, worldZ: number, planarSpeed = 0): void {
-    this.raiseIfAudioEnabled(() => notificationFrameEvents.raisePlayerFootstep(worldX, worldY, worldZ, planarSpeed));
+  static onPlayerFootstep(worldX: number, worldY: number, worldZ: number, planarSpeed = 0, metal = false): void {
+    this.raiseIfAudioEnabled(() =>
+      notificationFrameEvents.raisePlayerFootstep(worldX, worldY, worldZ, planarSpeed, metal),
+    );
   }
 
   /**
@@ -72,7 +75,7 @@ export class NotificationGlobal {
    * or unlocks the audio context (it is not a gesture of this user): the sound
    * plays only when audio already runs.
    *
-   * @param kind Footstep, jump push-off or landing.
+   * @param kind Footstep (a clang for metal boots), jump push-off or landing.
    * @param worldX World X.
    * @param worldY World Y.
    * @param worldZ World Z.

@@ -197,6 +197,19 @@ const RAGDOLL_SEGMENTS: readonly RagdollSegmentSpec[] = [
 /** Parts of the right arm, which reaches for the beam anchor. */
 const RAGDOLL_REACH_SEGMENTS: ReadonlySet<number> = new Set([5, 6]);
 
+/** Parts of the arms, which hold on (by IK) while only the legs dangle. */
+const RAGDOLL_ARM_SEGMENTS: ReadonlySet<number> = new Set([3, 4, 5, 6]);
+
+/** Parts of the legs, the only ones shown simulated while holding on. */
+const RAGDOLL_LEG_SEGMENTS: ReadonlySet<number> = new Set([7, 8, 9, 10]);
+
+/**
+ * How the ragdoll takes the pose: not at all (animated), the whole body limp
+ * (flung through the air), or only the legs dangling (hanging from a ledge or
+ * climbing, the hands held on by IK).
+ */
+export type PlayerCharacterRagdollMode = 'off' | 'limp' | 'legs';
+
 const UP = new THREE.Vector3(0, 1, 0);
 const scratchPosition = new THREE.Vector3();
 const scratchIdentity = new THREE.Quaternion();
@@ -241,13 +254,16 @@ interface RagdollSegment {
  * limbs dangle and trail under gravity and the pull, damped and held by joint
  * limits, colliding with each other (joined parts excepted) so they never pass
  * through the body. On landing it blends smoothly back into the animated (IK)
- * pose. It costs nothing while not flying.
+ * pose. While the character holds on (hangs from a ledge or climbs), only the
+ * legs dangle this way, swinging with the body's moves, while the IK holds the
+ * hands. It costs nothing while not flying or holding on.
  */
 export class PlayerCharacterRagdoll {
   private world: RAPIER.World | null = null;
   private segments: RagdollSegment[] = [];
   private weight = 0;
   private live = false;
+  private legsOnly = false;
   private time = 0;
   private readonly pelvisFrom = new THREE.Vector3();
   private readonly pelvisFromRotation = new THREE.Quaternion();
@@ -268,19 +284,20 @@ export class PlayerCharacterRagdoll {
    * holds now (call after the animation and the IK posed it).
    *
    * @param rig Character rig.
-   * @param flying Whether the character flies (goes or stays limp).
+   * @param mode How the ragdoll takes the pose ('off' blends back out).
    * @param reach Point the right arm reaches for, or null.
    * @param velocity Body velocity (the limbs start with it).
    * @param deltaSeconds Frame time.
    */
   apply(
     rig: PlayerCharacterRig,
-    flying: boolean,
+    mode: PlayerCharacterRagdollMode,
     reach: THREE.Vector3 | null,
     velocity: THREE.Vector3,
     deltaSeconds: number,
   ): void {
-    if (!flying && this.weight === 0) {
+    const on = mode !== 'off';
+    if (!on && this.weight === 0) {
       this.live = false;
       return;
     }
@@ -288,15 +305,14 @@ export class PlayerCharacterRagdoll {
     if (!rapier) return;
     rig.root.updateMatrixWorld(true);
     if (!this.world) this.build(rapier, rig);
+    if (on) this.setLegsOnly(mode === 'legs');
     this.readPose();
     const pelvis = this.segments[0];
     if (!pelvis) return;
     if (!this.live || pelvis.position.distanceTo(this.pelvisFrom) > RAGDOLL_TELEPORT_METERS)
       this.restart(velocity, deltaSeconds);
     this.simulate(reach, deltaSeconds);
-    const rate = flying ? RAGDOLL_BLEND_IN_PER_SECOND : RAGDOLL_BLEND_OUT_PER_SECOND;
-    this.weight += ((flying ? 1 : 0) - this.weight) * (1 - Math.exp(-rate * deltaSeconds));
-    if (!flying && this.weight < 0.01) this.weight = 0;
+    this.blend(on, deltaSeconds);
     this.write();
     if (this.weight === 0) this.live = false;
   }
@@ -307,7 +323,34 @@ export class PlayerCharacterRagdoll {
     this.world = null;
     this.segments = [];
     this.live = false;
+    this.legsOnly = false;
     this.weight = 0;
+  }
+
+  /**
+   * Blends the ragdoll in (on) or back out toward the animated pose.
+   *
+   * @param on Whether the ragdoll takes the pose.
+   * @param deltaSeconds Frame time.
+   */
+  private blend(on: boolean, deltaSeconds: number): void {
+    const rate = on ? RAGDOLL_BLEND_IN_PER_SECOND : RAGDOLL_BLEND_OUT_PER_SECOND;
+    this.weight += ((on ? 1 : 0) - this.weight) * (1 - Math.exp(-rate * deltaSeconds));
+    if (!on && this.weight < 0.01) this.weight = 0;
+  }
+
+  /**
+   * Shows only the legs simulated, the arms out of their way (they hold on by
+   * IK), or the whole body.
+   *
+   * @param legsOnly Whether only the legs dangle.
+   */
+  private setLegsOnly(legsOnly: boolean): void {
+    if (legsOnly === this.legsOnly) return;
+    this.legsOnly = legsOnly;
+    this.segments.forEach((segment, index) => {
+      if (RAGDOLL_ARM_SEGMENTS.has(index)) segment.body.collider(0).setEnabled(!legsOnly);
+    });
   }
 
   /**
@@ -656,10 +699,13 @@ export class PlayerCharacterRagdoll {
     return scratchVelocity.add(scratchDirection.crossVectors(spin, scratchDirection));
   }
 
-  /** Blends the parts' rotations over the animated pose, root to tips. */
+  /**
+   * Blends the parts' rotations over the animated pose, root to tips (only the
+   * legs' while holding on).
+   */
   private write(): void {
     this.segments.forEach((segment, index) => {
-      if (index === 0) return;
+      if (index === 0 || (this.legsOnly && !RAGDOLL_LEG_SEGMENTS.has(index))) return;
       const parent = segment.bone.parent;
       if (!parent) return;
       const rotation = segment.spec.looks ? segment.rotation : segment.body.rotation();

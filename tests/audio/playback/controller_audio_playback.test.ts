@@ -17,6 +17,7 @@ import { MemorySettingsStorage } from '@/settings/storage/settings_storage.js';
 import type { AudioSoundPageTurn } from '@/audio/playback/audio_sound_page_turn.js';
 import type { AudioSoundSoftClick } from '@/audio/playback/audio_sound_soft_click.js';
 import type { AudioSoundSoftFootstep } from '@/audio/playback/audio_sound_soft_footstep.js';
+import type { AudioSoundMetalFootstep } from '@/audio/playback/audio_sound_metal_footstep.js';
 import type { AudioSoundSoftWhoosh } from '@/audio/playback/audio_sound_soft_whoosh.js';
 
 beforeEach(() => {
@@ -118,6 +119,55 @@ describe('ControllerAudioPlayback', () => {
     expect(softFootstep.play).toHaveBeenCalledTimes(1);
     const rate = softFootstep.play.mock.calls[0]?.[0] as number;
     expect(rate).toBeCloseTo(mapFootstepSpeedToPlaybackRate(8), 5);
+  });
+
+  it('clangs gravity boots steps, own and remote, with the metal footstep', () => {
+    vi.spyOn(audioContextHost, 'isRunning').mockReturnValue(true);
+    vi.spyOn(audioViewportFocus, 'getPerspectiveCamera').mockReturnValue(new THREE.PerspectiveCamera());
+    const softFootstep = createSoftFootstepMock();
+    const metalFootstep = createSoftFootstepMock<AudioSoundMetalFootstep>();
+    const controller = createRemoteController(softFootstep, metalFootstep);
+    notificationFrameEvents.raisePlayerFootstep(0, 0, 0, 4, true);
+    notificationFrameEvents.beginFrame();
+    controller.endFrame();
+    notificationFrameEvents.raiseRemotePlayerSound({ kind: 'clang', x: 2, y: 0, z: 0, strength: 3 });
+    notificationFrameEvents.beginFrame();
+    controller.endFrame();
+    expect(metalFootstep.playAtListener).toHaveBeenCalledTimes(1);
+    expect(metalFootstep.play).toHaveBeenCalledTimes(1);
+    expect(softFootstep.play).not.toHaveBeenCalled();
+  });
+
+  it('plays the own clang with the listener and hands a remote clang its own pose, leaving the shared panner alone', () => {
+    vi.spyOn(audioContextHost, 'isRunning').mockReturnValue(true);
+    vi.spyOn(audioViewportFocus, 'getPerspectiveCamera').mockReturnValue(new THREE.PerspectiveCamera());
+    const prepare = vi.spyOn(audioSpatialBus, 'prepareForPlayback');
+    const softFootstep = createSoftFootstepMock();
+    const metalFootstep = createSoftFootstepMock<AudioSoundMetalFootstep>();
+    const controller = createRemoteController(softFootstep, metalFootstep);
+    notificationFrameEvents.raisePlayerFootstep(1, 2, 3, 4, true);
+    notificationFrameEvents.beginFrame();
+    controller.endFrame();
+    notificationFrameEvents.raiseRemotePlayerSound({ kind: 'clang', x: 2, y: 0, z: 0, strength: 3 });
+    notificationFrameEvents.beginFrame();
+    controller.endFrame();
+    const poses = metalFootstep.play.mock.calls.map((call) => call[2] as { sourcePosition: THREE.Vector3 });
+    expect(poses.map((pose) => pose.sourcePosition.toArray())).toEqual([[2, 0, 0]]);
+    expect(metalFootstep.playAtListener).toHaveBeenCalledWith(mapFootstepSpeedToPlaybackRate(4));
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it('keeps the short soft footstep on the shared panner', () => {
+    vi.spyOn(audioContextHost, 'isRunning').mockReturnValue(true);
+    vi.spyOn(audioViewportFocus, 'getPerspectiveCamera').mockReturnValue(new THREE.PerspectiveCamera());
+    const prepare = vi.spyOn(audioSpatialBus, 'prepareForPlayback');
+    const softFootstep = createSoftFootstepMock();
+    const controller = createRemoteController(softFootstep);
+    notificationFrameEvents.raisePlayerFootstep(1, 2, 3, 4, false);
+    notificationFrameEvents.beginFrame();
+    controller.endFrame();
+    expect(softFootstep.play).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledTimes(1);
   });
 
   it('plays the nearest remote player sound quieter with distance', () => {
@@ -315,8 +365,17 @@ function createController(
   pageTurn: AudioSoundPageTurn,
   rateLimiter: AudioFeedbackRateLimiter = new AudioFeedbackRateLimiter(0, 0, () => 0),
   softFootstep: AudioSoundSoftFootstep = createSoftFootstepMock(),
+  metalFootstep: AudioSoundMetalFootstep = createSoftFootstepMock<AudioSoundMetalFootstep>(),
 ): ControllerAudioPlayback {
-  return new ControllerAudioPlayback(settings, softClick, softWhoosh, pageTurn, rateLimiter, softFootstep);
+  return new ControllerAudioPlayback(
+    settings,
+    softClick,
+    softWhoosh,
+    pageTurn,
+    rateLimiter,
+    softFootstep,
+    metalFootstep,
+  );
 }
 
 /**
@@ -354,16 +413,18 @@ function createPageTurnMock(): AudioSoundPageTurn {
 }
 
 /**
- * Creates a soft-footstep double for playback tests.
+ * Creates a footstep double (soft by default, or metal) for playback tests.
  *
  * @returns Mock footstep player with a typed play spy.
  */
-function createSoftFootstepMock(): AudioSoundSoftFootstep & {
-  play: Mock<(playbackRate?: number, gain?: number) => void>;
+function createSoftFootstepMock<T = AudioSoundSoftFootstep>(): T & {
+  play: Mock<(playbackRate?: number, gain?: number, pose?: unknown) => void>;
+  playAtListener: Mock<(playbackRate?: number, gain?: number) => void>;
 } {
   const play = vi.fn<(playbackRate?: number) => void>();
-  return { play, unlock: vi.fn() } as unknown as AudioSoundSoftFootstep & {
-    play: Mock<(playbackRate?: number, gain?: number) => void>;
+  return { play, playAtListener: vi.fn(), unlock: vi.fn() } as unknown as T & {
+    play: Mock<(playbackRate?: number, gain?: number, pose?: unknown) => void>;
+    playAtListener: Mock<(playbackRate?: number, gain?: number) => void>;
   };
 }
 
@@ -425,7 +486,10 @@ function createRunningContextMock(): AudioContext {
  * @param softFootstep Footstep double.
  * @returns Controller.
  */
-function createRemoteController(softFootstep: AudioSoundSoftFootstep): ControllerAudioPlayback {
+function createRemoteController(
+  softFootstep: AudioSoundSoftFootstep,
+  metalFootstep: AudioSoundMetalFootstep = createSoftFootstepMock<AudioSoundMetalFootstep>(),
+): ControllerAudioPlayback {
   return createController(
     new AudioSettings(new MemorySettingsStorage()),
     createSoftClickMock(),
@@ -433,5 +497,6 @@ function createRemoteController(softFootstep: AudioSoundSoftFootstep): Controlle
     createPageTurnMock(),
     new AudioFeedbackRateLimiter(0, 0, () => 0, 0),
     softFootstep,
+    metalFootstep,
   );
 }

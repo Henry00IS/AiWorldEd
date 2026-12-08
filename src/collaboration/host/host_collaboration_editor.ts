@@ -8,6 +8,7 @@ import type { CommandStack } from '@/commands/command_stack.js';
 import type { OutlinerRemoteHolderResolver } from '@/outliner/ui/outliner_item.js';
 import type { OutlinerEditGate, OutlinerMoveGate } from '@/outliner/ui/panel_outliner.js';
 import type { ManagerSelection } from '@/selection/object/manager_selection.js';
+import type { PresenceGravity } from '@/collaboration/shared/presence_frame.js';
 
 /** Play-mode pose of the local user. */
 export interface HostCollaborationPlayer {
@@ -25,6 +26,8 @@ export interface HostCollaborationPlayer {
   wallPushing: boolean;
   /** True while running. */
   running: boolean;
+  /** Gear, stance and gravity frame, left out in the default state. */
+  gravity?: PresenceGravity;
   /** Camera driven by play mode, left out of the shared viewport cameras. */
   camera: THREE.Camera | null;
 }

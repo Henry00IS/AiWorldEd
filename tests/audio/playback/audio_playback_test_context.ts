@@ -264,7 +264,7 @@ function createPlaybackTestFilter(): PlaybackTestFilter {
  * @returns Gain node with a param spy.
  */
 function createPlaybackTestGain(): PlaybackTestGain {
-  return { gain: createPlaybackTestParam(1), connect: vi.fn() };
+  return { gain: createPlaybackTestParam(1), connect: vi.fn(), disconnect: vi.fn() };
 }
 
 /**
@@ -356,6 +356,7 @@ interface PlaybackTestFilter {
 interface PlaybackTestGain {
   gain: PlaybackTestParam;
   connect: Mock;
+  disconnect: Mock;
 }
 
 /** Delay node fields used by the reverb graph. */

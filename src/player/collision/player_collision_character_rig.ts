@@ -37,6 +37,9 @@ export class PlayerCollisionCharacterRig {
   private readonly collisions: PlayerCharacterMoveCollision[];
   private collisionCount: number;
   private readonly computedMovement: THREE.Vector3;
+  private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly rotation = new THREE.Quaternion();
+  private readonly scratchCenter = new THREE.Vector3();
 
   /**
    * Creates the controller and capsule collider inside a level world.
@@ -81,6 +84,49 @@ export class PlayerCollisionCharacterRig {
   }
 
   /**
+   * Stands the capsule along an up direction: the controller climbs, steps and
+   * snaps relative to it, and every capsule query uses it until changed.
+   *
+   * @param up Unit up direction in world space.
+   */
+  orient(up: THREE.Vector3): void {
+    if (up.equals(this.up)) return;
+    this.up.copy(up);
+    this.rotation.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, up);
+    this.controller.setUp({ x: up.x, y: up.y, z: up.z });
+    this.collider.setRotation(this.rotation);
+  }
+
+  /**
+   * Returns the up direction the capsule stands along.
+   *
+   * @returns Unit up direction (live reference, do not change).
+   */
+  getUp(): THREE.Vector3 {
+    return this.up;
+  }
+
+  /**
+   * Returns the capsule rotation (world up turned onto the capsule's up).
+   *
+   * @returns Rotation (live reference, do not change).
+   */
+  getCapsuleRotation(): THREE.Quaternion {
+    return this.rotation;
+  }
+
+  /**
+   * Writes the capsule center for feet at a position.
+   *
+   * @param feetPosition World feet position.
+   * @param target Destination.
+   * @returns The target.
+   */
+  copyCenterAt(feetPosition: THREE.Vector3, target: THREE.Vector3): THREE.Vector3 {
+    return target.copy(feetPosition).addScaledVector(this.up, PLAYER_CAPSULE_CENTER_ABOVE_FEET_METERS);
+  }
+
+  /**
    * Returns the capsule shape for custom queries.
    *
    * @returns Capsule shape.
@@ -104,11 +150,7 @@ export class PlayerCollisionCharacterRig {
    * @param feetPosition World feet position.
    */
   placeAtFeet(feetPosition: THREE.Vector3): void {
-    this.collider.setTranslation({
-      x: feetPosition.x,
-      y: feetPosition.y + PLAYER_CAPSULE_CENTER_ABOVE_FEET_METERS,
-      z: feetPosition.z,
-    });
+    this.collider.setTranslation(this.copyCenterAt(feetPosition, this.scratchCenter));
   }
 
   /**

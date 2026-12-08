@@ -57,7 +57,7 @@ describe('PlayerCharacterRagdoll', () => {
       feet.addScaledVector(velocity, STEP);
       animate(rig, feet);
       const animatedHand = at(rig, PLAYER_CHARACTER_BONE.handLeft);
-      ragdoll.apply(rig, true, anchor, velocity, STEP);
+      ragdoll.apply(rig, 'limp', anchor, velocity, STEP);
       swing = Math.max(swing, at(rig, PLAYER_CHARACTER_BONE.handLeft).distanceTo(animatedHand));
     }
     expect(ragdoll.getWeight()).toBeGreaterThan(0.99);
@@ -70,7 +70,7 @@ describe('PlayerCharacterRagdoll', () => {
     rig.bones.forEach((bone) => expect(Number.isFinite(bone.quaternion.w)).toBe(true));
     for (let frame = 0; frame < 60; frame++) {
       animate(rig, feet);
-      ragdoll.apply(rig, false, null, new THREE.Vector3(), STEP);
+      ragdoll.apply(rig, 'off', null, new THREE.Vector3(), STEP);
     }
     expect(ragdoll.getWeight()).toBe(0);
     rig.bones.forEach((bone, id) =>
@@ -99,7 +99,7 @@ describe('PlayerCharacterRagdoll', () => {
       else velocity.multiplyScalar(Math.exp(-8 * STEP)).addScaledVector(to, 20 * STEP);
       feet.addScaledVector(velocity, STEP);
       animate(rig, feet);
-      ragdoll.apply(rig, true, anchor, velocity, STEP);
+      ragdoll.apply(rig, 'limp', anchor, velocity, STEP);
       const leg = at(rig, PLAYER_CHARACTER_BONE.lowerLegLeft)
         .sub(at(rig, PLAYER_CHARACTER_BONE.upperLegLeft))
         .normalize();
@@ -123,7 +123,7 @@ describe('PlayerCharacterRagdoll', () => {
     for (let frame = 0; frame < 90; frame++) {
       feet.addScaledVector(velocity, STEP);
       animate(rig, feet);
-      ragdoll.apply(rig, true, feet.clone().add(new THREE.Vector3(30, 2, 0)), velocity, STEP);
+      ragdoll.apply(rig, 'limp', feet.clone().add(new THREE.Vector3(30, 2, 0)), velocity, STEP);
       const torso = new THREE.Line3(at(rig, PLAYER_CHARACTER_BONE.hips), at(rig, PLAYER_CHARACTER_BONE.head));
       [PLAYER_CHARACTER_BONE.lowerArmRight, PLAYER_CHARACTER_BONE.handRight].forEach((id) => {
         const point = at(rig, id);
@@ -148,11 +148,36 @@ describe('PlayerCharacterRagdoll', () => {
       head?.quaternion.multiply(look);
       rig.root.updateMatrixWorld(true);
       const looking = head?.getWorldQuaternion(new THREE.Quaternion()) ?? new THREE.Quaternion();
-      ragdoll.apply(rig, true, feet.clone().add(new THREE.Vector3(0, 20, 30)), velocity, STEP);
+      ragdoll.apply(rig, 'limp', feet.clone().add(new THREE.Vector3(0, 20, 30)), velocity, STEP);
       worst = Math.max(worst, head?.getWorldQuaternion(new THREE.Quaternion()).angleTo(looking) ?? Infinity);
     }
     expect(ragdoll.getWeight()).toBeGreaterThan(0.99);
     expect(worst).toBeLessThan(1e-3);
+    ragdoll.dispose();
+  });
+  it('lets only the legs dangle while holding on: the arms keep their (IK) pose, the legs swing with a shimmy', () => {
+    const rig = playerCharacterBuildRig();
+    const ragdoll = new PlayerCharacterRagdoll();
+    const feet = new THREE.Vector3();
+    const velocity = new THREE.Vector3();
+    let armMoved = 0;
+    let legSwing = 0;
+    for (let frame = 0; frame < 120; frame++) {
+      velocity.set(frame < 60 ? 1.4 : 0, 0, 0);
+      feet.addScaledVector(velocity, STEP);
+      animate(rig, feet);
+      const animatedHand = at(rig, PLAYER_CHARACTER_BONE.handLeft);
+      const animatedFoot = at(rig, PLAYER_CHARACTER_BONE.footLeft);
+      ragdoll.apply(rig, 'legs', null, velocity, STEP);
+      armMoved = Math.max(armMoved, at(rig, PLAYER_CHARACTER_BONE.handLeft).distanceTo(animatedHand));
+      legSwing = Math.max(legSwing, at(rig, PLAYER_CHARACTER_BONE.footLeft).distanceTo(animatedFoot));
+    }
+    expect(armMoved).toBeLessThan(1e-6);
+    expect(legSwing).toBeGreaterThan(0.02);
+    const leg = at(rig, PLAYER_CHARACTER_BONE.lowerLegLeft)
+      .sub(at(rig, PLAYER_CHARACTER_BONE.upperLegLeft))
+      .normalize();
+    expect(-leg.y).toBeGreaterThan(0.9);
     ragdoll.dispose();
   });
 });

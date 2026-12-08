@@ -9,6 +9,7 @@ import { PlayerFigurineMarker } from './figurine/player_figurine_marker.js';
 import { PlayerFigurinePlacement } from './figurine/player_figurine_placement.js';
 import { PlayerPlaySession, type PlayerPresencePose } from './session/player_play_session.js';
 import { PlayerPlayTool } from './tool/player_play_tool.js';
+import { PLAYER_PLAY_GEAR_KEY_DEFAULT } from './tool/player_play_gear_key.js';
 import { playerFigurineCreateToolbarButton, playerFigurineSetButtonActive } from './ui/player_figurine_button.js';
 import { playerCharacterEnsureModelLoaded } from './character/player_character_model_loader.js';
 import { PlayerBallSystem } from './ball/player_ball_system.js';
@@ -26,6 +27,11 @@ export interface PlayerSystemHost {
   helperAdd: (object: THREE.Object3D) => void;
   helperRemove: (object: THREE.Object3D) => void;
   onPlayModeChanged?: (isPlaying: boolean) => void;
+  /**
+   * Physical KeyboardEvent.code of the gear key (Settings > Keyboard > Play
+   * Mode).
+   */
+  getGearKeyCode?: () => string;
 }
 
 /** Status shown after the figurine set a spawn; replaces the drag hint. */
@@ -63,6 +69,7 @@ export class PlayerSystem {
    */
   constructor(host: PlayerSystemHost) {
     this.host = host;
+    const gearKeyCode = () => host.getGearKeyCode?.() ?? PLAYER_PLAY_GEAR_KEY_DEFAULT;
     this.spawnState = new PlayerSpawnState();
     this.collisionWorld = new PlayerCollisionWorld();
     this.collisionWorld.setWorldRoot(host.worldRoot);
@@ -93,8 +100,9 @@ export class PlayerSystem {
       getPerspectiveViewports: () => host.getPerspectiveViewports(),
       showStatusMessage: (message) => host.showStatusMessage(message),
       ...(host.onPlayModeChanged ? { onPlayModeChanged: host.onPlayModeChanged } : {}),
+      getGearKeyCode: gearKeyCode,
     });
-    this.playTool = new PlayerPlayTool(this.session);
+    this.playTool = new PlayerPlayTool(this.session, gearKeyCode);
     this.toolbarButtons = [];
     this.isDisposed = false;
     this.installFigurineButtons();

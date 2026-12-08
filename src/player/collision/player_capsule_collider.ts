@@ -37,10 +37,15 @@ export function playerEyeHeightMeters(): number {
  *
  * @param feetPosition Player feet world position.
  * @param target Destination vector.
+ * @param up Unit up of the body (world up unless standing on a wall).
  * @returns The target vector.
  */
-export function playerEyePositionFromFeet(feetPosition: THREE.Vector3, target: THREE.Vector3): THREE.Vector3 {
-  return target.set(feetPosition.x, feetPosition.y + PLAYER_EYE_HEIGHT_METERS, feetPosition.z);
+export function playerEyePositionFromFeet(
+  feetPosition: THREE.Vector3,
+  target: THREE.Vector3,
+  up: THREE.Vector3 = THREE.Object3D.DEFAULT_UP,
+): THREE.Vector3 {
+  return target.copy(feetPosition).addScaledVector(up, PLAYER_EYE_HEIGHT_METERS);
 }
 
 /**

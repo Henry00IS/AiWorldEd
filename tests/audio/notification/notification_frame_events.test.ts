@@ -78,6 +78,15 @@ describe('NotificationFrameEvents', () => {
     events.beginFrame();
     expect(events.hasPlayerFootstepSnapshot()).toBe(false);
   });
+
+  it('snapshots whether a player footstep is a metal boot', () => {
+    events.raisePlayerFootstep(0, 0, 0, 3);
+    events.beginFrame();
+    expect(events.getPlayerFootstepMetalSnapshot()).toBe(false);
+    events.raisePlayerFootstep(0, 0, 0, 3, true);
+    events.beginFrame();
+    expect(events.getPlayerFootstepMetalSnapshot()).toBe(true);
+  });
 });
 
 describe('foldSnapSpeedEmaAtTime', () => {

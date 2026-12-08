@@ -1,6 +1,12 @@
 import type { EditorSettingsStore } from '@/settings/store/editor_settings_store.js';
 import { formatKeyboardShortcut } from '@/settings/keyboard/keyboard_shortcut_format.js';
-import type { KeyboardShortcutAction, KeyboardShortcutSettings } from '@/settings/store/settings_types.js';
+import { isPhysicalKeyboardShortcutAction } from '@/settings/keyboard/helpers_settings_keyboard.js';
+import { keyboardCodeLayoutLabel, keyboardLayoutLabelsReady } from '@/settings/keyboard/keyboard_layout_label.js';
+import type {
+  KeyboardShortcut,
+  KeyboardShortcutAction,
+  KeyboardShortcutSettings,
+} from '@/settings/store/settings_types.js';
 import { createSettingsCategory, createSettingsControlRow, createSettingsTextInput } from './settings_form_controls.js';
 import { keyboardShortcutCodeFromEvent } from '@/input/keyboard_event_match.js';
 import { EDIT_MESH_SHORTCUT_REMINDERS } from '@/edit/tool/edit_mesh_shortcut.js';
@@ -61,6 +67,14 @@ const CLIP_SHORTCUT_ROWS: ReadonlyArray<readonly [KeyboardShortcutAction, string
 ];
 
 /**
+ * Play mode shortcuts. These sit on a physical key position, so the key shown
+ * is the one printed at that position on the user's layout.
+ */
+const PLAY_SHORTCUT_ROWS: ReadonlyArray<readonly [KeyboardShortcutAction, string]> = [
+  ['play_gear', 'Next Gear (Gravity Boots / Climbing Kit / None)'],
+];
+
+/**
  * Fixed keyboard reminders shown before generated Edit Mode modelling
  * reminders.
  */
@@ -109,6 +123,7 @@ export class SettingsKeyboardTab {
     this.root.style.display = 'flex';
     this.root.style.flexDirection = 'column';
     this.rebuild();
+    void keyboardLayoutLabelsReady().then(() => this.rebuild());
   }
 
   /**
@@ -128,6 +143,7 @@ export class SettingsKeyboardTab {
       this.buildCategory('Commands', EDITOR_SHORTCUT_ROWS, settings),
       this.buildCategory('Shading', SHADING_SHORTCUT_ROWS, settings),
       this.buildCategory('Clip Plane Tool', CLIP_SHORTCUT_ROWS, settings),
+      this.buildCategory('Play Mode', PLAY_SHORTCUT_ROWS, settings),
       this.buildReminderCategory(),
     );
   }
@@ -164,7 +180,7 @@ export class SettingsKeyboardTab {
     settings: KeyboardShortcutSettings,
   ): HTMLElement {
     const input = createSettingsTextInput(
-      formatKeyboardShortcut(settings[action]),
+      this.formatShortcutLabel(action, settings),
       `${label} shortcut`,
       () => undefined,
     );
@@ -172,6 +188,19 @@ export class SettingsKeyboardTab {
     input.dataset['settingsField'] = `keyboard-shortcut-${action}`;
     input.addEventListener('keydown', (event) => this.captureShortcut(event, action));
     return createSettingsControlRow(label, input);
+  }
+
+  /**
+   * Formats the shown key. Physical key position actions show the key cap of
+   * the user's layout.
+   *
+   * @param action Action whose shortcut is shown.
+   * @param settings Current configured shortcuts.
+   * @returns User-facing shortcut label.
+   */
+  private formatShortcutLabel(action: KeyboardShortcutAction, settings: KeyboardShortcutSettings): string {
+    if (isPhysicalKeyboardShortcutAction(action)) return keyboardCodeLayoutLabel(settings[action].code);
+    return formatKeyboardShortcut(settings[action]);
   }
 
   /**
@@ -214,13 +243,28 @@ export class SettingsKeyboardTab {
     event.preventDefault();
     event.stopPropagation();
     if (isModifierCode(event.code)) return;
-    this.store.setKeyboardShortcut(action, {
+    this.store.setKeyboardShortcut(action, this.shortcutFromEvent(event, action));
+  }
+
+  /**
+   * Builds the stored shortcut from a captured key. Physical key position
+   * actions keep the position (KeyboardEvent.code) and no modifiers.
+   *
+   * @param event Keyboard event from a shortcut field.
+   * @param action Action that receives the captured shortcut.
+   * @returns Shortcut to store.
+   */
+  private shortcutFromEvent(event: KeyboardEvent, action: KeyboardShortcutAction): KeyboardShortcut {
+    if (isPhysicalKeyboardShortcutAction(action)) {
+      return { code: event.code, ctrl: false, shift: false, alt: false, meta: false };
+    }
+    return {
       code: keyboardShortcutCodeFromEvent(event),
       ctrl: event.ctrlKey,
       shift: event.shiftKey,
       alt: event.altKey,
       meta: event.metaKey,
-    });
+    };
   }
 }
 
