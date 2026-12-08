@@ -70,7 +70,7 @@ export class ModifierStackKindArrayPath extends ModifierStackKindArray {
       key: 'align',
       label: 'Align',
       type: 'boolean',
-      default: false,
+      default: true,
       hint: 'Turns each copy as the path turns, and rolls it by the twist of the path.',
     },
   ];

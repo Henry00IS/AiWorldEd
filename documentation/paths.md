@@ -39,7 +39,7 @@ The **Path Array** modifier repeats the object it sits on evenly along a path, f
 1. Select the object and pick **Path Array** under **Add Modifier**.
 2. Set **Count**, the number of copies including the original.
 3. Click **Edit** to draw its own path in the scene, or pick a Path object by name in the choice beside **Path** to follow it.
-4. Turn **Align** on to turn each copy as the path turns and roll it by the path's twists.
+4. **Align** is on to begin with, so each copy turns as the path turns and rolls by the path's twists; turn it off to keep every copy facing the way the object does. A Path Array saved with Align off stays off.
 
 Every copy sits on the path, the first one included: the centre of the object goes to the start of the path, and the others spread evenly along it up to its end (around a closed path they share the loop evenly). A new path starts at the object's centre, so the first copy stays where it is. A path the modifier follows from a Path object is used where that Path object lies, so the copies sit on its drawn line wherever the object is. With **Align** on each copy's front faces the way the path runs and its top faces up. A path with no length keeps only the original and says so. The **Path Array** example (Examples window, Built-In Modifiers) builds the same copies with **Array Along Path**.
 

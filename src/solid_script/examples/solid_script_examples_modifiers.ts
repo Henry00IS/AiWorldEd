@@ -482,7 +482,7 @@ export const SOLID_SCRIPT_EXAMPLE_PATH_ARRAY: readonly SolidScriptLine[] = [
     'A Path Input is a path of its own, drawn in the scene with Edit, or a Path object of the scene picked by name.',
   ),
   solidScriptExampleInput('Path', 'Path', '[0, 0, 0], [4, 0, 0]', { label: 'Path' }),
-  solidScriptExampleInput('Align', 'Switch', 'No', { label: 'Align' }),
+  solidScriptExampleInput('Align', 'Switch', 'Yes', { label: 'Align' }),
   ...solidScriptExampleNote('Input Objects writes the received solids Into [Copy].'),
   solidScriptExampleLine('input_objects', { into: 'Copy' }),
   ...solidScriptExampleNote(

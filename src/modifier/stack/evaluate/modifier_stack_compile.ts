@@ -76,6 +76,12 @@ export interface ModifierStackCompileResult {
 /** Presentation brushes of derived ids, per solid root, for result UVs. */
 export const modifierStackDerivedByRoot = new WeakMap<THREE.Object3D, ReadonlyMap<string, SolidBrushInstance>>();
 
+/**
+ * Stand-ins of authored brushes a modifier moved or reshaped, per solid root,
+ * so the result takes their texture placement and not the authored brush's.
+ */
+export const modifierStackReplacedByRoot = new WeakMap<THREE.Object3D, ReadonlyMap<string, SolidBrushInstance>>();
+
 const modifierStackDerivedIdsByScope = new Map<string, string[]>();
 
 /**
@@ -151,6 +157,7 @@ function modifierStackCompileFinish(parts: ModifierStackCompileParts): ModifierS
   const { bevel, solidRoot } = parts;
   const replaced = modifierStackReplacements(parts.operands, parts.runs);
   bevel.extraDirtyBrushIds.push(...modifierStackReshapeChanged(solidRoot.uuid, replaced));
+  modifierStackReplacedByRoot.set(solidRoot, replaced);
   const swap = (brush: SolidBrushInstance) => replaced.get(brush.id) ?? modifierStackStandInOf(bevel.standIns, brush);
   const substituted = parts.authored.map(swap);
   const units = [...modifierStackGeneratorPiecesSwap(parts.generated, swap), ...parts.runs.flatMap((run) => run.units)];

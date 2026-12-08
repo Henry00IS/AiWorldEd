@@ -172,12 +172,12 @@ function buildMs(kind: string, parameters: Record<string, unknown>): number {
 }
 
 describe('Path Array modifier', () => {
-  it('is a duplicate modifier with Count, Path and Align, Align off by default', () => {
+  it('is a duplicate modifier with Count, Path and Align, Align on by default', () => {
     const kind = kindOf();
     expect([kind.label, kind.category]).toEqual(['Path Array', 'duplicate']);
     expect(kind.fields.map((field) => field.label)).toEqual(['Count', 'Path', 'Align']);
     const defaults = kind.normalizeParameters({});
-    expect([defaults['count'], defaults['align']]).toEqual([3, false]);
+    expect([defaults['count'], defaults['align']]).toEqual([3, true]);
     expect(defaults['inputs']).toEqual({ Path: pathAssetEncode(PATH_ASSET_FROM_CENTER) });
     expect(`${kind.description} ${kind.fields.map((field) => field.hint ?? '').join(' ')}`).not.toMatch(
       /script|matri|Array Along Path|NaN/i,
@@ -194,7 +194,7 @@ describe('Path Array modifier', () => {
     const odd = kind.normalizeParameters({ count: Number.NaN, align: 'yes', inputs: { Path: 'nope' } });
     expect([odd['count'], odd['align'], odd['inputs']]).toEqual([
       3,
-      false,
+      true,
       { Path: pathAssetEncode(PATH_ASSET_DEFAULT) },
     ]);
     expect(kind.normalizeParameters({ count: Infinity })['count']).toBe(3);
