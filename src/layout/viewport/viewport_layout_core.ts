@@ -74,6 +74,7 @@ import { DialogAbout } from '@/ui/about/dialog_about.js';
 import { DialogSettings } from '@/ui/settings/dialog_settings.js';
 import { onUiThemeChromeRefresh } from '@/ui/theme/theme_ui_refresh.js';
 import { EditorSettingsStore } from '@/settings/store/editor_settings_store.js';
+import { createDefaultKeyboardShortcutSettings } from '@/settings/store/settings_defaults.js';
 import { SettingsApplicator } from '@/settings/store/settings_applicator.js';
 import { createLayoutCoreSystems } from '@/layout/setup/layout_core_bootstrap.js';
 import {
@@ -1035,7 +1036,10 @@ export abstract class ViewportLayoutCore {
         this.updateGizmoPivot();
       },
       registerClipTool: (placement, handler) => {
-        this.toolEditorSystem?.registerClipTool(placement, handler);
+        const clipTool = this.toolEditorSystem?.registerClipTool(placement, handler);
+        clipTool?.setShortcutSettingsProvider(
+          () => this.settingsStore?.getKeyboardShortcutSettings() ?? createDefaultKeyboardShortcutSettings(),
+        );
       },
       onEnterEditMode: () => this.editModeCoordinator?.enterFromObjectSelection() === true,
       onExitEditMode: () => {

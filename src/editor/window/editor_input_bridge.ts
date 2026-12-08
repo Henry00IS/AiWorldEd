@@ -3,6 +3,7 @@ import type { EditorWindow } from './editor_window.js';
 import { EditorExclusiveMouseShieldDomain } from './editor_exclusive_mouse_shield_domain.js';
 import { claimDomKeyboardFocus } from '@/utils/dom_focus.js';
 import { FloatingPanelStack } from '@/ui/floating_panel/panel_floating_stack.js';
+import { EditorExclusiveShieldOverlayClick } from './editor_exclusive_shield_overlay_click.js';
 
 /**
  * Routes browser pointer events into editor mouse-down, mouse-up, mouse-move,
@@ -42,6 +43,8 @@ export class EditorInputBridge {
   private navigationPassThroughRoot: HTMLElement | null;
   /** Document whose shield currently has pointer-events disabled for navigation. */
   private navigationPassThroughDocument: Document | null;
+  /** Left press on tool chrome or another overlay above the exclusive shield. */
+  private readonly shieldOverlayClick: EditorExclusiveShieldOverlayClick;
   private boundNavigationWindowPointerUp: ((event: PointerEvent) => void) | null;
   /**
    * Invoked when a pointer hit resolves to a pinned exclusive viewport content
@@ -68,6 +71,7 @@ export class EditorInputBridge {
     this.navigationPassThroughActive = false;
     this.navigationPassThroughRoot = null;
     this.navigationPassThroughDocument = null;
+    this.shieldOverlayClick = new EditorExclusiveShieldOverlayClick();
     this.boundNavigationWindowPointerUp = null;
     this.exclusiveRootHitListener = null;
   }
@@ -273,6 +277,9 @@ export class EditorInputBridge {
   private handleShieldPointerDown(event: PointerEvent): void {
     event.preventDefault();
     event.stopPropagation();
+    if (this.shieldOverlayClick.beginPress(event, this.resolveEventDocument(event))) {
+      return;
+    }
     if (this.shouldBeginViewportNavigationPassThrough(event.button)) {
       const navigationRoot = this.findNavigationRootAtClientPoint(event.clientX, event.clientY, event);
       if (navigationRoot) {
@@ -315,6 +322,10 @@ export class EditorInputBridge {
   private handleShieldPointerUp(event: PointerEvent): void {
     event.preventDefault();
     event.stopPropagation();
+    if (this.shieldOverlayClick.endPress(event)) {
+      this.syncExclusiveShieldMount();
+      return;
+    }
     if (this.navigationPassThroughActive) {
       const root = this.navigationPassThroughRoot;
       if (root && this.isRetargetRootSameDocumentAsEvent(event, root)) {
