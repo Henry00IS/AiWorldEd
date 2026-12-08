@@ -14,6 +14,7 @@ import { getImageManager } from '@/texture/image_manager/image_manager_shared.js
 import { DebugMenuCaptures } from './debug_menu_captures.js';
 import { DebugMenuImages } from './debug_menu_images.js';
 import { DebugMenuMemory } from './debug_menu_memory.js';
+import { DebugMenuPresence } from './debug_menu_presence.js';
 import type { DebugMenuTab } from './debug_menu_tab.js';
 
 /** Smallest size the Debug Menu can be resized to, in CSS pixels. */
@@ -51,7 +52,12 @@ export class PanelDebugMenu extends PanelFloating {
     manager: ManagerImage = getImageManager(),
   ) {
     super(host, { corner: 'bottom-right', insetBelowViewportToolbar: false }, defaultAnchor);
-    this.tabs = [new DebugMenuCaptures(store), new DebugMenuImages(manager), new DebugMenuMemory(manager, store)];
+    this.tabs = [
+      new DebugMenuCaptures(store),
+      new DebugMenuImages(manager),
+      new DebugMenuMemory(manager, store),
+      new DebugMenuPresence(),
+    ];
     this.root.classList.add('editor-debug-menu-panel');
     applyFloatingPanelToolChrome(this.root, {
       width: 'min(780px, calc(100vw - 32px))',

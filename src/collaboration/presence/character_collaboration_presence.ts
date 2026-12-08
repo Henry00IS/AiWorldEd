@@ -39,6 +39,7 @@ import {
   PLAYER_CHARACTER_HOLD_HANDS_GRIP_SPEED,
   PlayerCharacterHoldHands,
 } from '@/player/character/player_character_hold_hands.js';
+import { debugMenuPresenceTrace } from '@/ui/debug_menu/debug_menu_presence_trace.js';
 import { GravityCollaborationPresence } from '@/collaboration/presence/gravity_collaboration_presence.js';
 import { PlayerCharacterGearWear } from '@/player/character/player_character_gear_wear.js';
 import { playerGravityWireFromPresence, type PlayerGravityWire } from '@/player/gravity/player_gravity_wire.js';
@@ -151,6 +152,8 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
   private readonly frameReach = new THREE.Vector3();
   private readonly frameFeet = new THREE.Vector3();
   private readonly soundPoint = new THREE.Vector3();
+  private readonly traced = new THREE.Vector3();
+  private readonly tracedLast = new THREE.Vector3();
   private gear: PlayerGravityGear = PLAYER_GRAVITY_GEAR_DEFAULT;
   private stance: PlayerStanceKind = 'none';
   private wear: PlayerCharacterGearWear | null = null;
@@ -211,7 +214,11 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
 
   /**
    * Sets the received feet position, facing, look, motion flags, gear, stance
-   * and gravity frame.
+   * and gravity frame. Only a first or teleported state is placed at once;
+   * otherwise the next update places the body. Placing here would drop what the
+   * update added after placing (the lean of a body hanging on or climbing a
+   * wall), and the editor draws before the presence update in a frame, so the
+   * body would jump 22 cm off the wall for one frame per packet.
    *
    * @param entry Decoded entry.
    * @param now Current time in milliseconds.
@@ -223,8 +230,9 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
     if (this.flags.length > CHARACTER_COLLABORATION_PRESENCE_FLAGS_KEPT) this.flags.shift();
     this.pose.target(position, new THREE.Quaternion(...entry.quaternion), now);
     const wire = playerGravityWireFromPresence(entry.gravity);
-    if (this.teleported) this.gravityStart(wire, now);
-    else this.gravity.push(wire, this.pose.getNewestTime(now));
+    debugMenuPresenceTrace.packet(this.object.name, now, position, entry.fov, wire?.stance ?? 'none');
+    if (!this.teleported) return this.gravity.push(wire, this.pose.getNewestTime(now));
+    this.gravityStart(wire, now);
     this.place();
   }
 
@@ -249,10 +257,24 @@ export class CharacterCollaborationPresence implements PresenceCollaborationItem
     this.sound.update(now, motion.grounded, feet.x, feet.y, feet.z, this.motion.getRawVerticalVelocity());
     this.animate(delta);
     this.placeEnd();
+    if (debugMenuPresenceTrace.isEnabled()) this.traceFrame(now);
     const beam = this.beamUpdate(delta);
     const active = moving || turning || this.motion.getPlanarSpeed() > 0 || !motion.grounded || motion.wallPushing;
     if (active) this.settleUntil = now + CHARACTER_COLLABORATION_PRESENCE_SETTLE_MS;
     return active || beam || this.hands !== null || this.stance !== 'none' || now < this.settleUntil;
+  }
+
+  /**
+   * Logs the drawn body of this frame to the opt-in trace.
+   *
+   * @param now Frame time in milliseconds.
+   */
+  private traceFrame(now: number): void {
+    const body = this.body.getWorldPosition(this.traced);
+    const step = body.distanceTo(this.tracedLast);
+    this.tracedLast.copy(body);
+    const state = `stance ${this.stance} gear ${this.gear} anim ${this.animation()}`;
+    debugMenuPresenceTrace.frame(this.object.name, now, body, step, state);
   }
 
   /**

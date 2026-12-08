@@ -68,11 +68,38 @@ export class AudioSoundMetalFootstep {
    *   through the shared panner as set by the caller.
    */
   play(playbackRate = 1, gain = 1, pose: AudioSpatialPlaybackPose | null = null): void {
+    this.start(playbackRate, gain, (context) =>
+      pose ? this.createVoiceOutput(context, pose) : this.softReverb.getInput(context),
+    );
+  }
+
+  /**
+   * Plays the own clang with the listener, not panned (like the own grapple
+   * beam). The own feet are right below the ears, so a panner swings each step
+   * hard to the left or the right ear by the few centimeters the foot is off
+   * center; heard from the listener it stays put. It still rings in the room
+   * reverb, at the level a centered panner gives.
+   *
+   * @param playbackRate Pitch scale (1 = default).
+   * @param gain Level scale (1 = default), clamped to [0, 2].
+   */
+  playAtListener(playbackRate = 1, gain = 1): void {
+    this.start(playbackRate, gain, (context) => this.createListenerOutput(context));
+  }
+
+  /**
+   * Starts the partials and the strike into an output built for the clang.
+   *
+   * @param playbackRate Pitch scale.
+   * @param gain Level scale.
+   * @param outputFor Builds the output the clang plays into.
+   */
+  private start(playbackRate: number, gain: number, outputFor: (context: AudioContext) => AudioNode): void {
     const level = Number.isFinite(gain) ? Math.min(2, Math.max(0, gain)) * METAL_FOOTSTEP_LEVEL : 0;
     if (level <= 0) return;
     const context = this.contextHost.ensureContext();
     if (!context || !this.contextHost.prepareOneShot(context)) return;
-    const output = pose ? this.createVoiceOutput(context, pose) : this.softReverb.getInput(context);
+    const output = outputFor(context);
     const pitch = Math.min(1.2, Math.max(0.85, playbackRate));
     const now = context.currentTime;
     METAL_FOOTSTEP_PARTIALS.forEach(([frequency, partLevel, ring]) =>
@@ -131,9 +158,37 @@ export class AudioSoundMetalFootstep {
     output.connect(dry);
     dry.connect(panner);
     output.connect(this.softReverb.getWetSendInput(context));
-    const releaseMilliseconds = (METAL_FOOTSTEP_PARTIALS[0]![2] + METAL_FOOTSTEP_RELEASE_SECONDS) * 1000;
-    globalThis.setTimeout(() => [output, dry, panner].forEach((node) => node.disconnect()), releaseMilliseconds);
+    this.releaseLater([output, dry, panner]);
     return output;
+  }
+
+  /**
+   * Builds the output of the own clang: straight to the speakers at the room's
+   * dry level (scaled to what a centered panner passes per ear) and a send into
+   * the room reverb's ambient tail, released once the longest ring ended.
+   *
+   * @param context Audio context.
+   * @returns Gain node every source of the clang connects to.
+   */
+  private createListenerOutput(context: AudioContext): GainNode {
+    const output = context.createGain();
+    const dry = context.createGain();
+    dry.gain.value = this.softReverb.getDryGain() * Math.SQRT1_2;
+    output.connect(dry);
+    dry.connect(context.destination);
+    output.connect(this.softReverb.getWetSendInput(context));
+    this.releaseLater([output, dry]);
+    return output;
+  }
+
+  /**
+   * Disconnects the nodes of a clang once its longest ring has ended.
+   *
+   * @param nodes Nodes to release.
+   */
+  private releaseLater(nodes: readonly AudioNode[]): void {
+    const releaseMilliseconds = (METAL_FOOTSTEP_PARTIALS[0]![2] + METAL_FOOTSTEP_RELEASE_SECONDS) * 1000;
+    globalThis.setTimeout(() => nodes.forEach((node) => node.disconnect()), releaseMilliseconds);
   }
 
   /**

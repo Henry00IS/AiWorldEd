@@ -133,11 +133,12 @@ describe('ControllerAudioPlayback', () => {
     notificationFrameEvents.raiseRemotePlayerSound({ kind: 'clang', x: 2, y: 0, z: 0, strength: 3 });
     notificationFrameEvents.beginFrame();
     controller.endFrame();
-    expect(metalFootstep.play).toHaveBeenCalledTimes(2);
+    expect(metalFootstep.playAtListener).toHaveBeenCalledTimes(1);
+    expect(metalFootstep.play).toHaveBeenCalledTimes(1);
     expect(softFootstep.play).not.toHaveBeenCalled();
   });
 
-  it('hands every clang its own pose and leaves the shared panner alone, so its ring cannot zipper', () => {
+  it('plays the own clang with the listener and hands a remote clang its own pose, leaving the shared panner alone', () => {
     vi.spyOn(audioContextHost, 'isRunning').mockReturnValue(true);
     vi.spyOn(audioViewportFocus, 'getPerspectiveCamera').mockReturnValue(new THREE.PerspectiveCamera());
     const prepare = vi.spyOn(audioSpatialBus, 'prepareForPlayback');
@@ -151,10 +152,8 @@ describe('ControllerAudioPlayback', () => {
     notificationFrameEvents.beginFrame();
     controller.endFrame();
     const poses = metalFootstep.play.mock.calls.map((call) => call[2] as { sourcePosition: THREE.Vector3 });
-    expect(poses.map((pose) => pose.sourcePosition.toArray())).toEqual([
-      [1, 2, 3],
-      [2, 0, 0],
-    ]);
+    expect(poses.map((pose) => pose.sourcePosition.toArray())).toEqual([[2, 0, 0]]);
+    expect(metalFootstep.playAtListener).toHaveBeenCalledWith(mapFootstepSpeedToPlaybackRate(4));
     expect(prepare).not.toHaveBeenCalled();
   });
 
@@ -420,10 +419,12 @@ function createPageTurnMock(): AudioSoundPageTurn {
  */
 function createSoftFootstepMock<T = AudioSoundSoftFootstep>(): T & {
   play: Mock<(playbackRate?: number, gain?: number, pose?: unknown) => void>;
+  playAtListener: Mock<(playbackRate?: number, gain?: number) => void>;
 } {
   const play = vi.fn<(playbackRate?: number) => void>();
-  return { play, unlock: vi.fn() } as unknown as T & {
+  return { play, playAtListener: vi.fn(), unlock: vi.fn() } as unknown as T & {
     play: Mock<(playbackRate?: number, gain?: number, pose?: unknown) => void>;
+    playAtListener: Mock<(playbackRate?: number, gain?: number) => void>;
   };
 }
 

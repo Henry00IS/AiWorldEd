@@ -257,8 +257,10 @@ export class ControllerAudioPlayback {
   }
 
   /**
-   * Plays a soft footstep (a metal clang with gravity boots) at the planted
-   * foot with room reverb rules matching other editor SFX.
+   * Plays a soft footstep at the planted foot with room reverb rules matching
+   * other editor SFX. With gravity boots the own clang is heard from the
+   * listener instead (the feet are right below the ears, where a panner would
+   * swing each step to one ear), still in the room around the foot.
    */
   private playPlayerFootstepIfRaised(): void {
     if (!notificationFrameEvents.hasPlayerFootstepSnapshot()) {
@@ -274,15 +276,17 @@ export class ControllerAudioPlayback {
     );
     const pose = this.resolveFootstepPlaybackPose(this.footstepSourcePosition);
     const speed = notificationFrameEvents.getPlayerFootstepSpeedSnapshot();
-    const metal = notificationFrameEvents.getPlayerFootstepMetalSnapshot();
-    this.playFootstepSound(metal, pose, mapFootstepSpeedToPlaybackRate(speed), undefined);
+    const rate = mapFootstepSpeedToPlaybackRate(speed);
+    if (!notificationFrameEvents.getPlayerFootstepMetalSnapshot()) return this.playFootstepSound(false, pose, rate);
+    this.applyRoomCharacterForPoseMode(pose.mode, pose.sourcePosition);
+    this.metalFootstep.playAtListener(rate);
   }
 
   /**
    * Plays one foot plant. The soft footstep is short and uses the shared
-   * panner. The metal clang rings for half a second, so it gets its own panner
-   * placed once; moving the shared one for the next sound would zipper its
-   * ring.
+   * panner. A remote metal clang rings for half a second, so it gets its own
+   * panner placed once; moving the shared one for the next sound would zipper
+   * its ring.
    *
    * @param metal True for the metal clang (gravity boots, gloves).
    * @param pose Where the foot plant is heard from.
@@ -293,7 +297,7 @@ export class ControllerAudioPlayback {
     metal: boolean,
     pose: AudioSpatialPlaybackPose,
     rate: number,
-    gain: number | undefined,
+    gain: number | undefined = undefined,
   ): void {
     if (metal) {
       this.applyRoomCharacterForPoseMode(pose.mode, pose.sourcePosition);

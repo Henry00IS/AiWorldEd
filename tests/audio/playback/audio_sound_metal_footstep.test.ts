@@ -82,6 +82,22 @@ describe('AudioSoundMetalFootstep', () => {
     expect(panner.disconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('plays the own clang with the listener: no panner, straight out at the centered level, into the reverb', () => {
+    const { player, context, host, bus, reverb } = createMetalFootstepPlayer();
+    latchPlaybackTestClock(host, context);
+    player.playAtListener(1);
+    expect(bus.createSourcePanner).not.toHaveBeenCalled();
+    expect(bus.prepareForPlayback).not.toHaveBeenCalled();
+    expect(reverb.getInput).not.toHaveBeenCalled();
+    expect(reverb.getWetSendInput).toHaveBeenCalledTimes(1);
+    const dry = context.createGain.mock.results[1]?.value as { gain: { value: number }; connect: Mock };
+    expect(dry.gain.value).toBeCloseTo(new AudioEffectSoftReverb().getDryGain() * Math.SQRT1_2, 6);
+    expect(dry.connect).toHaveBeenCalledWith(context.destination);
+    expect(context.oscillator.start).toHaveBeenCalledTimes(5);
+    vi.advanceTimersByTime(1000);
+    expect((dry as unknown as { disconnect: Mock }).disconnect).toHaveBeenCalledTimes(1);
+  });
+
   it('stays silent at zero or invalid gain', () => {
     const { player, context, host } = createMetalFootstepPlayer();
     latchPlaybackTestClock(host, context);
