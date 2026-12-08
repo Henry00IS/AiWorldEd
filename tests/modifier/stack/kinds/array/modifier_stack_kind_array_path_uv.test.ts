@@ -10,6 +10,7 @@ import { modifierStackParametersStackRead } from '@/modifier/stack/modifier_stac
 import { MODIFIER_STACK_SOLID_SCRIPT_MODIFIER_KIND } from '@/modifier/stack/kinds/generator/solid_script/modifier_stack_solid_script_keys.js';
 import { SOLID_SCRIPT_EXAMPLES } from '@/solid_script/examples/solid_script_examples.js';
 import { MODIFIER_STACK_ARRAY_PATH_KIND } from '@/modifier/stack/kinds/array/modifier_stack_kind_array_path.js';
+import { MODIFIER_STACK_KIND_SHEAR } from '@/modifier/stack/kinds/shear/modifier_stack_kind_shear.js';
 import { SOLID_TRIANGLE_SOURCES_USERDATA_KEY } from '@/solid/model/solid_model_keys.js';
 import { getFaceTextureMaps } from '@/texture/uv/face_texture_storage.js';
 import type { SurfaceUvMatrix } from '@/texture/uv_matrix/surface_uv_matrix.js';
@@ -64,34 +65,36 @@ function styled(scene: ModifierPortScene): FaceLooks {
 }
 
 /**
- * Texture coordinates the result gets at the corners of one triangle.
+ * Texture coordinates at the corners of one triangle of the result: the ones
+ * the viewport draws from the mesh, or the ones its face map gives.
  *
  * @param mesh Result mesh.
  * @param triangle Triangle index.
- * @param uv Texture mapping of the triangle.
+ * @param map Face map of the triangle, or null for the drawn coordinates.
  * @returns Rounded coordinate texts.
  */
-function triangleUvs(mesh: THREE.Mesh, triangle: number, uv: SurfaceUvMatrix): string[] {
+function triangleUvs(mesh: THREE.Mesh, triangle: number, map: SurfaceUvMatrix | null): string[] {
   const position = mesh.geometry.getAttribute('position');
+  const drawn = mesh.geometry.getAttribute('uv');
   const index = mesh.geometry.index;
   return [0, 1, 2].map((corner) => {
-    const at = new THREE.Vector3().fromBufferAttribute(
-      position,
-      index ? index.getX(triangle * 3 + corner) : triangle * 3 + corner,
-    );
-    const projected = uv.project(at);
+    const vertex = index ? index.getX(triangle * 3 + corner) : triangle * 3 + corner;
+    if (!map) return pair(drawn.getX(vertex), drawn.getY(vertex));
+    const projected = map.project(new THREE.Vector3().fromBufferAttribute(position, vertex));
     return pair(projected.u, projected.v);
   });
 }
 
 /**
- * Builds the solid and reads the texture coordinates the result gets at the
- * corners of every face, for the original and for each copy.
+ * Builds the solid as the editor does and reads the texture coordinates the
+ * result gets at the corners of every face, for the original and each copy.
  *
  * @param scene Scene.
+ * @param drawn True for the coordinates the viewport draws, false for the face
+ *   maps.
  * @returns Looks by object: "original", or the copy's id.
  */
-function resultLooks(scene: ModifierPortScene): Map<string, FaceLooks> {
+function resultLooks(scene: ModifierPortScene, drawn: boolean): Map<string, FaceLooks> {
   scene.world.updateMatrixWorld(true);
   scene.model.syncBrushesFromScene();
   scene.model.markDirty();
@@ -105,12 +108,29 @@ function resultLooks(scene: ModifierPortScene): Map<string, FaceLooks> {
       if (!source) continue;
       const faces = found.get(source.derivedId ?? 'original') ?? [];
       const set = faces[source.surfaceIndex] ?? new Set<string>();
-      for (const text of triangleUvs(mesh, triangle, map.mapping.uv)) set.add(text);
+      for (const text of triangleUvs(mesh, triangle, drawn ? null : map.mapping.uv)) set.add(text);
       faces[source.surfaceIndex] = set;
       found.set(source.derivedId ?? 'original', faces);
     }
   }
   return new Map([...found].map(([id, faces]) => [id, faces.map((set) => [...set].sort())]));
+}
+
+/**
+ * Expects every object of a result to look like the brush, as drawn and in its
+ * face maps.
+ *
+ * @param scene Scene, not yet built.
+ * @param before What the brush looks like.
+ * @param count Objects expected.
+ * @param name Case.
+ */
+function expectResultLooks(scene: ModifierPortScene, before: FaceLooks, count: number, name: string): void {
+  for (const drawn of [true, false]) {
+    const looks = resultLooks(scene, drawn);
+    expect(looks.size, name).toBe(count);
+    for (const [id, faces] of looks) expect(faces, `${name}: ${id} ${drawn ? 'drawn' : 'face map'}`).toEqual(before);
+  }
 }
 
 /** A straight path along X, with the tilt at each end. */
@@ -153,10 +173,7 @@ function expectLooksKept(name: string, parameters: Record<string, unknown>, coun
   source.rotation.y = turn;
   scene.world.updateMatrixWorld(true);
   scene.model.syncBrushesFromScene();
-  const before = styled(scene);
-  const looks = resultLooks(scene);
-  expect(looks.size, name).toBe(count);
-  for (const [id, faces] of looks) expect(faces, `${name}: ${id}`).toEqual(before);
+  expectResultLooks(scene, styled(scene), count, name);
 }
 
 describe('Path Array keeps the textures with the original and every copy', () => {
@@ -228,9 +245,13 @@ describe('Solid Script Array Along Path keeps the textures too', () => {
       MODIFIER_STACK_SOLID_SCRIPT_MODIFIER_KIND,
       modifierPortScriptParameters(MODIFIER_STACK_ARRAY_PATH_KIND, test.inputs),
     );
-    const before = styled(scene);
-    const looks = resultLooks(scene);
-    expect(looks.size).toBe(2);
-    for (const [id, faces] of looks) expect(faces, id).toEqual(before);
+    expectResultLooks(scene, styled(scene), 2, 'script');
+  });
+});
+
+describe('Other modifiers that reshape the original draw its textures with it', () => {
+  it('Shear, with textures moving with the shape', () => {
+    const scene = modifierPortScene(MODIFIER_STACK_KIND_SHEAR, { angle: 30, uv: 'Move With Shape' });
+    expectResultLooks(scene, styled(scene), 1, 'shear');
   });
 });
