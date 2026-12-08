@@ -57,6 +57,8 @@ import {
   createLayoutCollaborationHost,
   installLayoutCollaborationMenu,
   layoutCollaborationSceneBlocked,
+  layoutCollaborationGeneratorCancel,
+  layoutCollaborationGeneratorChanging,
   layoutCollaborationToolEdits,
 } from '@/layout/setup/layout_collaboration_host.js';
 import { installLayoutProject } from '@/layout/setup/layout_project_host.js';
@@ -105,10 +107,12 @@ export class ManagerViewportLayout extends ViewportLayoutCore {
           : false;
         const editing = refused && this.editModeCoordinator?.isActive() === true;
         if (editing) this.toolsPaletteController?.setInteractionMode(EditorInteractionMode.OBJECT_MODE);
-        return dragging || single || editing;
+        const generator = layoutCollaborationGeneratorCancel(system?.editorWindow.activeTool ?? null);
+        return dragging || single || editing || generator;
       },
       operationRunning: () =>
         layoutCollaborationToolEdits(this.toolEditorSystem?.editorWindow.activeTool ?? null) ||
+        layoutCollaborationGeneratorChanging(this.toolEditorSystem?.editorWindow.activeTool ?? null) ||
         this.editModeCoordinator?.isActive() === true,
       transformDragging: () => this.toolEditorSystem?.editorWindow.getServices()?.isTransformDragActive() === true,
       textureLocks: () =>
@@ -421,6 +425,7 @@ export class ManagerViewportLayout extends ViewportLayoutCore {
       getEditModeCoordinator: () => this.editModeCoordinator ?? null,
       getGridOrientationHandler: () => this.gridOrientationHandler ?? null,
       getSnapAlignHost: () => this.createSnapAlignHost(),
+      getSnapDragController: () => this.snapDragController,
       editorOverlayPolicy: this.editorOverlayPolicy,
       commandStack: this.commandStack,
       setRailEditing: (editing) => this.toolsPaletteController?.setGeneratorEditing(editing),

@@ -230,4 +230,30 @@ describe('Path objects', () => {
     expect(pathField?.hint).toContain('Edit');
     expect(pathField?.hint).not.toContain('Generator tool');
   });
+
+  it('reads a stored path once while its text stays, then the new path when the text changes', () => {
+    const inputs = (text: string) => ({ inputs: { Path: text } });
+    const first = pathAssetEncode(STRETCH);
+    const second = pathAssetEncode({
+      ...STRETCH,
+      points: [
+        [0, 0, 0],
+        [5, 0, 0],
+      ],
+    });
+    const a = modifierStackPathObjectAsset(inputs(first));
+    expect(modifierStackPathObjectAsset(inputs(first))).toBe(a);
+    expect(modifierStackPathObjectAsset(inputs(second)).points[1]).toEqual([5, 0, 0]);
+    expect(modifierStackPathObjectAsset(inputs(first)).points[1]).toEqual([2, 0, 0]);
+    expect(modifierStackPathObjectAsset(inputs('nope'))).toEqual(PATH_ASSET_DEFAULT);
+    expect(modifierStackPathObjectAsset(inputs(first))).toEqual(STRETCH);
+  });
+
+  it('normalizes a stored path to the same text however often it is read', () => {
+    const kind = modifierStackKindFind(MODIFIER_STACK_PATH_KIND)!;
+    const stored = { inputs: { Path: pathAssetEncode(STRETCH) } };
+    const once = kind.normalizeParameters(stored);
+    expect(kind.normalizeParameters(once)).toEqual(once);
+    expect(kind.normalizeParameters({})).toEqual({ inputs: { Path: pathAssetEncode(PATH_ASSET_DEFAULT) } });
+  });
 });

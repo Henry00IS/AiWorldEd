@@ -91,4 +91,16 @@ describe('Outliner row selection follows the shared row rules', () => {
     rowByName(container, 'RowD').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(selectedNames()).toEqual(['RowD']);
   });
+
+  it('counts a click on a row as a pick, also on the row already selected, but not a refused one', () => {
+    click('RowA');
+    click('RowA');
+    expect(selectionManager.pickCount()).toBe(2);
+    rowByName(container, 'RowB').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    expect(selectionManager.pickCount()).toBe(2);
+    selectionManager.selectionAdmissionSet(() => false);
+    click('RowC');
+    expect(selectionManager.pickCount()).toBe(2);
+    expect(selectedNames()).toEqual(['RowA']);
+  });
 });

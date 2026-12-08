@@ -1,5 +1,6 @@
 import { Vector3, Vector4 } from 'three';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
+import { widgetScreenRect } from './widget_screen_rect.js';
 
 /** A line on screen in client coordinates. */
 export interface WidgetScreenSegment {
@@ -28,18 +29,47 @@ export function widgetScreenClip(
   to: Vector3,
   pane: EditorViewportPickContext,
 ): WidgetScreenSegment | null {
-  const start = widgetScreenClipSpace(from, pane);
-  const end = widgetScreenClipSpace(to, pane);
+  const rect = widgetScreenRect(pane.pickElement);
+  return widgetScreenClipSegment(widgetScreenClipSpace(from, pane), widgetScreenClipSpace(to, pane), rect);
+}
+
+/**
+ * Projects the parts of a line through many scene points that are in a pane's
+ * view, one step after another, each point projected once.
+ *
+ * @param points World points in order.
+ * @param pane Pane camera and pick surface.
+ * @returns Client segment of each step, or null where no part is in view.
+ */
+export function widgetScreenClipPolyline(
+  points: readonly Vector3[],
+  pane: EditorViewportPickContext,
+): (WidgetScreenSegment | null)[] {
+  const rect = widgetScreenRect(pane.pickElement);
+  const clip = points.map((point) => widgetScreenClipSpace(point, pane));
+  return clip.slice(1).map((end, index) => widgetScreenClipSegment(clip[index]!, end, rect));
+}
+
+/**
+ * Returns the in-view part of a clip-space line in client coordinates.
+ *
+ * @param start Clip start.
+ * @param end Clip end.
+ * @param rect Pane rectangle.
+ * @returns Client segment, or null when no part is in view.
+ */
+function widgetScreenClipSegment(start: Vector4, end: Vector4, rect: DOMRect): WidgetScreenSegment | null {
   const range = widgetScreenClipRange(start, end);
   if (!range) return null;
-  const rect = pane.pickElement.getBoundingClientRect();
-  const client = (part: number): [number, number] => {
-    const at = start.clone().lerp(end, part);
-    return [rect.left + ((at.x / at.w + 1) / 2) * rect.width, rect.top + ((1 - at.y / at.w) / 2) * rect.height];
+  const [first, last] = range;
+  const client = (part: number, axis: 'x' | 'y'): number => {
+    const w = start.w + (end.w - start.w) * part;
+    const value = start[axis] + (end[axis] - start[axis]) * part;
+    return axis === 'x'
+      ? rect.left + ((value / w + 1) / 2) * rect.width
+      : rect.top + ((1 - value / w) / 2) * rect.height;
   };
-  const [x0, y0] = client(range[0]);
-  const [x1, y1] = client(range[1]);
-  return { x0, y0, x1, y1 };
+  return { x0: client(first, 'x'), y0: client(first, 'y'), x1: client(last, 'x'), y1: client(last, 'y') };
 }
 
 /**
@@ -65,34 +95,28 @@ function widgetScreenClipSpace(point: Vector3, pane: EditorViewportPickContext):
  * @returns First and last fraction inside, or null when none is.
  */
 function widgetScreenClipRange(start: Vector4, end: Vector4): [number, number] | null {
-  let range: [number, number] = [0, 1];
-  for (const axis of ['x', 'y', 'z'] as const) {
-    for (const sign of [1, -1]) {
-      const inside0 = start.w + sign * start[axis];
-      const inside1 = end.w + sign * end[axis];
-      const cut = widgetScreenClipCut(range, inside0, inside1);
-      if (!cut) return null;
-      range = cut;
-    }
+  let [first, last] = [0, 1];
+  for (let side = 0; side < 6; side++) {
+    const axis = side >> 1;
+    const sign = side & 1 ? -1 : 1;
+    const inside0 = start.w + sign * widgetScreenClipAxis(start, axis);
+    const inside1 = end.w + sign * widgetScreenClipAxis(end, axis);
+    if (inside0 < 0 && inside1 < 0) return null;
+    const at = inside0 / (inside0 - inside1);
+    if (inside0 < 0) first = Math.max(first, at);
+    if (inside1 < 0) last = Math.min(last, at);
+    if (first > last) return null;
   }
-  return range;
+  return [first, last];
 }
 
 /**
- * Cuts a part of a line at one side of the view: a side value of 0 or more is
- * inside.
+ * Returns one coordinate of a clip point.
  *
- * @param range Fractions kept so far.
- * @param inside0 Side value at the start.
- * @param inside1 Side value at the end.
- * @returns Fractions kept, or null when the part is wholly outside.
+ * @param point Clip point.
+ * @param axis 0 for X, 1 for Y, 2 for Z.
+ * @returns Coordinate.
  */
-function widgetScreenClipCut(range: [number, number], inside0: number, inside1: number): [number, number] | null {
-  if (inside0 < 0 && inside1 < 0) return null;
-  const at = inside0 / (inside0 - inside1);
-  const kept: [number, number] = [
-    inside0 < 0 ? Math.max(range[0], at) : range[0],
-    inside1 < 0 ? Math.min(range[1], at) : range[1],
-  ];
-  return kept[0] <= kept[1] ? kept : null;
+function widgetScreenClipAxis(point: Vector4, axis: number): number {
+  return axis === 0 ? point.x : axis === 1 ? point.y : point.z;
 }

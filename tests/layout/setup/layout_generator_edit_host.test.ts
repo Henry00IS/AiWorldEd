@@ -17,6 +17,7 @@ import {
   modifierStackSlidersRecord,
   type ModifierStackSlider,
 } from '@/modifier/stack/widgets/modifier_stack_slider_record.js';
+import { MODIFIER_STACK_PATH_KIND } from '@/modifier/stack/kinds/generator/path/modifier_stack_path_object.js';
 import {
   solidScriptDocumentCreate,
   solidScriptDocumentEditModeWith,
@@ -120,6 +121,28 @@ describe('layoutGeneratorEditHostCreate', () => {
     expect(selectionManager.getAllSelectedObjectsAsArray()).toEqual([editable]);
   });
 
+  it('selects any other object clicked while a Path object is edited, but never through itself', () => {
+    const path = modifierGeneratorNodeCreate(MODIFIER_STACK_PATH_KIND);
+    const floor = new THREE.Mesh();
+    const { host, selectionManager } = setup([floor]);
+    selectionManager.setSelection([path]);
+    host.pickEditable(5, 5);
+    expect(selectionManager.getAllSelectedObjectsAsArray()).toEqual([floor]);
+    const own = setup([path, floor]);
+    own.selectionManager.setSelection([path]);
+    own.host.pickEditable(5, 5);
+    expect(own.selectionManager.getAllSelectedObjectsAsArray()).toEqual([path]);
+  });
+
+  it('keeps a script edited when its own mesh is clicked in front of another', () => {
+    const edited = scriptGenerator(true).node;
+    const other = scriptGenerator(true).node;
+    const { host, selectionManager } = setup([edited, other]);
+    selectionManager.setSelection([edited]);
+    host.pickEditable(5, 5);
+    expect(selectionManager.getAllSelectedObjectsAsArray()).toEqual([edited]);
+  });
+
   it('writes a drag live and puts it in the undo history as one step', () => {
     const { node, stepId } = scriptGenerator(true);
     const { host, selectionManager, commandStack } = setup([]);
@@ -197,6 +220,20 @@ describe('layoutGeneratorEditHostCreate', () => {
     expect(commandStack.canUndo()).toBe(false);
   });
 
+  it('reports a change as running from its first live step until it is kept or taken back', () => {
+    const { node, stepId } = scriptGenerator(true);
+    const { host, selectionManager } = setup([]);
+    selectionManager.setSelection([node]);
+    expect(host.changing()).toBe(false);
+    host.slide(heightSlider(stepId), 2);
+    expect(host.changing()).toBe(true);
+    host.changeEnd();
+    expect(host.changing()).toBe(false);
+    host.slide(heightSlider(stepId), 3);
+    host.changeCancel();
+    expect(host.changing()).toBe(false);
+  });
+
   it('snaps distances to the grid only while snapping is on, and the other way round while Shift is held', () => {
     const { host, gridSnap } = setup([]);
     gridSnap.setEnabled(true);
@@ -237,5 +274,33 @@ describe('layoutGeneratorEditHostCreate', () => {
 
   it('lists only panes that have a content element', () => {
     expect(setup([]).host.panes()).toHaveLength(1);
+  });
+
+  it('reports the picks of the selection, changed or not', () => {
+    const { host, selectionManager } = setup([]);
+    const mesh = new THREE.Mesh();
+    expect(host.picks()).toBe(0);
+    selectionManager.selectFromClick(mesh, false, false);
+    selectionManager.selectFromClick(mesh, false, false);
+    expect(host.picks()).toBe(2);
+  });
+
+  it('reports another object under a point, but not the edited object, something inside it, or empty space', () => {
+    const edited = scriptGenerator(true).node;
+    const floor = new THREE.Mesh();
+    const child = new THREE.Mesh();
+    edited.add(child);
+    const behind = setup([edited, floor]);
+    behind.selectionManager.setSelection([edited]);
+    expect(behind.host.hitsOther(5, 5)).toBe(false);
+    const front = setup([floor, edited]);
+    front.selectionManager.setSelection([edited]);
+    expect(front.host.hitsOther(5, 5)).toBe(true);
+    const inside = setup([child]);
+    inside.selectionManager.setSelection([edited]);
+    expect(inside.host.hitsOther(5, 5)).toBe(false);
+    const empty = setup([]);
+    empty.selectionManager.setSelection([edited]);
+    expect(empty.host.hitsOther(5, 5)).toBe(false);
   });
 });

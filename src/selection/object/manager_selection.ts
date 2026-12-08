@@ -38,6 +38,8 @@ export class ManagerSelection {
    * mutation.
    */
   private lastSelectedMesh: THREE.Mesh | null;
+  /** How many times the user has picked objects. */
+  private picks = 0;
   /**
    * Preferred hierarchy objects associated with the current selection when they
    * differ from the selected meshes themselves.
@@ -256,13 +258,31 @@ export class ManagerSelection {
    * @returns True when applied or already matching; false when locked.
    */
   selectFromClick(mesh: THREE.Mesh, additive: boolean, toggle: boolean): boolean {
-    if (toggle) {
-      return this.toggleSelection(mesh);
-    }
-    if (additive) {
-      return this.addToSelection(mesh);
-    }
-    return this.selectObject(mesh);
+    const applied = toggle
+      ? this.toggleSelection(mesh)
+      : additive
+        ? this.addToSelection(mesh)
+        : this.selectObject(mesh);
+    if (applied) this.pickNote();
+    return applied;
+  }
+
+  /**
+   * Notes that the user picked objects, as with a click in a pane or on a row
+   * of the Outliner, whether or not the selection changed.
+   */
+  pickNote(): void {
+    this.picks++;
+  }
+
+  /**
+   * Returns how many times the user has picked objects, so a pick of what is
+   * already selected can be told from no pick at all.
+   *
+   * @returns Pick count.
+   */
+  pickCount(): number {
+    return this.picks;
   }
 
   /**

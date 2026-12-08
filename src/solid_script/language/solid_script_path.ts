@@ -283,6 +283,35 @@ export function solidScriptPathResampleEvery(path: readonly number[][], step: nu
 }
 
 /**
+ * Where a distance along a path falls: a stretch, numbered from 1, and how far
+ * into it.
+ */
+interface SolidScriptPathStop {
+  /** Stretch holding the distance, numbered from 1. */
+  stretch: number;
+  /** How far into the stretch, from 0 to 1; 0 for a stretch with no length. */
+  t: number;
+}
+
+/**
+ * Finds where rising distances along a path fall.
+ *
+ * @param path Points, at least 2.
+ * @param targets Distances from the start, smallest first.
+ * @returns Stretch and fraction of each distance.
+ */
+function solidScriptPathStops(path: readonly number[][], targets: readonly number[]): SolidScriptPathStop[] {
+  let stretch = 1;
+  let walked = 0;
+  const gapAt = (at: number): number => solidScriptPathGap(path[at - 1] ?? [], path[at] ?? []);
+  return targets.map((target) => {
+    while (stretch < path.length - 1 && walked + gapAt(stretch) < target) walked += gapAt(stretch++);
+    const gap = gapAt(stretch);
+    return { stretch, t: gap > 0 ? Math.min(1, Math.max(0, (target - walked) / gap)) : 0 };
+  });
+}
+
+/**
  * Points at rising distances along a path.
  *
  * @param path Points, at least 2.
@@ -290,17 +319,54 @@ export function solidScriptPathResampleEvery(path: readonly number[][], step: nu
  * @returns Points.
  */
 function solidScriptPathSample(path: readonly number[][], targets: readonly number[]): number[][] {
-  let stretch = 1;
-  let walked = 0;
-  const gapAt = (at: number): number => solidScriptPathGap(path[at - 1] ?? [], path[at] ?? []);
-  return targets.map((target) => {
-    while (stretch < path.length - 1 && walked + gapAt(stretch) < target) walked += gapAt(stretch++);
+  return solidScriptPathStops(path, targets).map(({ stretch, t }) => {
     const a = path[stretch - 1] ?? [];
     const b = path[stretch] ?? [];
-    const gap = gapAt(stretch);
-    const t = gap > 0 ? Math.min(1, Math.max(0, (target - walked) / gap)) : 0;
     return a.map((value, axis) => value + ((b[axis] ?? 0) - value) * t);
   });
+}
+
+/**
+ * Blends a number per path point to rising distances along the path, linearly
+ * between the two points a distance lies between, as solidScriptPathSample
+ * blends the points.
+ *
+ * @param path Points, at least 2.
+ * @param values One number for each point of the path.
+ * @param targets Distances from the start, smallest first.
+ * @returns One number per distance.
+ */
+export function solidScriptPathValuesAt(
+  path: readonly number[][],
+  values: readonly number[],
+  targets: readonly number[],
+): number[] {
+  return solidScriptPathStops(path, targets).map(({ stretch, t }) => {
+    const from = values[stretch - 1] ?? 0;
+    return from + ((values[stretch] ?? 0) - from) * t;
+  });
+}
+
+/**
+ * Spaces a number per path point evenly along the path by length, as
+ * solidScriptPathResample spaces the points.
+ *
+ * @param path Points, at least 2.
+ * @param values One number for each point of the path.
+ * @param count Spots wanted; a single one stays at the start.
+ * @returns One number per spot.
+ */
+export function solidScriptPathResampleValues(
+  path: readonly number[][],
+  values: readonly number[],
+  count: number,
+): number[] {
+  const total = solidScriptPathLength(path);
+  return solidScriptPathValuesAt(
+    path,
+    values,
+    Array.from({ length: count }, (_, index) => (total * index) / Math.max(1, count - 1)),
+  );
 }
 
 /** A point on a path and the way the path faces there. */

@@ -30,13 +30,15 @@ import type { GridSnap } from '@/transform/snap/grid_snap.js';
 import { editSnapDistanceToGrid } from '@/edit/tool/edit_axis_drag.js';
 import { isObjectOrAncestorLocked } from '@/utils/object_lock.js';
 import type { BridgeTransformInteraction } from '@/tools/bridge/bridge_transform_interaction.js';
+import { modifierStackIsPathObject } from '@/modifier/stack/kinds/generator/path/modifier_stack_path_object.js';
 import { solidScriptNoticesPublish } from '@/solid_script/ui/solid_script_notices_channel.js';
+import { layoutGeneratorEditHostGeometrySnap, type LayoutGeneratorEditSnapDeps } from './layout_generator_edit_snap.js';
 
 /** Overlay reason held while the Generator tool is active. */
 const LAYOUT_GENERATOR_EDIT_REASON = 'generator-tool';
 
 /** Scene services the generator edit host reads. */
-export interface LayoutGeneratorEditHostDeps {
+export interface LayoutGeneratorEditHostDeps extends LayoutGeneratorEditSnapDeps {
   /** Object selection. */
   selectionManager: ManagerSelection;
   /** Overlay policy that hides gizmos and bounds rulers while editing. */
@@ -79,9 +81,11 @@ interface LayoutGeneratorEditDrag {
 export function layoutGeneratorEditHostCreate(deps: LayoutGeneratorEditHostDeps): GeneratorEditHost {
   const drag: { current: LayoutGeneratorEditDrag | null } = { current: null };
   const selected = (): THREE.Object3D | null => layoutGeneratorEditSelected(deps.selectionManager);
+  const snaps = layoutGeneratorEditHostSnaps(deps, selected);
   return {
     ...layoutGeneratorEditHostReads(deps, selected),
-    ...layoutGeneratorEditHostSnaps(deps, selected),
+    ...snaps,
+    ...layoutGeneratorEditHostGeometrySnap(deps, selected, snaps.axisOrientation),
     ...layoutGeneratorEditHostWrites(deps, drag, selected),
   };
 }
@@ -89,7 +93,18 @@ export function layoutGeneratorEditHostCreate(deps: LayoutGeneratorEditHostDeps)
 /** Parts of the edit host that read what can be edited. */
 type LayoutGeneratorEditHostReads = Pick<
   GeneratorEditHost,
-  'selectedEditable' | 'panes' | 'pickEditable' | 'setEditing' | 'sliders' | 'paths' | 'draws' | 'buttons' | 'aims'
+  | 'selectedEditable'
+  | 'panes'
+  | 'pickEditable'
+  | 'hitsOther'
+  | 'setEditing'
+  | 'sliders'
+  | 'paths'
+  | 'pathOnly'
+  | 'picks'
+  | 'draws'
+  | 'buttons'
+  | 'aims'
 >;
 
 /**
@@ -108,9 +123,12 @@ function layoutGeneratorEditHostReads(
     selectedEditable: selected,
     panes: () => layoutGeneratorEditPanes(deps),
     pickEditable: (clientX, clientY) => layoutGeneratorEditPick(deps, clientX, clientY),
+    hitsOther: (clientX, clientY) => layoutGeneratorEditHitsOther(deps, clientX, clientY),
     setEditing: (editing) => layoutGeneratorEditOverlays(deps, editing),
     sliders: () => layoutGeneratorEditOf(selected(), modifierStackSliders),
     paths: () => layoutGeneratorEditOf(selected(), modifierStackPaths),
+    pathOnly: () => layoutGeneratorEditIsPath(selected()),
+    picks: () => deps.selectionManager.pickCount(),
     draws: () => layoutGeneratorEditOf(layoutGeneratorEditOnly(deps.selectionManager), modifierStackDraws),
     buttons: () => layoutGeneratorEditOf(selected(), modifierStackButtons),
     aims: () => layoutGeneratorEditOf(selected(), modifierStackAims),
@@ -184,7 +202,10 @@ function layoutGeneratorEditHostWrites(
   deps: LayoutGeneratorEditHostDeps,
   drag: { current: LayoutGeneratorEditDrag | null },
   selected: () => THREE.Object3D | null,
-): Omit<GeneratorEditHost, keyof LayoutGeneratorEditHostReads | 'snapDistance' | 'snapAngle' | 'axisOrientation'> {
+): Omit<
+  GeneratorEditHost,
+  keyof LayoutGeneratorEditHostReads | 'snapDistance' | 'snapAngle' | 'axisOrientation' | 'snapPoint' | 'snapEnd'
+> {
   return {
     ...layoutGeneratorEditHostDrags(drag, selected),
     press: (button) => {
@@ -200,6 +221,7 @@ function layoutGeneratorEditHostWrites(
       layoutGeneratorEditChangeCancel(drag);
       deps.onChange?.();
     },
+    changing: () => drag.current !== null,
   };
 }
 
@@ -236,15 +258,57 @@ function layoutGeneratorEditAngle(deps: LayoutGeneratorEditHostDeps, degrees: nu
 }
 
 /**
- * Selects the nearest object with an edit mode under a client point.
+ * Returns whether another object, not the one being edited or something inside
+ * it, lies under a client point.
+ *
+ * @param deps Scene services.
+ * @param clientX Pointer client X.
+ * @param clientY Pointer client Y.
+ * @returns True when another object is under the point.
+ */
+function layoutGeneratorEditHitsOther(deps: LayoutGeneratorEditHostDeps, clientX: number, clientY: number): boolean {
+  const edited = layoutGeneratorEditSelected(deps.selectionManager) ?? layoutGeneratorEditOnly(deps.selectionManager);
+  const hit = deps.pickStack(clientX, clientY)[0];
+  return !!hit && (!edited || !layoutGeneratorEditWithin(hit, edited));
+}
+
+/**
+ * Selects the nearest object with an edit mode under a client point. While a
+ * Path object is edited, the nearest object of any kind is selected instead, so
+ * clicking anything else leaves its path tools.
  *
  * @param deps Scene services.
  * @param clientX Pointer client X.
  * @param clientY Pointer client Y.
  */
 function layoutGeneratorEditPick(deps: LayoutGeneratorEditHostDeps, clientX: number, clientY: number): void {
-  const hit = deps.pickStack(clientX, clientY).find((mesh) => modifierStackEditSteps(mesh).length > 0);
-  if (hit) deps.selectionManager.selectFromClick(hit, false, false);
+  const edited = layoutGeneratorEditSelected(deps.selectionManager);
+  const anything = layoutGeneratorEditIsPath(edited);
+  const hit = deps.pickStack(clientX, clientY).find((mesh) => anything || modifierStackEditSteps(mesh).length > 0);
+  const own = hit && edited ? layoutGeneratorEditWithin(hit, edited) : false;
+  if (hit && !own) deps.selectionManager.selectFromClick(hit, false, false);
+}
+
+/**
+ * Returns whether an object is another or part of it.
+ *
+ * @param object Object hit.
+ * @param owner Object edited.
+ * @returns True when the object is the owner or lies inside it.
+ */
+function layoutGeneratorEditWithin(object: THREE.Object3D, owner: THREE.Object3D): boolean {
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) if (at === owner) return true;
+  return false;
+}
+
+/**
+ * Returns whether an object is a Path object.
+ *
+ * @param owner Object, or null.
+ * @returns True for a Path object.
+ */
+function layoutGeneratorEditIsPath(owner: THREE.Object3D | null): boolean {
+  return owner !== null && modifierStackIsPathObject(owner);
 }
 
 /**

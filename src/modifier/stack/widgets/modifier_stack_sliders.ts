@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { modifierStackParametersStackRead } from '@/modifier/stack/modifier_stack_parameters_commit.js';
+import { ModifierVolume } from '@/modifier/stack/modifier_volume.js';
+import { MODIFIER_STACK_USERDATA_KEY } from '@/modifier/volume/modifier_volume_record.js';
+import { modifierStackOwnerIs } from '@/modifier/stack/owner/modifier_stack_owner.js';
 import type { ModifierStackEntry } from '@/modifier/stack/modifier_stack_types.js';
 import { MODIFIER_STACK_SOLID_SCRIPT_INPUTS_KEY } from '@/modifier/stack/kinds/generator/solid_script/modifier_stack_solid_script_keys.js';
 import { modifierStackKindFind } from '@/modifier/stack/modifier_stack_catalog.js';
@@ -18,13 +21,36 @@ export function modifierStackEntryHasEditMode(entry: ModifierStackEntry): boolea
   return entry.enabled && (modifierStackKindFind(entry.kind)?.hasEditMode(entry.parameters) ?? false);
 }
 
+/** Edit steps worked out for each stored stack, by the stored stack itself. */
+const MODIFIER_STACK_EDIT_STEPS = new WeakMap<object, { kind: string; steps: readonly ModifierStackEntry[] }>();
+
 /**
- * Returns the steps of an object that have an edit mode.
+ * Returns the steps of an object that have an edit mode. Every write stores a
+ * new stack, so the steps are worked out again only after one, not each time
+ * they are asked for; a stack no write has touched gives its last answer.
  *
  * @param owner Object, group, modifier volume or generator.
- * @returns Steps, in stack order; empty for an object without a stack.
+ * @returns Steps, in stack order; empty for an object without a stack. The
+ *   steps are shared and must not be changed.
  */
 export function modifierStackEditSteps(owner: THREE.Object3D): ModifierStackEntry[] {
+  const stored: unknown = owner.userData[MODIFIER_STACK_USERDATA_KEY];
+  const kind = ModifierVolume.isVolume(owner) ? 'volume' : modifierStackOwnerIs(owner) ? 'owner' : 'none';
+  if (kind === 'none' || typeof stored !== 'object' || stored === null) return modifierStackEditStepsRead(owner);
+  const known = MODIFIER_STACK_EDIT_STEPS.get(stored);
+  if (known?.kind === kind) return [...known.steps];
+  const steps = modifierStackEditStepsRead(owner);
+  MODIFIER_STACK_EDIT_STEPS.set(stored, { kind, steps });
+  return [...steps];
+}
+
+/**
+ * Reads the stack of an object and picks the steps that have an edit mode.
+ *
+ * @param owner Object, group, modifier volume or generator.
+ * @returns Steps, in stack order.
+ */
+function modifierStackEditStepsRead(owner: THREE.Object3D): ModifierStackEntry[] {
   const stack = modifierStackParametersStackRead(owner);
   return stack?.enabled === false ? [] : (stack?.modifiers.filter(modifierStackEntryHasEditMode) ?? []);
 }

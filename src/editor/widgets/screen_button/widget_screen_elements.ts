@@ -1,6 +1,7 @@
-import type { Vector3 } from 'three';
+import { Vector3 } from 'three';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import { widgetScreenClip } from './widget_screen_clip.js';
+import { widgetScreenRect } from './widget_screen_rect.js';
 
 /** Where a scene point lands on screen. */
 export interface WidgetScreenPoint {
@@ -12,6 +13,9 @@ export interface WidgetScreenPoint {
   visible: boolean;
 }
 
+/** Scratch point the projection works in. */
+const WIDGET_SCREEN_NDC = new Vector3();
+
 /**
  * Projects a scene point into a pane's client coordinates.
  *
@@ -20,8 +24,8 @@ export interface WidgetScreenPoint {
  * @returns Client point and whether it is in view.
  */
 export function widgetScreenProject(position: Vector3, pane: EditorViewportPickContext): WidgetScreenPoint {
-  const ndc = position.clone().project(pane.camera);
-  const rect = pane.pickElement.getBoundingClientRect();
+  const ndc = WIDGET_SCREEN_NDC.copy(position).project(pane.camera);
+  const rect = widgetScreenRect(pane.pickElement);
   return {
     x: rect.left + ((ndc.x + 1) / 2) * rect.width,
     y: rect.top + ((1 - ndc.y) / 2) * rect.height,

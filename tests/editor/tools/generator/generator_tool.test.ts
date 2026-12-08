@@ -2,109 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { EditorWindow } from '@/editor/window/editor_window.js';
 import { BoundsTool } from '@/editor/tools/bounds_tool.js';
-import { GeneratorTool } from '@/editor/tools/generator/generator_tool.js';
-import type { EditorServices } from '@/editor/window/editor_services.js';
+import { GeneratorTool, generatorToolStatus } from '@/editor/tools/generator/generator_tool.js';
 import type { GeneratorEditHost } from '@/editor/tools/generator/generator_edit_host.js';
-import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
-import type { PathAsset } from '@/path/model/path_asset.js';
 import { pathEditSelect, pathEditSelected } from '@/path/edit/path_edit_selection.js';
 import type { ModifierStackSlider } from '@/modifier/stack/widgets/modifier_stack_slider_record.js';
-import type { ModifierStackDraw } from '@/modifier/stack/widgets/modifier_stack_draw_record.js';
-import type { ModifierStackButton } from '@/modifier/stack/widgets/modifier_stack_button_record.js';
 import type { ModifierStackAim } from '@/modifier/stack/widgets/modifier_stack_aim_record.js';
 import { ThemeCss } from '@/ui/theme/theme_ui_css_variables.js';
 import { managerMouseCursor } from '@/input/manager_mouse_cursor.js';
-
-/** Pane rectangle; the generator at the origin projects to its center. */
-const PANE = { left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0 };
-
-/**
- * Builds an editor in the Bounds tool with one pane and a host whose selection
- * is the given generator.
- *
- * @param selected Generator the host reports as selected.
- * @returns Editor, host spies, the click selection spy and the pane element.
- */
-function setup(selected: THREE.Object3D | null) {
-  const pick = document.createElement('div');
-  document.body.append(pick);
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    if (this === pick) return PANE as DOMRect;
-    const x = parseFloat(this.style.left);
-    const y = parseFloat(this.style.top);
-    return { left: x - 20, right: x + 20, top: y - 10, bottom: y + 10, width: 40, height: 20, x, y } as DOMRect;
-  });
-  const camera = new THREE.OrthographicCamera(-2, 2, 1, -1, 0.1, 100);
-  camera.position.set(0, 0, 10);
-  camera.updateMatrixWorld();
-  const state: {
-    selected: THREE.Object3D | null;
-    sliders: ModifierStackSlider[];
-    paths: ModifierStackPath[];
-    draws: ModifierStackDraw[];
-    buttons: ModifierStackButton[];
-    aims: ModifierStackAim[];
-    orientation: THREE.Quaternion;
-  } = { selected, sliders: [], paths: [], draws: [], buttons: [], aims: [], orientation: new THREE.Quaternion() };
-  const host: GeneratorEditHost = {
-    selectedEditable: () => state.selected,
-    panes: () => [{ camera, pickElement: pick }],
-    pickEditable: vi.fn(),
-    setEditing: vi.fn(),
-    sliders: () => state.sliders,
-    paths: () => state.paths,
-    draws: () => state.draws,
-    buttons: () => state.buttons,
-    press: vi.fn(),
-    aims: () => state.aims,
-    aim: vi.fn(),
-    pathWrite: vi.fn((path: ModifierStackPath, asset: PathAsset) => {
-      state.paths = state.paths.map((each) => (each.key === path.key ? { ...each, path: asset } : each));
-    }),
-    snapDistance: (distance, invert) => (invert ? distance : Math.round(distance * 2) / 2),
-    snapAngle: (degrees, invert) => (invert ? degrees : Math.round(degrees / 15) * 15),
-    axisOrientation: () => state.orientation,
-    slide: vi.fn((slider: ModifierStackSlider, value: number) => {
-      state.sliders = state.sliders.map((each) =>
-        each.key === slider.key ? { ...each, value: Math.min(value, 1) } : each,
-      );
-    }),
-    changeEnd: vi.fn(),
-    changeCancel: vi.fn(),
-  };
-  const applyClick = vi.fn();
-  const known: Partial<EditorServices> = {
-    getGeneratorEditHost: () => host,
-    applyObjectClickSelectionAtClientPoint: applyClick,
-    getSelectedCount: () => (state.selected ? 1 : 0),
-  };
-  const services = new Proxy(known, {
-    get: (target, key) => (key in target ? target[key as keyof EditorServices] : () => false),
-  }) as EditorServices;
-  const editor = new EditorWindow();
-  editor.setServices(services);
-  editor.validateTools();
-  editor.userSwitchToBoundsTool();
-  editor.onRepaint();
-  return { editor, host, applyClick, state, pick };
-}
-
-/**
- * Presses and releases the left button the way the browser and editor do.
- *
- * @param editor Editor window.
- * @param down Press point.
- * @param up Release point.
- */
-async function click(editor: EditorWindow, down: [number, number], up: [number, number]): Promise<void> {
-  [editor.lastPointerClientX, editor.lastPointerClientY] = down;
-  document.dispatchEvent(new MouseEvent('pointerdown', { clientX: down[0], clientY: down[1], button: 0 }));
-  editor.onMouseDown(0);
-  [editor.lastPointerClientX, editor.lastPointerClientY] = up;
-  document.dispatchEvent(new MouseEvent('pointerup', { clientX: up[0], clientY: up[1], button: 0 }));
-  editor.onGlobalMouseUp(0);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-}
+import { click, drag, pathLines, pathPoints, railPath, setup } from './generator_tool_harness.js';
 
 /**
  * Returns the shown Edit button, or null.
@@ -446,15 +351,15 @@ describe('Generator tool paths', () => {
 
   it('draws each point and the line between them, and selects a point on a still click', async () => {
     const { editor, host } = await pathSetup();
-    expect(pathPoints().map((each) => [each.style.left, each.style.top])).toEqual([
-      ['100px', '50px'],
-      ['150px', '50px'],
+    expect(pathPoints().map((each) => [each.x, each.y])).toEqual([
+      [100, 50],
+      [150, 50],
     ]);
-    expect(document.querySelectorAll('[data-path-line]:not([hidden])').length).toBeGreaterThan(0);
+    expect(pathLines('line').length).toBeGreaterThan(0);
     await click(editor, [150, 50], [150, 50]);
     expect(pathEditSelected()).toEqual({ stepId: 's', name: 'Rail', points: [1], segments: [] });
     editor.onRepaint();
-    expect(pathPoints()[1]?.dataset['selected']).toBe('true');
+    expect(pathPoints()[1]?.tag.selected).toBe(true);
     expect(host.pathWrite).not.toHaveBeenCalled();
     expect(host.pickEditable).not.toHaveBeenCalled();
   });
@@ -479,6 +384,42 @@ describe('Generator tool paths', () => {
     expect(editor.activeTool).toBeInstanceOf(GeneratorTool);
   });
 
+  it('gives a point drag back when the room takes the object, keeping the selection and the tool', async () => {
+    const { editor, host } = await pathSetup();
+    const tool = editor.activeTool as GeneratorTool;
+    expect(tool.changing()).toBe(false);
+    expect(tool.cancelChange()).toBe(false);
+    drag(editor, [150, 50], [174, 26]);
+    let live = true;
+    host.changing = vi.fn(() => live);
+    host.changeCancel = vi.fn(() => {
+      live = false;
+    });
+    expect(tool.changing()).toBe(true);
+    expect(tool.cancelChange()).toBe(true);
+    expect(host.changeCancel).toHaveBeenCalledTimes(1);
+    const writes = vi.mocked(host.pathWrite).mock.calls.length;
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 190, clientY: 10 }));
+    editor.onGlobalMouseUp(0);
+    expect(vi.mocked(host.pathWrite).mock.calls.length).toBe(writes);
+    expect(host.changeEnd).not.toHaveBeenCalled();
+    expect(pathEditSelected()?.points).toEqual([1]);
+    expect(editor.activeTool).toBe(tool);
+  });
+
+  it('gives a slider drag back when the room takes the object', async () => {
+    const { editor, host, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+    await click(editor, [100, 50], [100, 50]);
+    state.sliders = [slider()];
+    editor.onRepaint();
+    drag(editor, [100, 50], [124, 50]);
+    host.changing = vi.fn(() => vi.mocked(host.changeCancel).mock.calls.length === 0);
+    expect((editor.activeTool as GeneratorTool).cancelChange()).toBe(true);
+    expect(host.changeCancel).toHaveBeenCalledTimes(1);
+    editor.onGlobalMouseUp(0);
+    expect(host.changeEnd).not.toHaveBeenCalled();
+  });
+
   it('adds a point after the selected one on a Ctrl click, snapped, and Delete removes it again', async () => {
     const { editor, host, state } = await pathSetup();
     await click(editor, [150, 50], [150, 50]);
@@ -496,7 +437,8 @@ describe('Generator tool paths', () => {
     expect(editor.onKeyDown('Delete', new KeyboardEvent('keydown', { code: 'Delete' }))).toBe(true);
     expect(state.paths[0]?.path.points).toHaveLength(2);
     expect(host.changeEnd).toHaveBeenCalledTimes(2);
-    expect(editor.onKeyDown('Delete', new KeyboardEvent('keydown', { code: 'Delete' }))).toBe(false);
+    expect(editor.onKeyDown('Delete', new KeyboardEvent('keydown', { code: 'Delete' }))).toBe(true);
+    expect(state.paths[0]?.path.points).toHaveLength(2);
   });
 });
 
@@ -535,7 +477,7 @@ describe('Generator tool path selection and drags', () => {
     await click(editor, [125, 50], [125, 50]);
     expect(pathEditSelected()).toEqual({ stepId: 's', name: 'Rail', points: [], segments: [0] });
     editor.onRepaint();
-    expect(document.querySelector('[data-path-line][data-selected="true"]:not([hidden])')).not.toBeNull();
+    expect(pathLines('line').some((each) => each.tag.selected && each.width === 4)).toBe(true);
     await click(editor, [100, 50], [100, 50]);
     expect(pathEditSelected()).toMatchObject({ points: [0], segments: [] });
     hold(editor, { shift: true });
@@ -636,38 +578,6 @@ describe('Generator tool path selection and drags', () => {
 });
 
 /**
- * Returns a path input from (0,0,0) to (1,0,0) placed at the world origin.
- *
- * @returns Path input.
- */
-function railPath(): ModifierStackPath {
-  return {
-    stepId: 's',
-    key: 's:Rail',
-    name: 'Rail',
-    label: 'Rail',
-    path: {
-      points: [
-        [0, 0, 0],
-        [1, 0, 0],
-      ],
-      segments: [{ kind: 'Straight' }],
-      closed: false,
-    },
-    frame: new THREE.Matrix4(),
-  };
-}
-
-/**
- * Returns the shown path points.
- *
- * @returns Point elements.
- */
-function pathPoints(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('[data-path-point-handle]')].filter((each) => !each.hidden);
-}
-
-/**
  * Returns a slider along X at the origin, at value 0, writing Height.
  *
  * @returns Slider.
@@ -727,20 +637,6 @@ function sliderHandle(): HTMLElement | null {
   return [...document.querySelectorAll<HTMLElement>('[role="slider"]')].find((each) => !each.hidden) ?? null;
 }
 
-/**
- * Presses the left button and drags the pointer, without releasing.
- *
- * @param editor Editor window.
- * @param from Press point.
- * @param to Pointer point after the drag.
- */
-function drag(editor: EditorWindow, from: [number, number], to: [number, number]): void {
-  [editor.lastPointerClientX, editor.lastPointerClientY] = from;
-  editor.onMouseDown(0);
-  [editor.lastPointerClientX, editor.lastPointerClientY] = to;
-  editor.onGlobalMouseDrag(0, new THREE.Vector2(), new THREE.Vector2());
-}
-
 describe('Widget Direction snapping', () => {
   /**
    * Starts the Generator tool with one Widget Direction shown.
@@ -793,5 +689,33 @@ describe('Widget Direction snapping', () => {
     expect(aimed(host)?.distanceTo(new THREE.Vector3(0, 1, 0))).toBeLessThan(1e-9);
     editor.onGlobalMouseUp(0);
     expect(key('KeyY')).toBe(false);
+  });
+});
+
+describe('generatorToolStatus', () => {
+  it('names the object and tells how to draw its paths, and how to leave', () => {
+    const { host, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+    expect(generatorToolStatus(host)).toBe('Generator · Esc Returns to Bounds');
+    state.paths = [railPath()];
+    expect(generatorToolStatus(host)).toBe(
+      'Generator · Ctrl+Click Adds a Point · Double-Click a Line Inserts One · Drag the Diamond to Twist · Esc Returns to Bounds',
+    );
+    state.pathOnly = true;
+    expect(generatorToolStatus(host).startsWith('Path · Ctrl+Click')).toBe(true);
+    expect(generatorToolStatus(null)).toBe('Generator · Esc Returns to Bounds');
+  });
+
+  it('updates the hint once a path appears while the tool is in use', async () => {
+    const { editor, state } = setup(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+    const shown = vi.fn();
+    editor.getServices()!.setStatusMessage = shown;
+    await click(editor, [100, 50], [100, 50]);
+    expect(shown).toHaveBeenLastCalledWith('Generator · Esc Returns to Bounds');
+    const calls = shown.mock.calls.length;
+    editor.onRepaint();
+    expect(shown.mock.calls.length).toBe(calls);
+    state.paths = [railPath()];
+    editor.onRepaint();
+    expect(shown.mock.lastCall?.[0]).toContain('Ctrl+Click Adds a Point');
   });
 });

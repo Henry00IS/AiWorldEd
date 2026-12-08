@@ -38,7 +38,15 @@ export interface PathAsset {
   readonly segments: readonly PathAssetSegment[];
   /** True when the last point joins back to the first. */
   readonly closed: boolean;
+  /**
+   * Twist of each point, in degrees about the way the path runs there, as Set
+   * Tilt gives a path in a script; left out when no point is twisted.
+   */
+  readonly tilts?: readonly number[];
 }
+
+/** Most a point twists either way, in degrees: ten whole turns. */
+export const PATH_ASSET_TILT_LIMIT = 3600;
 
 /** Steps a curved stretch is drawn in, per quarter turn for an arc. */
 export const PATH_ASSET_RESOLUTION = 12;
@@ -76,7 +84,8 @@ export function pathAssetStretchCount(count: number, closed: boolean): number {
 /**
  * Reads a path asset from stored data, keeping what is valid: points of three
  * finite numbers, one segment per stretch (Straight where one is missing or
- * unknown), and Closed only with three points or more.
+ * unknown), Closed only with three points or more, and one twist per point when
+ * any point is twisted.
  *
  * @param data Parsed data.
  * @returns Path, or null without two valid points.
@@ -93,7 +102,44 @@ export function pathAssetFromData(data: unknown): PathAsset | null {
   const segments = Array.from({ length: pathAssetStretchCount(points.length, closed) }, (_, index) =>
     pathAssetSegmentRead(given[index]),
   );
-  return { points, segments, closed };
+  const tilts = pathAssetTiltsRead(record.tilts, points.length);
+  return tilts ? { points, segments, closed, tilts } : { points, segments, closed };
+}
+
+/**
+ * Reads the twist of each point: a finite number of degrees, kept within the
+ * limit either way, or 0 where one is missing.
+ *
+ * @param value Stored twists.
+ * @param count Point count.
+ * @returns One twist per point, or undefined when no point is twisted.
+ */
+export function pathAssetTiltsRead(value: unknown, count: number): number[] | undefined {
+  const given = Array.isArray(value) ? value : [];
+  const tilts = Array.from({ length: count }, (_, index) => pathAssetTiltClamp(Number(given[index])));
+  return tilts.some((tilt) => tilt !== 0) ? tilts : undefined;
+}
+
+/**
+ * Keeps a twist finite and within the limit either way; anything else is 0.
+ *
+ * @param degrees Twist in degrees.
+ * @returns Kept twist.
+ */
+export function pathAssetTiltClamp(degrees: number): number {
+  if (!Number.isFinite(degrees)) return 0;
+  return Math.max(-PATH_ASSET_TILT_LIMIT, Math.min(PATH_ASSET_TILT_LIMIT, degrees)) + 0;
+}
+
+/**
+ * Returns the twist of a point of a path, 0 where none is stored.
+ *
+ * @param path Path.
+ * @param index Point index.
+ * @returns Twist in degrees.
+ */
+export function pathAssetTilt(path: PathAsset, index: number): number {
+  return path.tilts?.[index] ?? 0;
 }
 
 /**

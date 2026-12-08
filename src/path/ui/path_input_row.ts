@@ -119,7 +119,9 @@ function pathInputRowFollows(
     select.setChoices(pathInputRowChoices(place ? (options.scenePathsOf?.(place) ?? []) : [], shown));
     select.setSharedValues([shown]);
     note.textContent =
-      shown === PATH_INPUT_ROW_OWN ? '' : `Follows the Path object ${shown}: select it to edit the path.`;
+      shown === PATH_INPUT_ROW_OWN
+        ? ''
+        : `Follows the Path object ${shown}: select it and click Edit to edit the path.`;
     note.style.display = shown === PATH_INPUT_ROW_OWN ? 'none' : '';
   };
   select.getElement().addEventListener('mousedown', refresh);
