@@ -471,3 +471,29 @@ export const SOLID_SCRIPT_EXAMPLE_PUSH_OUT_FACES: readonly SolidScriptLine[] = [
     solidScriptExampleLine('extrude_face', { distance: '[Thickness]', lift: '[Distance]' }),
   ]),
 ];
+
+/** Port of the Path Array modifier. */
+export const SOLID_SCRIPT_EXAMPLE_PATH_ARRAY: readonly SolidScriptLine[] = [
+  ...solidScriptExampleNote(
+    'Path Array: places the solids it receives evenly along a path, from its start to its end.',
+  ),
+  solidScriptExampleInput('Count', 'Count', '3', { label: 'Count', min: '1', max: '256' }),
+  ...solidScriptExampleNote(
+    'A Path Input is a path of its own, drawn in the scene with Edit, or a Path object of the scene picked by name.',
+  ),
+  solidScriptExampleInput('Path', 'Path', '[0, 0, 0], [4, 0, 0]', { label: 'Path' }),
+  solidScriptExampleInput('Align', 'Switch', 'Yes', { label: 'Align' }),
+  ...solidScriptExampleNote('Input Objects writes the received solids Into [Copy].'),
+  solidScriptExampleLine('input_objects', { into: 'Copy' }),
+  ...solidScriptExampleNote(
+    'Array Along Path puts the centre of [Copy] on the start of the Path and the copies evenly along it, all Into [Copies]. With Align on their fronts follow the Path and roll by its twist.',
+  ),
+  solidScriptExampleLine('array_along_path', {
+    count: '[Count]',
+    path: '[Path]',
+    align: '[Align]',
+    of: '[Copy]',
+    into: 'Copies',
+  }),
+  solidScriptExampleLine('output', { of: '[Copies]' }),
+];

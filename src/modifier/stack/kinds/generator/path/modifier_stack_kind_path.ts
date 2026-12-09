@@ -1,18 +1,12 @@
 import { ModifierStackKind } from '@/modifier/stack/kinds/modifier_stack_kind.js';
-import type {
-  ModifierStackActionTarget,
-  ModifierStackField,
-  ModifierStackUnit,
-  ModifierStackWidget,
-} from '@/modifier/stack/modifier_stack_types.js';
+import type { ModifierStackField, ModifierStackUnit } from '@/modifier/stack/modifier_stack_types.js';
 import type { ModifierStackContext } from '@/modifier/stack/evaluate/modifier_stack_context.js';
-import { modifierStackParametersCommit } from '@/modifier/stack/modifier_stack_parameters_commit.js';
 import { modifierStackPathRecord } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
 import { pathAssetDecode, pathAssetEncode } from '@/path/model/path_asset.js';
 import { pathFieldSummary } from '@/path/ui/path_field.js';
-import { pathInputRow } from '@/path/ui/path_input_row.js';
 import { MODIFIER_STACK_SOLID_SCRIPT_INPUTS_KEY } from '@/modifier/stack/kinds/generator/solid_script/modifier_stack_solid_script_keys.js';
 import { modifierStackPathLineSync } from './modifier_stack_path_line.js';
+import { modifierStackPathWidget } from './modifier_stack_path_widget.js';
 import {
   MODIFIER_STACK_PATH_INPUT,
   MODIFIER_STACK_PATH_KIND,
@@ -45,7 +39,13 @@ export class ModifierStackKindPath extends ModifierStackKind {
       type: 'widget',
       default: '',
       hint: MODIFIER_STACK_PATH_HINT,
-      widget: (targetOf) => modifierStackPathWidget(targetOf),
+      widget: (targetOf) =>
+        modifierStackPathWidget(targetOf, {
+          label: 'Path',
+          hint: MODIFIER_STACK_PATH_HINT,
+          textOf: (parameters) => pathAssetEncode(modifierStackPathObjectAsset(parameters)),
+          follows: false,
+        }),
       acceptsText: true,
     },
   ];
@@ -98,32 +98,4 @@ export class ModifierStackKindPath extends ModifierStackKind {
     modifierStackPathLineSync(context.volume, path, frame);
     return [...units];
   }
-}
-
-/**
- * Builds the inspector row of a Path object's path.
- *
- * @param targetOf Builds what the row acts on.
- * @returns Inspector widget.
- */
-function modifierStackPathWidget(
-  targetOf: (status: (text: string) => void) => ModifierStackActionTarget | null,
-): ModifierStackWidget {
-  const row = pathInputRow({
-    name: MODIFIER_STACK_PATH_INPUT,
-    label: 'Path',
-    hint: MODIFIER_STACK_PATH_HINT,
-    commit: (text) => {
-      const target = targetOf(() => undefined);
-      if (!target) return;
-      const patch = { [MODIFIER_STACK_SOLID_SCRIPT_INPUTS_KEY]: { [MODIFIER_STACK_PATH_INPUT]: text } };
-      modifierStackParametersCommit(target.volume, target.stepId, patch, target.commandStack);
-      target.refresh?.();
-    },
-    placeOf: () => targetOf(() => undefined),
-  });
-  return {
-    element: row.element,
-    write: (parameters) => row.write(pathAssetEncode(modifierStackPathObjectAsset(parameters))),
-  };
 }

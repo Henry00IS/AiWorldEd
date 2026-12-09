@@ -3,7 +3,11 @@ import {
   modifierStackDerivedStructure,
   modifierStackRegrouped,
 } from '@/modifier/stack/evaluate/modifier_stack_structure.js';
-import { modifierStackCompile, modifierStackDerivedByRoot } from '@/modifier/stack/evaluate/modifier_stack_compile.js';
+import {
+  modifierStackCompile,
+  modifierStackDerivedByRoot,
+  modifierStackReplacedByRoot,
+} from '@/modifier/stack/evaluate/modifier_stack_compile.js';
 import { MODIFIER_STACK_SOURCE_ID_KEY } from '@/modifier/stack/evaluate/modifier_stack_copy.js';
 import * as THREE from 'three';
 import type { SolidBrushInstance } from './solid_brush_instance.js';
@@ -39,6 +43,7 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
   private readonly compiler = new SolidCsgCompiler();
   private compileRoot: THREE.Object3D | undefined;
   private generatedBrushes: ReadonlyMap<string, SolidBrushInstance> = new Map();
+  private replacedBrushes: ReadonlyMap<string, SolidBrushInstance> = new Map();
   private lastDerivedBrushes = new Map<string, SolidBrushInstance>();
   private lastDerivedStructure = new Map<string, string>();
   private readonly meshChunkCache = new SolidMeshChunkCache();
@@ -388,7 +393,7 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
       this.compileResultGeometry();
       return true;
     }
-    const brush = this.generatedBrushes.get(brushId) ?? this.host.findBrush(brushId);
+    const brush = this.builtBrush(brushId);
     if (!brush) return false;
     return this.compiler.updateCachedPolygonTextures(brushId, (surfaceIndex) =>
       ModifierBevelSurfaceOverlay.textureForCompiledSurface(brush, surfaceIndex),
@@ -410,9 +415,10 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
   }
 
   /**
-   * Re-evaluates modifier outputs copied from any of the given brushes so the
-   * copies show their source's new face UVs at once. Volumes whose sources did
-   * not change reuse their cache, so only the affected copies recompile.
+   * Re-evaluates modifier outputs copied from, or standing in for, any of the
+   * given brushes so they show their source's new face UVs at once. Volumes
+   * whose sources did not change reuse their cache, so only the affected copies
+   * recompile.
    *
    * @param brushIds Authored brushes whose face UVs changed.
    */
@@ -423,12 +429,13 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
 
   /**
    * Returns whether any modifier output of the last compile was copied from one
-   * of the given brushes.
+   * of the given brushes, or stands in for one of them.
    *
    * @param brushIds Authored brush ids.
-   * @returns True when at least one copy follows those brushes.
+   * @returns True when at least one copy or stand-in follows those brushes.
    */
   private hasModifierCopyOfAnySource(brushIds: ReadonlySet<string>): boolean {
+    for (const id of brushIds) if (this.replacedBrushes.has(id)) return true;
     for (const derived of this.generatedBrushes.values()) {
       const sourceId = derived.mesh?.userData[MODIFIER_STACK_SOURCE_ID_KEY];
       if (typeof sourceId === 'string' && brushIds.has(sourceId)) return true;
@@ -546,6 +553,7 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
     const result = modifierStackCompile(authored, root);
     this.compileRoot = result.root;
     this.generatedBrushes = modifierStackDerivedByRoot.get(root) ?? new Map();
+    this.replacedBrushes = modifierStackReplacedByRoot.get(root) ?? new Map();
     this.markDerivedChanges(result.instances.slice(authored.length));
     this.markBevelDirtyBrushes(result.extraDirtyBrushIds);
     return result.instances;
@@ -822,7 +830,7 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
    */
   private rebuildOneMeshChunk(brushId: string, worldMatrix: THREE.Matrix4): void {
     const polygons = this.seamConformer.polygonsForMesh(brushId, this.compiler.getCachedPolygons(brushId) ?? []);
-    const brush = this.generatedBrushes.get(brushId) ?? this.host.findBrush(brushId);
+    const brush = this.builtBrush(brushId);
     const brushModelMatrix = this.composeBrushModelMatrix(brush);
     void worldMatrix;
     const surfaceByIndex = new Map<number, FaceSurfaceDescription>();
@@ -839,6 +847,18 @@ export class SolidModelRebuildPipeline implements SolidCollisionChunkSource {
     if (typeof sourceId === 'string')
       for (const source of chunk.triangleSources) Object.assign(source, { brushId: sourceId, derivedId: brushId });
     this.meshChunkCache.set(brushId, chunk);
+  }
+
+  /**
+   * Returns the brush the last compile built for an id: a modifier copy, the
+   * stand-in of an authored brush a modifier moved or reshaped, or the authored
+   * brush itself, so its faces take the textures of what is really drawn.
+   *
+   * @param brushId Brush id.
+   * @returns Brush, or undefined.
+   */
+  private builtBrush(brushId: string): SolidBrushInstance | undefined {
+    return this.generatedBrushes.get(brushId) ?? this.replacedBrushes.get(brushId) ?? this.host.findBrush(brushId);
   }
 
   /**

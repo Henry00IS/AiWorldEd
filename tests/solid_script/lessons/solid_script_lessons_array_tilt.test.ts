@@ -27,7 +27,7 @@ function tilt(formula: string): SolidScriptLine {
 
 /**
  * Runs a cube, its Array Along Path over [P] and gives the points of every
- * solid built, original first.
+ * solid built, the one on the path start first.
  *
  * @param lines Lines that make [P].
  * @param count Count of the Array.
@@ -48,27 +48,41 @@ function arrayed(lines: SolidScriptLine[], count = 3, align = true): THREE.Vecto
 }
 
 /**
- * Asserts each solid is the original moved to a spot and rolled about X.
+ * Points of the cube the arrays copy, as built.
+ *
+ * @returns Points.
+ */
+function cube(): THREE.Vector3[] {
+  const result = solidScriptProgramRun(
+    solidScriptDocumentCreate([{ command: 'cube', values: { size: '0.5, 0.2, 0.1' } }]),
+  );
+  return solidScriptGeometryLeaves(result.shapes)[0]!.points;
+}
+
+/**
+ * Asserts each solid is the cube with its front (+Z) turned along +X, rolled
+ * about X and centred on a spot.
  *
  * @param solids Solids built.
- * @param spots X of each solid after the original.
- * @param rolls Degrees about +X of each solid after the original.
+ * @param spots X of each solid, the first one included.
+ * @param rolls Degrees about +X of each solid.
  */
 function expectRolled(solids: THREE.Vector3[][] | string, spots: number[], rolls: number[]): void {
   if (typeof solids === 'string') throw new Error(solids);
-  const [original, ...copies] = solids;
-  expect(copies).toHaveLength(spots.length);
-  copies.forEach((copy, index) => {
+  expect(solids).toHaveLength(spots.length);
+  const front = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+  const base = cube();
+  solids.forEach((solid, index) => {
     const turn = new THREE.Quaternion().setFromAxisAngle(
       new THREE.Vector3(1, 0, 0),
       THREE.MathUtils.degToRad(rolls[index]!),
     );
-    copy.forEach((point, at) => {
-      const expected = original!
-        [at]!.clone()
+    solid.forEach((point, at) => {
+      const expected = base[at]!.clone()
+        .applyQuaternion(front)
         .applyQuaternion(turn)
         .add(new THREE.Vector3(spots[index]!, 0, 0));
-      expect(point.distanceTo(expected), `copy ${index + 1} point ${at}`).toBeLessThan(1e-6);
+      expect(point.distanceTo(expected), `solid ${index} point ${at}`).toBeLessThan(1e-6);
     });
   });
 }
@@ -105,7 +119,7 @@ const STRAIGHT = '[0, 0, 0], [4, 0, 0]';
 
 describe('Array Along Path rolls by tilt', () => {
   it('rolls each copy by the tilt at its spot, counter-clockwise looking back along the path', () => {
-    expectRolled(arrayed([path(STRAIGHT), tilt('[=[$Index] * 90]')]), [2, 4], [45, 90]);
+    expectRolled(arrayed([path(STRAIGHT), tilt('[=[$Index] * 90]')]), [0, 2, 4], [0, 45, 90]);
   });
 
   it('rolls a quarter turn of tilt a quarter turn: +Y turns toward +Z', () => {
@@ -137,20 +151,22 @@ describe('Array Along Path rolls by tilt', () => {
     expected.forEach((point) => expect(Math.min(...turned.map((other) => other.distanceTo(point)))).toBeLessThan(1e-6));
   });
 
-  it('keeps the original as it is and counts the roll from the tilt at the start', () => {
-    expectRolled(arrayed([path(STRAIGHT), tilt('[=30 + [$Index] * 60]')]), [2, 4], [30, 60]);
-    expectRolled(arrayed([path(STRAIGHT), tilt('50')]), [2, 4], [0, 0]);
+  it('puts the first solid on the start too, rolled by the whole tilt there', () => {
+    expectRolled(arrayed([path(STRAIGHT), tilt('[=30 + [$Index] * 60]')]), [0, 2, 4], [30, 60, 90]);
+    expectRolled(arrayed([path(STRAIGHT), tilt('50')]), [0, 2, 4], [50, 50, 50]);
   });
 
   it('turns about the way the path runs when it also bends', () => {
     const solids = arrayed([path('[0, 0, 0], [2, 0, 0], [2, 0, -2]'), tilt('[=[$Index] * 90]')], 3);
     if (typeof solids === 'string') throw new Error(solids);
-    const [original, , last] = solids;
+    const [, , last] = solids;
     const along = new THREE.Vector3(0, 0, -1);
+    const front = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
     const bend = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), along);
     const roll = new THREE.Quaternion().setFromAxisAngle(along, THREE.MathUtils.degToRad(180));
-    const expected = original![0]!
+    const expected = cube()[0]!
       .clone()
+      .applyQuaternion(front)
       .applyQuaternion(bend)
       .applyQuaternion(roll)
       .add(new THREE.Vector3(2, 0, -2));
@@ -160,16 +176,16 @@ describe('Array Along Path rolls by tilt', () => {
   it('blends the tilt between points by length, past full turns of 360 and more', () => {
     expectRolled(
       arrayed([path('[0, 0, 0], [1, 0, 0], [4, 0, 0]'), tilt('[=[$Index] * 360]')], 5),
-      [1, 2, 3, 4],
-      [360, 480, 600, 720],
+      [0, 1, 2, 3, 4],
+      [0, 360, 480, 600, 720],
     );
-    expectRolled(arrayed([path(STRAIGHT), tilt('[=[$Index] * 450]')], 3), [2, 4], [225, 450]);
+    expectRolled(arrayed([path(STRAIGHT), tilt('[=[$Index] * 450]')], 3), [0, 2, 4], [0, 225, 450]);
   });
 
   it('blends along Bezier stretches as the sweep does', () => {
     const bezier = { command: 'set_path_type', values: { path: '[P]', type: 'Bezier', resolution: '4', into: 'P' } };
     const solids = arrayed([path(STRAIGHT), bezier, tilt('[=[$Index] * 80]')], 5);
-    expectRolled(solids, [1, 2, 3, 4], [20, 40, 60, 80]);
+    expectRolled(solids, [0, 1, 2, 3, 4], [0, 20, 40, 60, 80]);
   });
 
   it('rolls copies around a closed path, the last blending back to the first', () => {
@@ -180,8 +196,8 @@ describe('Array Along Path rolls by tilt', () => {
     const flat = arrayed([square, closed], 4);
     if (typeof flat === 'string') throw new Error(flat);
     expect(solids).toHaveLength(4);
-    const rolls = [1, 2, 3].map((index) => turnBetween(solids[index]!, flat[index]!));
-    [90, 180, 90].forEach((roll, index) => expect(rolls[index]).toBeCloseTo(roll, 4));
+    const rolls = [0, 1, 2, 3].map((index) => turnBetween(solids[index]!, flat[index]!));
+    [0, 90, 180, 90].forEach((roll, index) => expect(rolls[index]).toBeCloseTo(roll, 4));
   });
 
   it('rolls along an Arc path, which keeps its tilts', () => {
@@ -192,6 +208,7 @@ describe('Array Along Path rolls by tilt', () => {
     const solids = arrayed([arc, tilt('[=[$Index] * 90 / 8]')], 3);
     const flat = arrayed([arc], 3);
     if (typeof solids === 'string' || typeof flat === 'string') throw new Error(String(solids));
+    expect(turnBetween(solids[0]!, flat[0]!)).toBeCloseTo(0, 3);
     expect(turnBetween(solids[1]!, flat[1]!)).toBeCloseTo(45, 3);
     expect(turnBetween(solids[2]!, flat[2]!)).toBeCloseTo(90, 3);
   });
@@ -226,10 +243,9 @@ describe('Array Along Path rolls by tilt', () => {
     expect(arrayed([path('[1, 1, 1], [1, 1, 1]'), tilt('90')], 3)).toContain('at least 2 different points');
   });
 
-  it('keeps a single copy where it is, rolled by nothing', () => {
-    const solids = arrayed([path(STRAIGHT), tilt('[=[$Index] * 90]')], 1);
-    if (typeof solids === 'string') throw new Error(solids);
-    expect(solids).toHaveLength(1);
+  it('puts a single solid on the start of the path, rolled by the tilt there', () => {
+    expectRolled(arrayed([path(STRAIGHT), tilt('[=[$Index] * 90]')], 1), [0], [0]);
+    expectRolled(arrayed([path(STRAIGHT), tilt('[=20 + [$Index] * 90]')], 1), [0], [20]);
   });
 });
 
@@ -254,6 +270,7 @@ describe('Array layout tilts', () => {
         [4, 0, 0],
       ],
       closed: false,
+      origin: new THREE.Vector3(),
       align,
       tilts,
     };
@@ -263,7 +280,9 @@ describe('Array layout tilts', () => {
     const rolled = solidScriptArrayMatrices(layout([0, 90]));
     const flat = solidScriptArrayMatrices(layout([]));
     expect(rolled[1]!.elements).not.toEqual(flat[1]!.elements);
-    expect(solidScriptArrayMatrices(layout([0, 90], false))[1]!.elements).toEqual(flat[1]!.elements);
+    expect(solidScriptArrayMatrices(layout([0, 90], false))[1]!.elements).toEqual(
+      solidScriptArrayMatrices(layout([], false))[1]!.elements,
+    );
     expect(solidScriptArrayMatrices(layout([0, 90, 45]))[1]!.elements).toEqual(flat[1]!.elements);
   });
 

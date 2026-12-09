@@ -55,6 +55,7 @@ describe('modifier stack kinds', () => {
       'linear',
       'radial',
       'transform',
+      'pathArray',
       'mirror',
       'shear',
       'bevel',

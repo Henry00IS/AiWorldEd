@@ -4,6 +4,7 @@ import { ModifierStackKindArrayLinear } from './kinds/array/modifier_stack_kind_
 import { ModifierStackKindArrayRadial } from './kinds/array/modifier_stack_kind_array_radial.js';
 import { ModifierStackKindArrayTransform } from './kinds/array/modifier_stack_kind_array_transform.js';
 import { ModifierStackKindArrayMirror } from './kinds/array/modifier_stack_kind_array_mirror.js';
+import { ModifierStackKindArrayPath } from './kinds/array/modifier_stack_kind_array_path.js';
 import { ModifierStackKindSmooth } from './kinds/smooth/modifier_stack_kind_smooth.js';
 import { ModifierStackKindShear } from './kinds/shear/modifier_stack_kind_shear.js';
 import { ModifierStackKindStairs } from './kinds/generator/modifier_stack_kind_stairs.js';
@@ -52,6 +53,7 @@ export const modifierStackKinds: readonly ModifierStackKind[] = [
   new ModifierStackKindArrayLinear(),
   new ModifierStackKindArrayRadial(),
   new ModifierStackKindArrayTransform(),
+  new ModifierStackKindArrayPath(),
   new ModifierStackKindArrayMirror(),
   new ModifierStackKindShear(),
   new ModifierStackKindBevel(),

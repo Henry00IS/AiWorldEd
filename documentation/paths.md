@@ -32,6 +32,17 @@ Every Path input in the inspector has a choice beside its name: **Own Path** kee
 
 A Path input can name a Path object under **Follows**, and then follows it as soon as the scene has one by that name.
 
+## Repeat an object along a Path
+
+The **Path Array** modifier repeats the object it sits on evenly along a path, from its start to its end, like fence posts along a road.
+
+1. Select the object and pick **Path Array** under **Add Modifier**.
+2. Set **Count**, the number of copies including the original.
+3. Click **Edit** to draw its own path in the scene, or pick a Path object by name in the choice beside **Path** to follow it.
+4. **Align** is on to begin with, so each copy turns as the path turns and rolls by the path's twists; turn it off to keep every copy facing the way the object does. A Path Array saved with Align off stays off.
+
+Every copy sits on the path, the first one included: the centre of the object goes to the start of the path, and the others spread evenly along it up to its end (around a closed path they share the loop evenly). A new path starts at the object's centre, so the first copy stays where it is. A path the modifier follows from a Path object is used where that Path object lies, so the copies sit on its drawn line wherever the object is. With **Align** on each copy's front faces the way the path runs and its top faces up. A path with no length keeps only the original and says so. The **Path Array** example (Examples window, Built-In Modifiers) builds the same copies with **Array Along Path**.
+
 ## Draw and edit in the scene
 
 Select the object and click **Edit** at its centre. Every Path input of the object is drawn as a line with a dot on each point. A Path object works the same way: its path tools open only after **Edit**, and they act on the whole path until you pick a point or stretch.
@@ -89,7 +100,7 @@ Every point of a path has a **twist**: how far whatever follows the path, such a
 - **Type it**: the inspector's **Twist** row shows the twist of the selected points, or a dash where they differ; a typed twist goes to all of them.
 - **Step it**: the **−45°** and **+45°** path tools, or **[** and **]**, turn the selected points, or the whole path, by 45°; with **Shift** they turn by 15°.
 - A point can twist up to 3600° (ten turns) either way.
-- A script reads the twists as the path's **Tilts**, as if **Set Tilt** had set them. **Sweep Along Path** turns its profile by them and adds its own **Twist** on top. **Array Along Path** with **Align** on rolls each copy about the way the path runs by the tilt at its spot, counter-clockwise looking back along the path and blended between points as a sweep blends it, counted from the tilt at the start, so the original stays as it is; with **Align** off, or a path without tilts, nothing rolls. **Points From Path** can write the tilt at each point to **Tilts**, for **Place At Points** to use.
+- A script reads the twists as the path's **Tilts**, as if **Set Tilt** had set them. **Sweep Along Path** turns its profile by them and adds its own **Twist** on top. **Array Along Path** with **Align** on turns each object's front the way the path runs and rolls it about the path by the tilt at its spot, counter-clockwise looking back along the path and blended between points as a sweep blends it, the same roll a sweep gives its profile there; with **Align** off, or a path without tilts, nothing rolls. **Points From Path** can write the tilt at each point to **Tilts**, for **Place At Points** to use.
 - A path with no twist is stored exactly as before.
 - Online, dragging a point, handle or twist holds the object for you, as dragging a gizmo does; if someone else already holds it, the drag is taken back.
 

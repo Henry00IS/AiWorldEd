@@ -402,13 +402,15 @@ function layoutGeneratorEditSelected(selectionManager: ManagerSelection): THREE.
 }
 
 /**
- * Returns the one selected object when it is not locked.
+ * Returns the one selected object when it is not locked: the object the
+ * inspector shows, so a selected group is the group and not the brushes inside
+ * it.
  *
  * @param selectionManager Object selection.
  * @returns Object, or null.
  */
 function layoutGeneratorEditOnly(selectionManager: ManagerSelection): THREE.Object3D | null {
-  const selected = selectionManager.getAllSelectedObjectsAsArray();
+  const selected = selectionManager.getInspectorObjects();
   const only = selected.length === 1 ? selected[0] : undefined;
   return only && !isObjectOrAncestorLocked(only) ? only : null;
 }

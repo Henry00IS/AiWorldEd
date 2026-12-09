@@ -50,7 +50,7 @@ export interface ModifierStackArrayPlan {
 }
 
 /** Copy count field shared by array kinds that expose a count. */
-const MODIFIER_STACK_ARRAY_COUNT_FIELD: ModifierStackField = {
+export const MODIFIER_STACK_ARRAY_COUNT_FIELD: ModifierStackField = {
   key: 'count',
   label: 'Count',
   type: 'number',
@@ -125,7 +125,7 @@ const MODIFIER_STACK_ARRAY_SHARED_FIELDS: readonly ModifierStackField[] = [
 
 /**
  * Base class of modifiers that duplicate the whole working set with rigid or
- * reflected transforms. The original always remains as copy zero.
+ * reflected transforms. The original is copy zero; a kind may move it.
  */
 export abstract class ModifierStackKindArray extends ModifierStackKind {
   readonly category: ModifierStackCategory = 'duplicate';
@@ -158,7 +158,7 @@ export abstract class ModifierStackKindArray extends ModifierStackKind {
    *
    * @returns Shared fields.
    */
-  private sharedFields(): ModifierStackField[] {
+  protected sharedFields(): ModifierStackField[] {
     return this.fixedCount
       ? [...MODIFIER_STACK_ARRAY_SHARED_FIELDS]
       : [
@@ -225,8 +225,19 @@ export abstract class ModifierStackKindArray extends ModifierStackKind {
   }
 
   /**
-   * Returns the original, reshaped by its random transform when randomize
-   * includes the first item.
+   * Returns where the original goes, or null when it stays where it is, as it
+   * does for every kind that only places copies.
+   *
+   * @param placement Shared placement data.
+   * @returns Placement-space operator, or null.
+   */
+  protected originalTransform(_placement: ModifierStackArrayPlacement): THREE.Matrix4 | null {
+    return null;
+  }
+
+  /**
+   * Returns the original, moved where its kind puts it and reshaped by its
+   * random transform when randomize includes the first item.
    *
    * @param unit Original unit.
    * @param plan Evaluation plan.
@@ -238,8 +249,10 @@ export abstract class ModifierStackKindArray extends ModifierStackKind {
     plan: ModifierStackArrayPlan,
     placement: ModifierStackArrayPlacement,
   ): ModifierStackUnit {
-    if (!this.randomizesFirst(plan.parameters)) return unit;
-    const model = this.modelTransformOf(plan.frame, this.randomOf(0, placement), plan.solidRoot);
+    const moved = this.originalTransform(placement);
+    if (!moved && !this.randomizesFirst(plan.parameters)) return unit;
+    const random = this.randomizesFirst(plan.parameters) ? this.randomOf(0, placement) : new THREE.Matrix4();
+    const model = this.modelTransformOf(plan.frame, (moved ?? new THREE.Matrix4()).multiply(random), plan.solidRoot);
     const uv = modifierStackReshapeUv(plan.parameters['uv']);
     const brushes = unit.brushes.map((brush) => modifierStackReshapeTransform(brush, model, uv));
     return { ...unit, brushes, reshaped: unit.authored || unit.reshaped };
