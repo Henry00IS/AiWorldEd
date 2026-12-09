@@ -2,6 +2,11 @@ import type { Vector2 } from 'three';
 import { Tool } from './tool.js';
 import type { ToolClipPlane } from '@/tools/clip_plane/tool_clip_plane.js';
 import type { HandlerClipPlane } from '@/tools/clip_plane/handler_clip_plane.js';
+import type { BusyToolOptionAction } from '@/editor/window/editor_busy_tool_option_controls.js';
+import {
+  resolveClipPlaneShortcutAction,
+  type KeyboardShortcutSettingsProvider,
+} from '@/tools/clip_plane/clip_plane_shortcut_match.js';
 
 /**
  * Clip plane tool as an editor Tool. Placement state stays on ToolClipPlane;
@@ -12,6 +17,7 @@ export class ClipTool extends Tool {
   private readonly placement: ToolClipPlane;
   private readonly handler: HandlerClipPlane;
   private sessionActive: boolean;
+  private shortcutSettingsProvider: KeyboardShortcutSettingsProvider | null;
 
   /**
    * Creates a clip tool bound to placement state and the interaction handler.
@@ -24,6 +30,17 @@ export class ClipTool extends Tool {
     this.placement = placement;
     this.handler = handler;
     this.sessionActive = false;
+    this.shortcutSettingsProvider = null;
+  }
+
+  /**
+   * Sets the live keyboard shortcut settings source so Flip / Clip / Split
+   * follow Settings, Keyboard rebinds while the clip session is busy.
+   *
+   * @param provider Live shortcut settings provider, or null for defaults.
+   */
+  setShortcutSettingsProvider(provider: KeyboardShortcutSettingsProvider | null): void {
+    this.shortcutSettingsProvider = provider;
   }
 
   /**
@@ -157,12 +174,13 @@ export class ClipTool extends Tool {
   /**
    * Called when the tool receives a key down event. Shape Editor: while
    * IsBusy(), only the active receiver gets keys — no global fallthrough — so
-   * clip commit/flip/split must be handled here (defaults: Enter / F / X).
+   * clip commit/flip/split must be handled here, through the configured
+   * shortcuts (defaults: Enter / F / X) so rebinds apply.
    *
    * @param keyCode Key code string.
    * @returns True when consumed.
    */
-  override onKeyDown(keyCode: string, _event?: KeyboardEvent): boolean {
+  override onKeyDown(keyCode: string, event?: KeyboardEvent): boolean {
     if (!this.sessionActive) {
       return false;
     }
@@ -170,21 +188,45 @@ export class ClipTool extends Tool {
       this.toolOnCancel();
       return true;
     }
-    if (keyCode === 'Enter' || keyCode === 'NumpadEnter') {
+    const action = resolveClipPlaneShortcutAction(keyCode, event, this.shortcutSettingsProvider);
+    if (action === 'clip_commit') {
       this.handler.commitClip();
       this.syncExclusiveViewportPin();
       return true;
     }
-    if (keyCode === 'KeyF') {
+    if (action === 'clip_flip') {
       this.handler.flipPlane();
       return true;
     }
-    if (keyCode === 'KeyX') {
+    if (action === 'clip_split') {
       this.handler.commitSplit();
       this.syncExclusiveViewportPin();
       return true;
     }
     return false;
+  }
+
+  /**
+   * Runs Flip / Clip / Split from the clip options-bar buttons when they are
+   * pressed through the exclusive shield during a busy clip session.
+   *
+   * @param action Owned option action.
+   */
+  onBusyToolOptionAction(action: BusyToolOptionAction): void {
+    if (!this.sessionActive) {
+      return;
+    }
+    if (action === 'clip_flip') {
+      this.handler.flipPlane();
+      return;
+    }
+    if (action === 'clip_commit') {
+      this.handler.commitClip();
+      this.syncExclusiveViewportPin();
+      return;
+    }
+    this.handler.commitSplit();
+    this.syncExclusiveViewportPin();
   }
 
   /**

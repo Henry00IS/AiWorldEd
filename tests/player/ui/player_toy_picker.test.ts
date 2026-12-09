@@ -60,4 +60,28 @@ describe('PlayerToyPicker', () => {
     picker.unmount();
     expect(element.parentElement).toBeNull();
   });
+
+  it('shows the label of the rebound gear key', () => {
+    const picker = new PlayerToyPicker(document, null, 'none', 'A');
+    expect(picker.getElement().querySelector('.player-toy-picker-gear')?.textContent).toBe('A');
+  });
+
+  it('shows the worn gear in its own slot (key Q) with the next gear in an item block raised above it', () => {
+    const picker = new PlayerToyPicker(document, null);
+    const gear = picker.getElement().querySelector<HTMLElement>('.player-toy-picker-gear');
+    const block = () => gear?.querySelector<HTMLElement>('.player-toy-picker-gear-block');
+    expect(gear?.dataset['gear']).toBe('none');
+    expect(gear?.textContent).toBe('Q');
+    expect(block()?.dataset['next']).toBe('boots');
+    expect(block()?.title).toBe('Next: Gravity Boots');
+    picker.setGear('boots');
+    expect(block()?.dataset['next']).toBe('climb');
+    expect(block()?.innerHTML).not.toBe(gear?.querySelector('svg')?.outerHTML);
+    picker.setGear('climb');
+    expect(gear?.dataset['gear']).toBe('climb');
+    expect(gear?.title).toBe('Wall Climbing Kit');
+    expect(picker.getElement().textContent).toContain('Wall Climbing Kit');
+    expect(block()?.dataset['next']).toBe('none');
+    expect(picker.getElement().querySelectorAll('[role="option"]')).toHaveLength(6);
+  });
 });

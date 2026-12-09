@@ -175,6 +175,24 @@ describe('PathField', () => {
     ]);
   });
 
+  it('shows and sets the twist of the selected points, kept within the limit', () => {
+    const onCommit = vi.fn();
+    const field = new PathField({ label: 'Rail', onCommit });
+    field.setText(pathAssetEncode({ ...SQUARE, tilts: [0, 90, 90, 0] }));
+    field.setSelected({ points: [1, 2], segments: [] });
+    const root = field.getElement();
+    expect(root.querySelector<HTMLInputElement>('[aria-label="Twist"]')?.value).toBe('90.0');
+    field.setSelected({ points: [0, 1], segments: [] });
+    expect(root.querySelector<HTMLInputElement>('[aria-label="Twist"]')?.value).toBe('—');
+    type(root, 'Twist', '720');
+    expect(onCommit.mock.lastCall?.[0].tilts).toEqual([720, 720, 90, 0]);
+    type(root, 'Twist', '99999');
+    expect(onCommit.mock.lastCall?.[0].tilts).toEqual([3600, 3600, 90, 0]);
+    const calls = onCommit.mock.calls.length;
+    type(root, 'Twist', 'steep');
+    expect(onCommit.mock.calls.length).toBe(calls);
+  });
+
   it('keeps one selection for the scene and the inspector, and tells who listens', () => {
     const heard = vi.fn();
     const stop = pathEditSelectionListen(heard);

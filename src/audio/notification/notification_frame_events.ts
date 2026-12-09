@@ -2,7 +2,7 @@
  * Kind of a world sound that is not a gesture of this user (remote players,
  * ball bounces).
  */
-export type NotificationRemoteSoundKind = 'step' | 'jump' | 'land' | 'bounce';
+export type NotificationRemoteSoundKind = 'step' | 'clang' | 'jump' | 'land' | 'bounce';
 
 /** A remote player's sound raised for the frame. */
 export interface NotificationRemoteSound {
@@ -53,6 +53,8 @@ export class NotificationFrameEvents {
   private playerFootstepWorldYSnapshot: number;
   private playerFootstepWorldZSnapshot: number;
   private playerFootstepSpeedSnapshot: number;
+  private playerFootstepMetalPending = false;
+  private playerFootstepMetalSnapshot = false;
   private remoteSoundsPending: NotificationRemoteSound[];
   private remoteSoundsSnapshot: NotificationRemoteSound[];
 
@@ -161,9 +163,11 @@ export class NotificationFrameEvents {
    * @param worldY Foot world Y.
    * @param worldZ Foot world Z.
    * @param planarSpeed Body planar speed meters per second.
+   * @param metal Whether the step is a metal boot (a clang).
    */
-  raisePlayerFootstep(worldX: number, worldY: number, worldZ: number, planarSpeed = 0): void {
+  raisePlayerFootstep(worldX: number, worldY: number, worldZ: number, planarSpeed = 0, metal = false): void {
     this.playerFootstepPending = true;
+    this.playerFootstepMetalPending = metal;
     this.playerFootstepWorldXPending = worldX;
     this.playerFootstepWorldYPending = worldY;
     this.playerFootstepWorldZPending = worldZ;
@@ -319,6 +323,15 @@ export class NotificationFrameEvents {
   }
 
   /**
+   * Returns whether the snapshotted footstep is a metal boot.
+   *
+   * @returns True for a clang, false for a soft step or no footstep.
+   */
+  getPlayerFootstepMetalSnapshot(): boolean {
+    return this.playerFootstepSnapshot && this.playerFootstepMetalSnapshot;
+  }
+
+  /**
    * Returns whether any snap feedback snapshot flag is set this frame.
    *
    * @returns True when any snapshotted feedback flag is set.
@@ -390,25 +403,21 @@ export class NotificationFrameEvents {
     this.solidCsgOperationFlippedPending = false;
   }
 
-  /** Snapshots footstep flag, pose, and speed, then clears pending values. */
+  /** Snapshots footstep flag, pose, speed and metal, then clears pending values. */
   private snapshotFootstepChannel(): void {
-    this.playerFootstepSnapshot = this.playerFootstepPending;
-    if (this.playerFootstepPending) {
-      this.playerFootstepWorldXSnapshot = this.playerFootstepWorldXPending;
-      this.playerFootstepWorldYSnapshot = this.playerFootstepWorldYPending;
-      this.playerFootstepWorldZSnapshot = this.playerFootstepWorldZPending;
-      this.playerFootstepSpeedSnapshot = this.playerFootstepSpeedPending;
-    } else {
-      this.playerFootstepWorldXSnapshot = 0;
-      this.playerFootstepWorldYSnapshot = 0;
-      this.playerFootstepWorldZSnapshot = 0;
-      this.playerFootstepSpeedSnapshot = 0;
-    }
+    const pending = this.playerFootstepPending;
+    this.playerFootstepSnapshot = pending;
+    this.playerFootstepWorldXSnapshot = pending ? this.playerFootstepWorldXPending : 0;
+    this.playerFootstepWorldYSnapshot = pending ? this.playerFootstepWorldYPending : 0;
+    this.playerFootstepWorldZSnapshot = pending ? this.playerFootstepWorldZPending : 0;
+    this.playerFootstepSpeedSnapshot = pending ? this.playerFootstepSpeedPending : 0;
+    this.playerFootstepMetalSnapshot = pending && this.playerFootstepMetalPending;
     this.playerFootstepPending = false;
     this.playerFootstepWorldXPending = 0;
     this.playerFootstepWorldYPending = 0;
     this.playerFootstepWorldZPending = 0;
     this.playerFootstepSpeedPending = 0;
+    this.playerFootstepMetalPending = false;
   }
 }
 

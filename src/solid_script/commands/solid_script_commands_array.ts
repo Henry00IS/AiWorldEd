@@ -15,13 +15,14 @@ import {
 } from './solid_script_command_parameters.js';
 import {
   SOLID_SCRIPT_ARRAY_COUNT_MAX,
+  solidScriptArrayAlong,
   solidScriptArrayMatrices,
+  type SolidScriptArrayAlong,
   type SolidScriptArrayLayout,
   type SolidScriptArrayShape,
 } from '@/solid_script/language/solid_script_array.js';
 import type { SolidScriptShape } from '@/solid_script/language/solid_script_shape.js';
 import type { SolidScriptBlockRun } from '@/solid_script/language/solid_script_machine_types.js';
-import { solidScriptPathSample } from '@/solid_script/language/solid_script_path_model.js';
 import { solidScriptShapeClone } from '@/solid_script/language/solid_script_shape_clone.js';
 import { solidScriptShapeTransform } from '@/solid_script/language/solid_script_reshape.js';
 import type { SolidScriptGeometryLeaf } from '@/solid_script/language/solid_script_geometry.js';
@@ -33,16 +34,32 @@ import {
 import { SolidScriptPathElement } from '@/solid_script/language/solid_script_value.js';
 
 /**
- * Reads the Path of Along Path: a drawn Path, or a list of points.
+ * Reads the Path of Along Path: a drawn Path with its tilts, or a list of
+ * points.
  *
  * @param run Running line.
- * @returns Points and whether the Path is closed.
+ * @returns Points, whether the Path is closed, and the tilt of each point, none
+ *   when the Path has no tilt.
  */
-function solidScriptArrayPathOf(run: SolidScriptBlockRun): { path: number[][]; closed: boolean } {
+function solidScriptArrayPathOf(run: SolidScriptBlockRun): SolidScriptArrayAlong {
   const given = run.values('path');
   const drawn = given.length === 1 && given[0] instanceof SolidScriptPathElement ? given[0] : undefined;
-  if (drawn) return { path: solidScriptPathSample(drawn.path), closed: drawn.path.closed };
-  return { path: run.value('path') as number[][], closed: false };
+  if (drawn) return solidScriptArrayAlong(drawn.path);
+  return { path: run.value('path') as number[][], closed: false, tilts: [] };
+}
+
+/**
+ * Finds the centre of an object's box in the line's own space.
+ *
+ * @param run Running line.
+ * @param leaf Object.
+ * @returns Centre.
+ */
+function solidScriptArrayOrigin(run: SolidScriptBlockRun, leaf: SolidScriptGeometryLeaf): THREE.Vector3 {
+  const points = run.leafLatest(leaf).points;
+  if (points.length === 0) return new THREE.Vector3();
+  const center = new THREE.Box3().setFromPoints([...points]).getCenter(new THREE.Vector3());
+  return center.applyMatrix4(run.matrix().clone().invert());
 }
 
 /**
@@ -51,18 +68,20 @@ function solidScriptArrayPathOf(run: SolidScriptBlockRun): { path: number[][]; c
  * @param run Running line.
  * @param shape How the block lays the copies out.
  * @param count Number of copies, including the original.
+ * @param origin Centre of the object copied, in the line's own space.
  * @returns Layout.
  */
 function solidScriptArrayLayoutOf(
   run: SolidScriptBlockRun,
   shape: SolidScriptArrayShape,
   count: number,
+  origin: THREE.Vector3,
 ): SolidScriptArrayLayout {
   const fields = run.fields();
   if (count < 1 || count > SOLID_SCRIPT_ARRAY_COUNT_MAX)
     throw new Error(`Count must be 1 to ${SOLID_SCRIPT_ARRAY_COUNT_MAX}, not ${count}`);
   const vector = (key: string): THREE.Vector3 => new THREE.Vector3(...fields.vector(key, [0, 0, 0]));
-  const along = shape === 'Along Path' ? solidScriptArrayPathOf(run) : { path: [], closed: false };
+  const along = shape === 'Along Path' ? solidScriptArrayPathOf(run) : { path: [], closed: false, tilts: [] };
   return {
     count,
     shape,
@@ -70,9 +89,18 @@ function solidScriptArrayLayoutOf(
     axis: shape === 'Circle' ? vector('axis') : new THREE.Vector3(0, 1, 0),
     center: shape === 'Circle' ? vector('center') : new THREE.Vector3(),
     angle: shape === 'Circle' ? fields.number('angle', 360) : 0,
+    origin,
     ...along,
     align: shape === 'Along Path' && fields.flag('align'),
   };
+}
+
+/** Copies an Array line made, and the originals it moved, such as onto a Path. */
+interface SolidScriptArrayMade {
+  /** Extra copies with their copy numbers. */
+  copies: { copy: SolidScriptGeometryLeaf; number: number }[];
+  /** Originals the line moved. */
+  moved: SolidScriptGeometryLeaf[];
 }
 
 /**
@@ -82,23 +110,32 @@ function solidScriptArrayLayoutOf(
  * @param run Running line.
  * @param leaves Objects picked.
  * @param shape How the block lays the copies out.
- * @returns Copies with their copy numbers.
+ * @returns Copies with their copy numbers, and the originals moved.
  */
 function solidScriptArrayNumbered(
   run: SolidScriptBlockRun,
   leaves: readonly SolidScriptGeometryLeaf[],
   shape: SolidScriptArrayShape,
-): { copy: SolidScriptGeometryLeaf; number: number }[] {
-  return leaves.flatMap((leaf, index) => {
+): SolidScriptArrayMade {
+  const made: SolidScriptArrayMade = { copies: [], moved: [] };
+  leaves.forEach((leaf, index) => {
     const count = run.valueWith('count', { $Object: run.elements.brush(leaf), $Index: index, $Count: leaves.length });
     if (typeof count !== 'number') throw new Error('Count needs a number, such as 3');
-    return solidScriptArrayCopies(run, leaf, solidScriptArrayLayoutOf(run, shape, Math.round(count)));
+    const layout = solidScriptArrayLayoutOf(run, shape, Math.round(count), solidScriptArrayOrigin(run, leaf));
+    const [first, ...rest] = solidScriptArrayMatrices(layout);
+    made.copies.push(...solidScriptArrayCopies(run, leaf, rest));
+    if (first && shape === 'Along Path') {
+      solidScriptArrayMoveOriginal(run, leaf, first);
+      made.moved.push(leaf);
+    }
   });
+  return made;
 }
 
 /**
  * Makes the copies of an Array line and adds them as built by it; every
- * original and copy gets its copy number under .Data.Copy.
+ * original and copy gets its copy number under .Data.Copy. Into lists the
+ * originals the line moved, then the copies.
  *
  * @param run Running line.
  * @param shape How the block lays the copies out.
@@ -107,15 +144,16 @@ function solidScriptArrayNumbered(
 function solidScriptArrayRun(run: SolidScriptBlockRun, shape: SolidScriptArrayShape): SolidScriptShape[] {
   const picked = solidScriptTransformPicked(run, 'Array');
   if (picked.kind !== 'leaves') throw new Error('Array copies objects, not points or paths');
-  const numbered = solidScriptArrayNumbered(run, picked.leaves, shape);
-  const adopted = run.adopted(numbered.map(({ copy }) => copy));
-  const kept = numbered.filter(({ copy }) => adopted.includes(copy));
+  const made = solidScriptArrayNumbered(run, picked.leaves, shape);
+  const adopted = run.adopted(made.copies.map(({ copy }) => copy));
+  const kept = made.copies.filter(({ copy }) => adopted.includes(copy));
   for (const leaf of picked.leaves) solidScriptArrayNumber(run, run.leafLatest(leaf), 0);
   for (const { copy, number } of kept) solidScriptArrayNumber(run, copy, number);
+  const listed = [...made.moved.map((leaf) => run.leafLatest(leaf)), ...kept.map(({ copy }) => copy)];
   solidScriptFaceWrite(
     run,
     'into',
-    kept.map(({ copy }) => run.elements.brush(copy)),
+    listed.map((leaf) => run.elements.brush(leaf)),
   );
   return adopted;
 }
@@ -125,21 +163,40 @@ function solidScriptArrayRun(run: SolidScriptBlockRun, shape: SolidScriptArraySh
  *
  * @param run Running line.
  * @param leaf Object to copy.
- * @param layout Where the copies go, their count included.
+ * @param matrices Where each copy goes, in the line's own space.
  * @returns Extra copies with their numbers.
  */
 function solidScriptArrayCopies(
   run: SolidScriptBlockRun,
   leaf: SolidScriptGeometryLeaf,
-  layout: SolidScriptArrayLayout,
+  matrices: readonly THREE.Matrix4[],
 ): { copy: SolidScriptGeometryLeaf; number: number }[] {
-  return solidScriptArrayMatrices(layout).map((matrix, index) => ({
+  return matrices.map((matrix, index) => ({
     copy: solidScriptShapeTransform(
       solidScriptShapeClone(run.leafLatest(leaf)),
       solidScriptTransformWorld(run.matrix(), matrix),
     ) as SolidScriptGeometryLeaf,
     number: index + 1,
   }));
+}
+
+/**
+ * Moves an original onto the start of a Path; with Into the original stays and
+ * the moved one goes Into instead. An original already at the start is left as
+ * it is, so a received solid is still passed on unchanged.
+ *
+ * @param run Running line.
+ * @param leaf Original.
+ * @param first Where the original goes, in the line's own space.
+ */
+function solidScriptArrayMoveOriginal(
+  run: SolidScriptBlockRun,
+  leaf: SolidScriptGeometryLeaf,
+  first: THREE.Matrix4,
+): void {
+  if (first.equals(new THREE.Matrix4())) return;
+  const moved = solidScriptShapeTransform(run.leafLatest(leaf), solidScriptTransformWorld(run.matrix(), first));
+  run.leafReplace(leaf, moved as SolidScriptGeometryLeaf);
 }
 
 /**
@@ -278,7 +335,7 @@ export const SOLID_SCRIPT_COMMANDS_ARRAY: readonly SolidScriptCommand[] = [
     shape: 'Along Path',
     description: 'Copy objects evenly along a path',
     manual:
-      'The copies spread evenly along Path by length, the original at its start; with Align on each copy turns as the Path turns. Example: Array Along Path 6 [Rail] Align Yes.',
+      "The centre of the original moves onto the start of Path and the copies spread evenly along it by length, so every one sits on the Path; a closed Path shares them around the loop. With Align on each one's front (+Z) faces the way the Path runs, its top faces up, and it rolls about the Path by the Path's tilt there (the twist set in the path tools or by Set Tilt, blended between points as Sweep Along Path blends it, counter-clockwise looking back along the Path). Without tilts, or with Align off, nothing rolls. With Into the original stays where it was, and Into lists the moved original first, then the copies. Example: Array Along Path 6 [Rail] Align Yes.",
     stops: ['A Path with fewer than 2 points.'],
     fields: [
       solidScriptParameter(
@@ -293,7 +350,7 @@ export const SOLID_SCRIPT_COMMANDS_ARRAY: readonly SolidScriptCommand[] = [
         'Align',
         'boolean',
         'No',
-        'Yes: turn each copy as the Path turns. No: only move them. Type Yes or No, such as Yes.',
+        "Yes: turn each copy as the Path turns, and roll it by the Path's tilt. No: only move them. Type Yes or No, such as Yes.",
       ),
     ],
     listing: (read) =>

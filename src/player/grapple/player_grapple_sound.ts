@@ -3,8 +3,7 @@ import { audioContextHost } from '@/audio/context/audio_context_host.js';
 import { audioEffectSoftReverb } from '@/audio/effect/audio_effect_soft_reverb.js';
 import type { AudioEffectReverbSend } from '@/audio/effect/audio_effect_reverb_send.js';
 import { audioSettings } from '@/audio/settings/audio_settings.js';
-import { AUDIO_ROOM_CHARACTER_DRY_2D } from '@/audio/space/audio_room_character.js';
-import { audioSpaceProbe } from '@/audio/space/audio_space_probe.js';
+import { applyAudioSourceRoom } from '@/audio/space/routing/audio_space_source_room.js';
 import { occludeAudioSpatialPose } from '@/audio/space/occlusion/audio_space_occluded_pose.js';
 import { audioSpatialBus } from '@/audio/spatial/audio_spatial_bus.js';
 import { audioViewportFocus } from '@/audio/spatial/audio_viewport_focus.js';
@@ -224,9 +223,7 @@ export class PlayerGrappleSound {
    * listener's room (dry on a 2D view).
    */
   private roomApply(): void {
-    const spatial = audioViewportFocus.getPerspectiveCamera() !== null;
-    const room = spatial ? audioSpaceProbe.sampleRoomCharacterAt(this.position) : AUDIO_ROOM_CHARACTER_DRY_2D;
-    this.send?.applyRoom(room, spatial ? audioSpaceProbe.resolveListenerShare(this.position) : 0);
+    applyAudioSourceRoom(this.send, this.position, audioViewportFocus.getPerspectiveCamera() !== null);
   }
 
   /**

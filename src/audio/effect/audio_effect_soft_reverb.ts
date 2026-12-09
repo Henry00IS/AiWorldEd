@@ -76,6 +76,16 @@ export class AudioEffectSoftReverb {
   }
 
   /**
+   * Returns the dry level of the current shared room character, for sources
+   * that pan their own dry signal instead of using the shared dry path.
+   *
+   * @returns Dry gain (0-1).
+   */
+  getDryGain(): number {
+    return this.sharedCharacter.dryGain;
+  }
+
+  /**
    * Creates a send split for a lasting source that pans its own dry signal.
    *
    * @param context Live audio context.

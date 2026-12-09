@@ -56,6 +56,10 @@ import {
   type ViewportToolAlignMenuActions,
 } from './viewport_tool_align_menu.js';
 import type { EditAlignRequest } from '@/edit/align/edit_align_request.js';
+import {
+  registerBusyToolOptionControl,
+  unregisterBusyToolOptionControl,
+} from '@/editor/window/editor_busy_tool_option_controls.js';
 
 /** Callbacks for tool options actions. */
 export interface ViewportToolOptionsBarHandlers {
@@ -178,6 +182,9 @@ export class ViewportToolOptionsBar {
     this.splitButton = this.createTextAction('Split', TOOL_INSTRUCTION_CLIP_SPLIT, () => {
       this.handlers.onCommitSplit();
     });
+    registerBusyToolOptionControl(this.flipButton, 'clip_flip');
+    registerBusyToolOptionControl(this.clipButton, 'clip_commit');
+    registerBusyToolOptionControl(this.splitButton, 'clip_split');
     this.uvButton = this.createTextAction('UV Editor', TOOL_INSTRUCTION_UV_EDITOR, () => {
       this.handlers.onOpenUvEditor();
     });
@@ -343,6 +350,9 @@ export class ViewportToolOptionsBar {
 
   /** Removes the options bar from the DOM. */
   dispose(): void {
+    unregisterBusyToolOptionControl(this.flipButton);
+    unregisterBusyToolOptionControl(this.clipButton);
+    unregisterBusyToolOptionControl(this.splitButton);
     this.modeDropdown.dispose();
     this.objectDropdown.dispose();
     this.alignDropdown.dispose();

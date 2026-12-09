@@ -1,6 +1,7 @@
 import { BridgeMcpRelay, mcpRelayBridgeSet } from '@/ai/client/relay/bridge_mcp_relay.js';
 import { mcpSettingsStorage } from '@/ai/client/settings_mcp.js';
 import type { Tool } from '@/editor/tools/tool.js';
+import { GeneratorTool } from '@/editor/tools/generator/generator_tool.js';
 import type { TextureLockFlags } from '@/texture/lock/texture_lock_transform.js';
 import { sharedMcpBridgeHandler } from '@/ai/client/handler_mcp_bridge.js';
 import type * as THREE from 'three';
@@ -151,4 +152,26 @@ export function layoutCollaborationSceneBlocked(
  */
 export function layoutCollaborationToolEdits(tool: Tool | null): boolean {
   return tool !== null && tool.isSingleUse && tool.changesScene();
+}
+
+/**
+ * Returns whether the Generator tool runs a change, such as a drag of a path
+ * point or a twist, which holds its object for the room like a gizmo drag.
+ *
+ * @param tool Active tool.
+ * @returns True while such a change runs.
+ */
+export function layoutCollaborationGeneratorChanging(tool: Tool | null): boolean {
+  return tool instanceof GeneratorTool && tool.changing();
+}
+
+/**
+ * Takes back the Generator tool's running change, as when the room refuses the
+ * object to the user.
+ *
+ * @param tool Active tool.
+ * @returns True when a change was taken back.
+ */
+export function layoutCollaborationGeneratorCancel(tool: Tool | null): boolean {
+  return tool instanceof GeneratorTool && tool.cancelChange();
 }

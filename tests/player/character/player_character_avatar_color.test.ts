@@ -101,13 +101,13 @@ async function ready(_avatar: PlayerCharacterAvatar): Promise<void> {
 }
 
 /**
- * Returns the attached character root.
+ * Returns the attached character root (under its gravity pivot).
  *
  * @param worldRoot Scene root the avatar was constructed with.
  * @returns Character root.
  */
 function avatarRoot(worldRoot: THREE.Object3D): THREE.Object3D {
-  const root = worldRoot.children.find((child) => child.name === 'PlayerCharacterAvatar');
+  const root = worldRoot.getObjectByName('PlayerCharacterAvatar');
   if (!root) {
     throw new Error('Player character root is missing');
   }
@@ -115,7 +115,8 @@ function avatarRoot(worldRoot: THREE.Object3D): THREE.Object3D {
 }
 
 /**
- * Collects material colors under a root, in traverse order.
+ * Collects material colors of the skinned body and face under a root, in
+ * traverse order (worn boots and held toys keep their own colors).
  *
  * @param root Object tree.
  * @returns Hex colors.
@@ -123,7 +124,7 @@ function avatarRoot(worldRoot: THREE.Object3D): THREE.Object3D {
 function meshColors(root: THREE.Object3D): number[] {
   const colors: number[] = [];
   root.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) {
+    if (!(child instanceof THREE.SkinnedMesh)) {
       return;
     }
     const materials = Array.isArray(child.material) ? child.material : [child.material];

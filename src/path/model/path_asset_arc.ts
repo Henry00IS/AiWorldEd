@@ -22,10 +22,68 @@ export function pathAssetArcInner(
   axis: PathAssetPoint,
   resolution: number,
 ): number[][] {
+  const circle = pathAssetArcCircle(start, end, degrees, axis);
+  return circle ? pathAssetArcTurns(circle.arm, circle.centre, circle.turn, circle.sweep, resolution) : [];
+}
+
+/**
+ * Gives the point a part of the way along an exact circular arc, by angle.
+ *
+ * @param start Start point.
+ * @param end End point.
+ * @param degrees Sweep in degrees, from 1 to 359 either way.
+ * @param axis Turning axis.
+ * @param part Part of the sweep, 0 at the start and 1 at the end.
+ * @returns Point; the start's place along the chord for a stretch of no length.
+ */
+export function pathAssetArcPointAt(
+  start: PathAssetPoint,
+  end: PathAssetPoint,
+  degrees: number,
+  axis: PathAssetPoint,
+  part: number,
+): number[] {
+  const circle = pathAssetArcCircle(start, end, degrees, axis);
+  if (!circle) return start.map((value, index) => value + ((end[index] ?? value) - value) * part);
+  return circle.arm
+    .clone()
+    .applyAxisAngle(circle.turn, circle.sweep * part)
+    .add(circle.centre)
+    .toArray();
+}
+
+/** The circle an arc lies on, and where its start is on it. */
+interface PathAssetArcCircle {
+  /** Start point less the centre. */
+  arm: THREE.Vector3;
+  /** Circle centre. */
+  centre: THREE.Vector3;
+  /** Unit turning axis. */
+  turn: THREE.Vector3;
+  /** Sweep in radians. */
+  sweep: number;
+}
+
+/**
+ * Works out the circle of an arc from Start to End that sweeps Degrees about
+ * Axis.
+ *
+ * @param start Start point.
+ * @param end End point.
+ * @param degrees Sweep in degrees.
+ * @param axis Turning axis.
+ * @returns Circle, or null for a stretch of no length.
+ */
+function pathAssetArcCircle(
+  start: PathAssetPoint,
+  end: PathAssetPoint,
+  degrees: number,
+  axis: PathAssetPoint,
+): PathAssetArcCircle | null {
   const from = new THREE.Vector3(...start);
   const chord = new THREE.Vector3(...end).sub(from);
   const length = chord.length();
-  if (length < 1e-9) return [];
+  if (length < 1e-9) return null;
   const turn = pathAssetArcAxis(chord.divideScalar(length), new THREE.Vector3(...axis));
   const sweep = THREE.MathUtils.degToRad(degrees);
   const radius = length / (2 * Math.sin(Math.abs(sweep) / 2));
@@ -34,7 +92,7 @@ export function pathAssetArcInner(
     .clone()
     .addScaledVector(chord, length / 2)
     .addScaledVector(inward, radius * Math.cos(sweep / 2));
-  return pathAssetArcTurns(from.clone().sub(centre), centre, turn, sweep, resolution);
+  return { arm: from.clone().sub(centre), centre, turn, sweep };
 }
 
 /**

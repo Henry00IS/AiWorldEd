@@ -29,6 +29,11 @@ export interface SnapTranslationSample {
   handleAxis: GizmoAxis | null;
   handleOrientation: THREE.Quaternion;
   keyboardOrientation: THREE.Quaternion;
+  /**
+   * Whether snapping is on for this sample, when the caller decides it itself;
+   * otherwise the increment snap's enabled flag decides.
+   */
+  masterEnabled?: boolean;
 }
 
 /**
@@ -141,6 +146,22 @@ export class SnapDragController {
   }
 
   /**
+   * Locks a source point that is not part of the scene geometry, such as a path
+   * point, and excludes the objects whose geometry follows it.
+   *
+   * @param roots Objects that are never snap targets during this drag.
+   * @param source World point that lands on the target.
+   */
+  beginPointTranslation(roots: readonly THREE.Object3D[], source: THREE.Vector3): void {
+    this.clearExclusions();
+    for (const root of roots) {
+      this.excludedRootIds.add(root.uuid);
+    }
+    this.sourcePoint = source.clone();
+    this.active = true;
+  }
+
+  /**
    * Returns a geometry delta for this sample, or null so increment snap runs.
    *
    * @param sample Pointer and constraint for this drag sample.
@@ -150,7 +171,7 @@ export class SnapDragController {
     if (!this.active) {
       return null;
     }
-    this.policy.setMasterEnabled(this.gridSnap.isEnabled());
+    this.policy.setMasterEnabled(sample.masterEnabled ?? this.gridSnap.isEnabled());
     this.policy.setShiftHeld(false);
     this.dropHeldHitAfterExternalEdit();
     const hit = this.holdFreshHit(this.queryHit(sample), sample);

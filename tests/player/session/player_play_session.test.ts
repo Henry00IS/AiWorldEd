@@ -9,6 +9,8 @@ import type { ManagerInput } from '@/input/manager_input.js';
 import type { Viewport3D } from '@/viewports/core/viewport_3d.js';
 import type { EditorWindow } from '@/editor/window/editor_window.js';
 import type { Tool } from '@/editor/tools/tool.js';
+import type { PlayerGravityGearSet } from '@/player/gravity/player_gravity_gear_set.js';
+import type { PlayerStanceKind } from '@/player/stance/player_stance_kind.js';
 
 /** Fake clock of play mode in milliseconds. */
 let clock = 0;
@@ -215,6 +217,44 @@ describe('PlayerPlaySession toys and keyboard', () => {
     expect(grapple.getAnchor()).toBeNull();
     frames(play, 1);
     expect(crosshair?.style.display).toBe('none');
+    play.system.dispose();
+  });
+
+  it('uses no toy but the grapple beam while hanging, and hooking the beam lets go', () => {
+    const play = playEnter();
+    play.session.toggleViewMode();
+    play.tool.onKeyDown('Digit2');
+    play.session.applyLookDelta(0, 300);
+    frames(play, 1);
+    const stance = (play.session as unknown as { gear: PlayerGravityGearSet }).gear.getStanceControl();
+    (stance as unknown as { kind: PlayerStanceKind }).kind = 'hang';
+    const thrown = vi.spyOn(play.balls, 'throwFrom');
+    click(play);
+    play.session.releaseToy();
+    expect(thrown).not.toHaveBeenCalled();
+    expect(play.shown.at(-1)).toBe('Let Go To Use Toys');
+    play.tool.onKeyDown('Digit6');
+    click(play);
+    const grapple = (play.session as unknown as { grapple: { getAnchor(): THREE.Vector3 | null } }).grapple;
+    expect(grapple.getAnchor()).not.toBeNull();
+    expect(stance.getKind()).toBe('none');
+    play.system.dispose();
+  });
+
+  it('shares the facing of a held body, not the stale wall it last pushed', () => {
+    const play = playEnter();
+    const inner = play.session as unknown as {
+      body: { faceToward(direction: THREE.Vector3): void; yawOf(direction: THREE.Vector3): number };
+      gear: PlayerGravityGearSet;
+    };
+    const body = inner.body as unknown as { isWallPushing: boolean; wallNormal: THREE.Vector3 } & typeof inner.body;
+    body.isWallPushing = true;
+    body.wallNormal.set(0, 0, -1);
+    body.faceToward(new THREE.Vector3(1, 0, 0));
+    const stance = inner.gear.getStanceControl() as unknown as { kind: PlayerStanceKind };
+    expect(play.session.getPresencePose()?.yawRadians).toBeCloseTo(body.yawOf(new THREE.Vector3(0, 0, 1)));
+    stance.kind = 'hang';
+    expect(play.session.getPresencePose()?.yawRadians).toBeCloseTo(body.yawOf(new THREE.Vector3(1, 0, 0)));
     play.system.dispose();
   });
 

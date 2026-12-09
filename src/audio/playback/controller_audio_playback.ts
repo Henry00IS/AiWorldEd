@@ -16,6 +16,7 @@ import { AudioRemoteVoiceGate, audioRemoteSoundShape } from './audio_remote_voic
 import { audioSoundPageTurn, type AudioSoundPageTurn } from './audio_sound_page_turn.js';
 import { audioSoundSoftClick, type AudioSoundSoftClick } from './audio_sound_soft_click.js';
 import { audioSoundSoftFootstep, type AudioSoundSoftFootstep } from './audio_sound_soft_footstep.js';
+import { audioSoundMetalFootstep, type AudioSoundMetalFootstep } from './audio_sound_metal_footstep.js';
 import { audioSoundSoftWhoosh, type AudioSoundSoftWhoosh } from './audio_sound_soft_whoosh.js';
 
 /** How often the listener reverb follows the room around the listener (ms). */
@@ -31,6 +32,7 @@ export class ControllerAudioPlayback {
   private readonly softWhoosh: AudioSoundSoftWhoosh;
   private readonly pageTurn: AudioSoundPageTurn;
   private readonly softFootstep: AudioSoundSoftFootstep;
+  private readonly metalFootstep: AudioSoundMetalFootstep;
   private readonly rateLimiter: AudioFeedbackRateLimiter;
   private readonly footstepSourcePosition: THREE.Vector3;
   private readonly remoteVoices: AudioRemoteVoiceGate;
@@ -48,6 +50,7 @@ export class ControllerAudioPlayback {
    * @param pageTurn Page-turn player (CSG operation changes).
    * @param rateLimiter Cool-down gate for rapid snap feedback.
    * @param softFootstep Soft footstep player (play-mode plants).
+   * @param metalFootstep Metal footstep player (gravity boots plants).
    */
   constructor(
     settings: AudioSettings = audioSettings,
@@ -56,12 +59,14 @@ export class ControllerAudioPlayback {
     pageTurn: AudioSoundPageTurn = audioSoundPageTurn,
     rateLimiter: AudioFeedbackRateLimiter = audioFeedbackRateLimiter,
     softFootstep: AudioSoundSoftFootstep = audioSoundSoftFootstep,
+    metalFootstep: AudioSoundMetalFootstep = audioSoundMetalFootstep,
   ) {
     this.settings = settings;
     this.softClick = softClick;
     this.softWhoosh = softWhoosh;
     this.pageTurn = pageTurn;
     this.softFootstep = softFootstep;
+    this.metalFootstep = metalFootstep;
     this.rateLimiter = rateLimiter;
     this.footstepSourcePosition = new THREE.Vector3();
     this.remoteVoices = new AudioRemoteVoiceGate();
@@ -242,12 +247,13 @@ export class ControllerAudioPlayback {
     camera.getWorldPosition(this.remoteListener);
     this.remoteVoices.select(sounds, this.remoteListener, performance.now()).forEach(({ sound, gain }) => {
       this.footstepSourcePosition.set(sound.x, sound.y, sound.z);
-      this.prepareSpatialAndRoomForPose(
-        { mode: 'spatial3d', camera, sourcePosition: this.footstepSourcePosition.clone() },
-        true,
-      );
+      const pose: AudioSpatialPlaybackPose = {
+        mode: 'spatial3d',
+        camera,
+        sourcePosition: this.footstepSourcePosition.clone(),
+      };
       const shape = audioRemoteSoundShape(sound, mapFootstepSpeedToPlaybackRate(sound.strength));
-      this.softFootstep.play(shape.rate, gain * shape.level);
+      this.playFootstepSound(sound.kind === 'clang', pose, shape.rate, gain * shape.level);
     });
   }
 
@@ -297,7 +303,9 @@ export class ControllerAudioPlayback {
 
   /**
    * Plays a soft footstep at the planted foot with room reverb rules matching
-   * other editor SFX.
+   * other editor SFX. With gravity boots the own clang is heard from the
+   * listener instead (the feet are right below the ears, where a panner would
+   * swing each step to one ear), still in the room around the foot.
    */
   private playPlayerFootstepIfRaised(): void {
     if (!notificationFrameEvents.hasPlayerFootstepSnapshot()) {
@@ -311,9 +319,38 @@ export class ControllerAudioPlayback {
       notificationFrameEvents.getPlayerFootstepWorldYSnapshot(),
       notificationFrameEvents.getPlayerFootstepWorldZSnapshot(),
     );
-    this.prepareSpatialAndRoomForPose(this.resolveFootstepPlaybackPose(this.footstepSourcePosition), true);
+    const pose = this.resolveFootstepPlaybackPose(this.footstepSourcePosition);
     const speed = notificationFrameEvents.getPlayerFootstepSpeedSnapshot();
-    this.softFootstep.play(mapFootstepSpeedToPlaybackRate(speed));
+    const rate = mapFootstepSpeedToPlaybackRate(speed);
+    if (!notificationFrameEvents.getPlayerFootstepMetalSnapshot()) return this.playFootstepSound(false, pose, rate);
+    this.metalFootstep.playAtListener(rate, 1, pose);
+  }
+
+  /**
+   * Plays one foot plant. The soft footstep is short and uses the shared
+   * panner. A metal clang rings for half a second, so it gets its own pooled
+   * voice (panner and reverb send) placed once; moving the shared panner for
+   * the next sound would zipper its ring. Both are heard through walls and
+   * openings.
+   *
+   * @param metal True for the metal clang (gravity boots, gloves).
+   * @param pose Where the foot plant is heard from.
+   * @param rate Pitch scale.
+   * @param gain Level scale, or undefined for the default.
+   */
+  private playFootstepSound(
+    metal: boolean,
+    pose: AudioSpatialPlaybackPose,
+    rate: number,
+    gain: number | undefined = undefined,
+  ): void {
+    if (metal) {
+      this.metalFootstep.play(rate, gain ?? 1, pose);
+      return;
+    }
+    this.prepareSpatialAndRoomForPose(pose, true);
+    if (gain === undefined) this.softFootstep.play(rate);
+    else this.softFootstep.play(rate, gain);
   }
 }
 

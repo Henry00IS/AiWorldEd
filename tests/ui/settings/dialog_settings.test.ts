@@ -180,6 +180,29 @@ describe('SettingsDialog', () => {
     expect(clipInput.value).toBe('Enter');
   });
 
+  it('should rebind the play gear key by physical position, ignoring modifiers and the produced character', () => {
+    dialog.show();
+    dialog.showTab('keyboard');
+    const content = dialog.getContentElement();
+    const titles = Array.from(content.querySelectorAll('.settings-dialog-category-title')).map((element) =>
+      (element.textContent || '').trim(),
+    );
+    const gearInput = () =>
+      content.querySelector('[data-settings-field="keyboard-shortcut-play_gear"]') as HTMLInputElement;
+    expect(titles).toContain('Play Mode');
+    expect(gearInput().value).toBe('Q');
+    gearInput().dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyA', key: 'q', shiftKey: true, ctrlKey: true, bubbles: true }),
+    );
+    expect(store.getKeyboardShortcutSettings().play_gear).toEqual({
+      code: 'KeyA',
+      ctrl: false,
+      shift: false,
+      alt: false,
+      meta: false,
+    });
+  });
+
   it('should show fixed reminders for UV smear and 3D fly navigation keys', () => {
     dialog.show();
     dialog.showTab('keyboard');
@@ -217,6 +240,16 @@ describe('SettingsDialog', () => {
       { id: 'keyboard-reminder-fly-left-right', value: 'A / D', readOnly: true },
       { id: 'keyboard-reminder-fly-down-up', value: 'Q / E', readOnly: true },
       { id: 'keyboard-reminder-fly-speed-boost', value: 'Shift', readOnly: true },
+      { id: 'keyboard-reminder-path-add', value: 'E', readOnly: true },
+      { id: 'keyboard-reminder-path-subdivide', value: 'K', readOnly: true },
+      { id: 'keyboard-reminder-path-delete', value: 'Del', readOnly: true },
+      { id: 'keyboard-reminder-path-kinds', value: 'Shift+1 … Shift+5', readOnly: true },
+      { id: 'keyboard-reminder-path-closed', value: 'C', readOnly: true },
+      { id: 'keyboard-reminder-path-reverse', value: 'Shift+R', readOnly: true },
+      { id: 'keyboard-reminder-path-twist', value: '[ / ]', readOnly: true },
+      { id: 'keyboard-reminder-path-twist-fine', value: 'Shift+[ / Shift+]', readOnly: true },
+      { id: 'keyboard-reminder-path-twist-reset', value: 'Alt+T', readOnly: true },
+      { id: 'keyboard-reminder-path-select-all', value: 'Ctrl+A / Alt+A', readOnly: true },
     ]);
   });
 

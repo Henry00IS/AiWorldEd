@@ -1,5 +1,7 @@
 import {
   PATH_ASSET_SEGMENT_KINDS,
+  PATH_ASSET_TILT_LIMIT,
+  pathAssetTilt,
   type PathAsset,
   type PathAssetPoint,
   type PathAssetSegment,
@@ -11,6 +13,7 @@ import {
   pathAssetSegmentKindSet,
   pathAssetSegmentSet,
 } from '@/path/model/path_asset_edit.js';
+import { pathAssetTiltsSet } from '@/path/model/path_asset_tools.js';
 import { InputSelect } from '@/ui/input/input_select.js';
 import { inputNumericCreateUvField } from '@/ui/input/input_numeric_uv_field.js';
 import {
@@ -38,11 +41,11 @@ export const PATH_POINT_PANEL_NONE: PathPointPanelSelection = { points: [], segm
 
 /**
  * The selected points or stretches of a path in the inspector. Points show
- * their position, one row per axis, and Delete; stretches, or else the ones
- * leaving the selected points, show their kind and settings. With several
- * selected, a field shows the value they share, or is blank, and a typed value
- * goes to all of them. Nothing shows while nothing is selected; points and
- * stretches are picked in the scene.
+ * their position, one row per axis, their twist, and Delete; stretches, or else
+ * the ones leaving the selected points, show their kind and settings. With
+ * several selected, a field shows the value they share, or is blank, and a
+ * typed value goes to all of them. Nothing shows while nothing is selected;
+ * points and stretches are picked in the scene.
  */
 export class PathPointPanel {
   /** Panel element. */
@@ -108,7 +111,30 @@ export class PathPointPanel {
     const remove = removed
       ? [modifierStackUiTextButton(label, 'Remove the selected points', () => this.onCommit(removed))]
       : [];
-    return [modifierStackUiCaption(caption), ...axes, ...remove];
+    return [modifierStackUiCaption(caption), ...axes, this.twistRow(path, points), ...remove];
+  }
+
+  /**
+   * Builds the Twist row of the selected points: the twist they share, or
+   * blank; a typed twist goes to all of them, kept within the limit.
+   *
+   * @param path Path.
+   * @param points Selected point indices.
+   * @returns Row.
+   */
+  private twistRow(path: PathAsset, points: readonly number[]): HTMLElement {
+    const field = inputNumericCreateUvField(15, 'Twist');
+    field.setSharedValues(
+      points.map((index) => pathAssetTilt(path, index)),
+      1,
+    );
+    field.bindCommit(() => {
+      const typed = field.parseNumberOrNull();
+      if (typed !== null && Number.isFinite(typed)) this.onCommit(pathAssetTiltsSet(path, points, typed));
+    });
+    const limit = PATH_ASSET_TILT_LIMIT;
+    const hint = `How far whatever follows the path turns about it here, in degrees counter-clockwise; up to ${limit}° either way`;
+    return modifierStackUiRow('Twist', field.getElement(), hint);
   }
 
   /**

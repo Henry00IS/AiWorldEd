@@ -6,6 +6,23 @@ import type { ModifierStackSlider } from '@/modifier/stack/widgets/modifier_stac
 import type { ModifierStackDraw } from '@/modifier/stack/widgets/modifier_stack_draw_record.js';
 import type { ModifierStackButton } from '@/modifier/stack/widgets/modifier_stack_button_record.js';
 import type { ModifierStackAim } from '@/modifier/stack/widgets/modifier_stack_aim_record.js';
+import type { TransformModalAxis } from '@/transform/modal/transform_modal_axis.js';
+
+/** One pointer sample of a point drag that may land on scene geometry. */
+export interface GeneratorEditSnapSample {
+  /** Pane under the pointer. */
+  pane: EditorViewportPickContext;
+  /** Pointer client X. */
+  clientX: number;
+  /** Pointer client Y. */
+  clientY: number;
+  /** World point being placed, as it was when the drag started. */
+  source: Vector3;
+  /** Axis lock of the drag. */
+  axis: TransformModalAxis;
+  /** True while Shift is held, which turns snapping the other way. */
+  invert: boolean;
+}
 
 /**
  * What the Edit button and the Generator tool need from the scene: the selected
@@ -31,12 +48,23 @@ export interface GeneratorEditHost {
   /**
    * Selects the nearest object with an edit mode under a client point; anything
    * else under the point is ignored, so a click never selects an ordinary
-   * object.
+   * object. While a Path object is edited, the nearest other object of any kind
+   * is selected, so clicking anything else leaves its path tools.
    *
    * @param clientX Pointer client X.
    * @param clientY Pointer client Y.
    */
   pickEditable(clientX: number, clientY: number): void;
+
+  /**
+   * Returns whether another object lies under a client point, not the object
+   * being edited or something inside it.
+   *
+   * @param clientX Pointer client X.
+   * @param clientY Pointer client Y.
+   * @returns True when another object is under the point.
+   */
+  hitsOther(clientX: number, clientY: number): boolean;
 
   /**
    * Hides or restores the transform gizmos and bounds rulers, and shows the
@@ -61,6 +89,21 @@ export interface GeneratorEditHost {
    * @returns Paths; empty without a selected object with an edit mode.
    */
   paths(): ModifierStackPath[];
+
+  /**
+   * Returns whether the selected object is a Path object, which is nothing but
+   * its path, so its path tools show without picking a point first.
+   *
+   * @returns True for a Path object.
+   */
+  pathOnly(): boolean;
+  /**
+   * Returns how many times the user has picked objects, by a click in a pane or
+   * on a row of the Outliner, whether or not the selection changed.
+   *
+   * @returns Pick count.
+   */
+  picks(): number;
   /**
    * Returns the Debug drawings of the one selected object, with or without an
    * edit mode.
@@ -117,6 +160,19 @@ export interface GeneratorEditHost {
   snapAngle(degrees: number, invert: boolean): number;
 
   /**
+   * Returns where a dragged point lands on the vertex, edge or face under the
+   * pointer, as the move gizmo snaps, kept on the locked axis. The edited
+   * object itself is never a target.
+   *
+   * @param sample Pointer sample.
+   * @returns World point, or null when nothing is in reach or snapping is off.
+   */
+  snapPoint(sample: GeneratorEditSnapSample): Vector3 | null;
+
+  /** Ends a point drag's snapping and hides its marker. */
+  snapEnd(): void;
+
+  /**
    * Returns the rotation of the X, Y and Z axis locks, as the transform gizmo
    * orients its axes: the workspace grid in Global space, the edited object in
    * Local space.
@@ -151,4 +207,13 @@ export interface GeneratorEditHost {
 
   /** Takes back everything the change wrote. */
   changeCancel(): void;
+
+  /**
+   * Returns whether a change such as a drag has written live steps that are not
+   * yet kept or taken back. Online, such a change holds the object for the
+   * user, as a gizmo drag does.
+   *
+   * @returns True while a change runs.
+   */
+  changing(): boolean;
 }

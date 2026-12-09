@@ -280,4 +280,27 @@ describe('SelectionManager', () => {
     expect(callbackCount).toBe(1);
     expect(manager.rebindSelectionToScene(world)).toBe(false);
   });
+
+  it('counts each pick of a click, even of what is already selected, but no other change', () => {
+    expect(manager.pickCount()).toBe(0);
+    manager.selectFromClick(meshA, false, false);
+    manager.selectFromClick(meshA, false, false);
+    expect(manager.pickCount()).toBe(2);
+    manager.selectFromClick(meshB, true, false);
+    manager.selectFromClick(meshB, false, true);
+    expect(manager.pickCount()).toBe(4);
+    manager.setSelection([meshC]);
+    manager.selectObject(meshA);
+    manager.clearSelection();
+    expect(manager.pickCount()).toBe(4);
+    manager.pickNote();
+    expect(manager.pickCount()).toBe(5);
+  });
+
+  it('counts no pick of a click the change lock refuses', () => {
+    manager.selectObject(meshA);
+    manager.setSelectionChangeLockGuard(() => true);
+    manager.selectFromClick(meshB, false, false);
+    expect(manager.pickCount()).toBe(0);
+  });
 });

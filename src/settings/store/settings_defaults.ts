@@ -55,6 +55,7 @@ export function createDefaultKeyboardShortcutSettings(): KeyboardShortcutSetting
     ...createDefaultEditFileShortcuts(),
     ...createDefaultNavigationShortcuts(),
     ...createDefaultShadingSnapClipShortcuts(),
+    ...createDefaultPlayShortcuts(),
   };
 }
 
@@ -181,6 +182,16 @@ function createDefaultShadingSnapClipShortcuts(): Pick<
     clip_commit: createShortcut('Enter'),
     clip_split: createShortcut('KeyX'),
   };
+}
+
+/**
+ * Default play mode shortcuts. The gear key is a physical key position (the key
+ * left of W on every layout), so it is matched by KeyboardEvent.code.
+ *
+ * @returns Partial keyboard shortcut settings.
+ */
+function createDefaultPlayShortcuts(): Pick<KeyboardShortcutSettings, 'play_gear'> {
+  return { play_gear: createShortcut('KeyQ') };
 }
 
 /**

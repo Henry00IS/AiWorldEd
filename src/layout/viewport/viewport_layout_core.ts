@@ -74,6 +74,7 @@ import { DialogAbout } from '@/ui/about/dialog_about.js';
 import { DialogSettings } from '@/ui/settings/dialog_settings.js';
 import { onUiThemeChromeRefresh } from '@/ui/theme/theme_ui_refresh.js';
 import { EditorSettingsStore } from '@/settings/store/editor_settings_store.js';
+import { createDefaultKeyboardShortcutSettings } from '@/settings/store/settings_defaults.js';
 import { SettingsApplicator } from '@/settings/store/settings_applicator.js';
 import { createLayoutCoreSystems } from '@/layout/setup/layout_core_bootstrap.js';
 import {
@@ -93,6 +94,7 @@ import { SolidModelPanel } from '@/solid/ui/panel/solid_model_panel.js';
 import { SolidModelController } from '@/solid/controller/solid_model_controller.js';
 import { setupSolidModelLayout } from '@/solid/layout/solid_model_layout_setup.js';
 import { setupPlayerLayout } from '@/player/player_layout_setup.js';
+import { PLAYER_PLAY_GEAR_KEY_DEFAULT } from '@/player/tool/player_play_gear_key.js';
 import { applyPlayModeEditorChrome } from '@/layout/setup/layout_play_mode_chrome.js';
 import type { PlayerSystem } from '@/player/player_system.js';
 import { setupLayoutAi } from '@/layout/setup/layout_ai_setup.js';
@@ -1039,7 +1041,10 @@ export abstract class ViewportLayoutCore {
         this.updateGizmoPivot();
       },
       registerClipTool: (placement, handler) => {
-        this.toolEditorSystem?.registerClipTool(placement, handler);
+        const clipTool = this.toolEditorSystem?.registerClipTool(placement, handler);
+        clipTool?.setShortcutSettingsProvider(
+          () => this.settingsStore?.getKeyboardShortcutSettings() ?? createDefaultKeyboardShortcutSettings(),
+        );
       },
       onEnterEditMode: () => this.editModeCoordinator?.enterFromObjectSelection() === true,
       onExitEditMode: () => {
@@ -1301,6 +1306,8 @@ export abstract class ViewportLayoutCore {
       getPerspectiveViewports: () => this.collectPerspectiveViewports(),
       getInteractiveViewports: () => this.getAllInteractiveViewports(),
       showStatusMessage: (message) => this.showStatusMessage(message),
+      getGearKeyCode: () =>
+        this.settingsStore?.getKeyboardShortcutSettings().play_gear.code ?? PLAYER_PLAY_GEAR_KEY_DEFAULT,
       helperAdd: (object) => this.sharedWorldScene.addHelper(object),
       helperRemove: (object) => this.sharedWorldScene.removeHelper(object),
       onPlayModeChanged: (isPlaying) => {

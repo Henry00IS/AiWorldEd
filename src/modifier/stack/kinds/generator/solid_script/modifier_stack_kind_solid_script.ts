@@ -9,7 +9,7 @@ import { modifierStackPathsRecord } from '@/modifier/stack/widgets/modifier_stac
 import {
   modifierStackScenePathsFollowed,
   modifierStackScenePathsKey,
-  modifierStackScenePathsLink,
+  modifierStackScenePathsLinkReported,
 } from '@/modifier/stack/kinds/generator/path/modifier_stack_scene_paths.js';
 import { modifierStackDrawsRecord } from '@/modifier/stack/widgets/modifier_stack_draw_record.js';
 import { modifierStackButtonsRecord } from '@/modifier/stack/widgets/modifier_stack_button_record.js';
@@ -415,16 +415,6 @@ export class ModifierStackKindSolidScript extends ModifierStackKindGeneratorBase
 }
 
 /**
- * Fills in the Path inputs that follow a Path object, as it lies around the
- * script origin at the box centre, and says which names no Path object has.
- *
- * @param context Evaluation context.
- * @param inputs Stored input values by name.
- * @param frame Matrix from frame coordinates to the world.
- * @param box Box in frame coordinates the script origin is centred in.
- * @returns Input values to run the script with.
- */
-/**
  * Includes Path inputs whose script declaration follows a scene Path object by
  * default, when the inspector has not stored an override for that input yet.
  *
@@ -445,6 +435,16 @@ function modifierStackSolidScriptScenePathInputs(
   return merged;
 }
 
+/**
+ * Fills in the Path inputs that follow a Path object, as it lies around the
+ * script origin at the box centre, and says which names no Path object has.
+ *
+ * @param context Evaluation context.
+ * @param inputs Stored input values by name.
+ * @param frame Matrix from frame coordinates to the world.
+ * @param box Box in frame coordinates the script origin is centred in.
+ * @returns Input values to run the script with.
+ */
 function modifierStackSolidScriptInputsLinked(
   context: ModifierStackContext,
   inputs: Record<string, string>,
@@ -453,10 +453,7 @@ function modifierStackSolidScriptInputsLinked(
 ): Record<string, string> {
   const centre = box.getCenter(new THREE.Vector3());
   const origin = frame.clone().multiply(new THREE.Matrix4().makeTranslation(centre.x, centre.y, centre.z));
-  const linked = modifierStackScenePathsLink(context.volume, inputs, origin);
-  if (linked.missing.length > 0)
-    context.report.error = `No Path object is named ${linked.missing.join(', ')}; its own path is used.`;
-  return linked.inputs;
+  return modifierStackScenePathsLinkReported(context, inputs, origin);
 }
 
 /**

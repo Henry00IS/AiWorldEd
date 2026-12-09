@@ -7,8 +7,9 @@ import {
 } from '@/path/model/path_asset.js';
 import { pathReferenceRead } from '@/path/model/path_reference.js';
 import { ModifierVolume, modifierVolumeSceneRoot } from '@/modifier/stack/modifier_volume.js';
+import type { ModifierStackContext } from '@/modifier/stack/evaluate/modifier_stack_context.js';
 import {
-  MODIFIER_STACK_PATH_KIND,
+  modifierStackIsPathObject,
   modifierStackPathObjectAsset,
   modifierStackPathObjectFrame,
 } from './modifier_stack_path_object.js';
@@ -36,11 +37,7 @@ export interface ModifierStackScenePathsLinked {
 export function modifierStackScenePathObjects(sceneRoot: THREE.Object3D): THREE.Object3D[] {
   const found: THREE.Object3D[] = [];
   sceneRoot.traverse((object) => {
-    if (
-      ModifierVolume.isGenerator(object) &&
-      ModifierVolume.read(object).modifiers[0]?.kind === MODIFIER_STACK_PATH_KIND
-    )
-      found.push(object);
+    if (modifierStackIsPathObject(object)) found.push(object);
   });
   return found;
 }
@@ -85,6 +82,26 @@ export function modifierStackScenePathsLink(
 }
 
 /**
+ * Fills in the Path inputs that follow a Path object, as it lies around an
+ * origin, and tells the step which names no Path object has.
+ *
+ * @param context Evaluation context of the step.
+ * @param inputs Stored input values by name.
+ * @param origin Matrix from the coordinates wanted to the world.
+ * @returns Input values with every followed path filled in.
+ */
+export function modifierStackScenePathsLinkReported(
+  context: ModifierStackContext,
+  inputs: Readonly<Record<string, string>>,
+  origin: THREE.Matrix4,
+): Record<string, string> {
+  const linked = modifierStackScenePathsLink(context.volume, inputs, origin);
+  if (linked.missing.length > 0)
+    context.report.error = `No Path object is named ${linked.missing.join(', ')}; its own path is used.`;
+  return linked.inputs;
+}
+
+/**
  * Returns text that changes whenever a Path object a script follows moves,
  * turns or changes its path, or appears or goes, for the evaluation cache.
  *
@@ -118,8 +135,8 @@ export function modifierStackScenePathsFollowed(inputs: Readonly<Record<string, 
 }
 
 /**
- * Returns a Path object's path in other coordinates: points move along, and
- * handle offsets and arc axes turn along.
+ * Returns a Path object's path in other coordinates: points move along, handle
+ * offsets and arc axes turn along, and twists stay.
  *
  * @param node Path object.
  * @param worldToTarget Matrix from the world to the coordinates wanted.
@@ -133,6 +150,7 @@ function modifierStackScenePathIn(node: THREE.Object3D, worldToTarget: THREE.Mat
     points: path.points.map((point) => modifierStackScenePathRound(new THREE.Vector3(...point).applyMatrix4(matrix))),
     segments: path.segments.map((segment) => modifierStackScenePathSegmentTurn(segment, turn)),
     closed: path.closed,
+    ...(path.tilts ? { tilts: path.tilts } : {}),
   };
 }
 

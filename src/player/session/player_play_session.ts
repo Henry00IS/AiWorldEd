@@ -32,6 +32,12 @@ import { PlayerKeyboardPlay } from '@/player/keyboard/player_keyboard_play.js';
 import { PLAYER_TOY_GRAPPLE, PLAYER_TOY_KEYBOARD, type PlayerToyKind } from '@/player/toy/player_toy_kind.js';
 import { PlayerGrapple, playerGrappleHand } from '@/player/grapple/player_grapple.js';
 import { PlayerGrappleCrosshair } from '@/player/grapple/player_grapple_crosshair.js';
+import { PlayerGravityGearSet } from '@/player/gravity/player_gravity_gear_set.js';
+import { PLAYER_GRAVITY_GEAR_LABELS } from '@/player/gravity/player_gravity_gear.js';
+import { playerGravityWireToPresence } from '@/player/gravity/player_gravity_wire.js';
+import type { PresenceGravity } from '@/collaboration/shared/presence_frame.js';
+import { keyboardCodeLayoutLabel } from '@/settings/keyboard/keyboard_layout_label.js';
+import { PLAYER_PLAY_GEAR_KEY_DEFAULT } from '@/player/tool/player_play_gear_key.js';
 
 /** Wheel travel that moves the toy picker by one slot (one mouse notch). */
 const PLAYER_PLAY_WHEEL_STEP = 100;
@@ -49,6 +55,8 @@ export interface PlayerPlaySessionHost {
   getPerspectiveViewports: () => readonly Viewport3D[];
   showStatusMessage: (message: string) => void;
   onPlayModeChanged?: (isPlaying: boolean) => void;
+  /** Physical KeyboardEvent.code of the gear key, shown on the toy picker. */
+  getGearKeyCode?: () => string;
 }
 
 /** Play-mode pose shared with collaborators. */
@@ -69,6 +77,8 @@ export interface PlayerPresencePose {
   running: boolean;
   /** Camera driven by play mode. */
   camera: THREE.PerspectiveCamera | null;
+  /** Gear, stance and gravity frame, left out in the default state. */
+  gravity?: PresenceGravity;
 }
 
 /** Orchestrates enter/exit/update for first- and third-person play mode. */
@@ -87,6 +97,8 @@ export class PlayerPlaySession {
   private hint: string | null = null;
   private readonly keyboard: PlayerKeyboardPlay;
   private readonly grapple: PlayerGrapple;
+  private readonly gear: PlayerGravityGearSet;
+  private readonly viewFeet = new THREE.Vector3();
   private crosshair: PlayerGrappleCrosshair | null = null;
   private readonly scratchHand = new THREE.Vector3();
   private wheelTravel: number;
@@ -114,6 +126,7 @@ export class PlayerPlaySession {
       missEnd ? host.ballSystem.grappleMiss(missEnd) : host.ballSystem.setGrapple(anchor),
     );
     this.body.setPull(this.grapple);
+    this.gear = new PlayerGravityGearSet(this.body);
     this.viewModel = null;
     this.pressedAt = null;
     this.carry = new PlayerBallCarry();
@@ -164,31 +177,47 @@ export class PlayerPlaySession {
    * @returns Velocity in meters per second.
    */
   private bodyVelocity(): THREE.Vector3 {
-    return this.body.copyHorizontalVelocityTo(new THREE.Vector3()).setY(this.body.getVerticalVelocity());
+    return this.body.copyVelocityTo(new THREE.Vector3());
   }
 
   /**
    * Returns the body pose shared with collaborators. While pushing a wall the
    * body faces it, so the hands land on it for the others too (in first person
-   * the facing otherwise follows the look).
+   * the facing otherwise follows the look). A held body (hanging, climbing)
+   * shares its own facing instead: the collision wall is stale then, and the
+   * others lean the drawn body along the facing, so around a ledge corner it
+   * must turn with the arc.
    *
    * @returns Pose, or null outside play mode.
    */
   getPresencePose(): PlayerPresencePose | null {
     if (!this.isActive) return null;
     const wallPushing = this.body.getIsWallPushing();
-    const wall = wallPushing ? this.body.copyWallNormalTo(this.presenceWallNormal) : null;
-    const facesWall = wall !== null && wall.x * wall.x + wall.z * wall.z > 1e-6;
+    const wall =
+      wallPushing && this.gear.getStance() === 'none' ? this.body.copyWallNormalTo(this.presenceWallNormal) : null;
+    const facesWall = wall !== null && wall.lengthSq() > 1e-6;
     return {
       feet: this.body.getFeetPosition(),
-      yawRadians: facesWall ? Math.atan2(-wall.x, -wall.z) : this.body.getFacingYawRadians(),
+      yawRadians: facesWall ? this.body.yawOf(wall.negate()) : this.body.getFacingYawRadians(),
       lookYawRadians: this.look.getYawRadians(),
       pitchRadians: this.look.getPitchRadians(),
       grounded: this.body.getIsGrounded(),
       wallPushing,
       running: this.body.getWantsRun(),
       camera: this.activeCamera,
+      ...this.presenceGravity(),
     };
+  }
+
+  /**
+   * Returns the gear, stance and gravity frame shared with collaborators.
+   *
+   * @returns The gravity part of the pose, empty in the default state.
+   */
+  private presenceGravity(): Pick<PlayerPresencePose, 'gravity'> {
+    const wire = { gear: this.gear.getGear(), stance: this.gear.getStance(), frame: this.look.frame.quaternion };
+    const gravity = playerGravityWireToPresence(wire);
+    return gravity ? { gravity } : {};
   }
 
   /**
@@ -251,7 +280,12 @@ export class PlayerPlaySession {
     this.host.ballSystem.setGrappling(false);
     this.selected = null;
     const element = viewport.getContentElement();
-    this.picker = new PlayerToyPicker(element.ownerDocument, null);
+    this.picker = new PlayerToyPicker(
+      element.ownerDocument,
+      null,
+      this.gear.getGear(),
+      keyboardCodeLayoutLabel(this.host.getGearKeyCode?.() ?? PLAYER_PLAY_GEAR_KEY_DEFAULT),
+    );
     this.picker.mount(element);
     this.crosshair = new PlayerGrappleCrosshair(element.ownerDocument);
     this.crosshair.mount(element);
@@ -388,14 +422,11 @@ export class PlayerPlaySession {
     this.host.collisionWorld.setFocus('player', [this.body.getFeetPosition()]);
     this.bodyUpdate(deltaSeconds);
     this.carry.record(this.body.copyHorizontalVelocityTo(new THREE.Vector3()), now / 1000);
-    const gun = this.selected === PLAYER_TOY_GRAPPLE;
-    this.avatar.setHeld(gun ? PLAYER_TOY_GRAPPLE : this.host.ballSystem.getHeld(), this.host.ballSystem.getOwnColor());
-    this.avatar.setHandTargets(this.keyboard.getHands());
-    this.avatar.setReach(this.grapple.getAnchor());
-    this.avatar.update(this.body, this.viewMode, deltaSeconds);
+    this.avatarUpdate(deltaSeconds);
     this.cameraApplier.apply(
       this.activeCamera,
-      this.body.getFeetPosition(),
+      this.viewFeet,
+      this.body.getUp(),
       this.look,
       this.viewMode,
       this.host.collisionWorld,
@@ -404,6 +435,26 @@ export class PlayerPlaySession {
     );
     this.viewModelUpdate(this.activeCamera, now, deltaSeconds);
     this.grappleUpdate(this.activeCamera, deltaSeconds);
+  }
+
+  /**
+   * Poses the own character in its gravity frame with the held toy, the hands,
+   * the gear and the stance.
+   *
+   * @param deltaSeconds Frame time.
+   */
+  private avatarUpdate(deltaSeconds: number): void {
+    const balls = this.host.ballSystem;
+    this.avatar.setHeld(
+      this.selected === PLAYER_TOY_GRAPPLE ? PLAYER_TOY_GRAPPLE : balls.getHeld(),
+      balls.getOwnColor(),
+    );
+    this.avatar.setHandTargets(this.keyboard.getHands());
+    this.avatar.setReach(this.grapple.getAnchor());
+    this.avatar.setGear(this.gear.getGear());
+    this.body.copyViewFeetTo(this.viewFeet);
+    const frame = this.look.frame.quaternion;
+    this.avatar.update(this.body, this.viewMode, deltaSeconds, this.viewFeet, frame, this.gear.getStance());
   }
 
   /**
@@ -476,15 +527,17 @@ export class PlayerPlaySession {
    * put down at once): in first person the arm winds back and keeps drawing
    * back while the button is held, in third person the hold is timed. With the
    * keyboard picked, a click puts it down or away; with the grapple beam picked
-   * it fires the beam.
+   * it fires the beam. While hanging from a ledge or climbing only the beam
+   * works, and hooking it lets go.
    */
   pressToy(): void {
-    if (this.isActive && this.selected === PLAYER_TOY_KEYBOARD) return this.keyboard.toggle(this.look);
     if (this.isActive && this.selected === PLAYER_TOY_GRAPPLE && this.activeCamera) {
       const [origin, forward] = this.viewRay(this.activeCamera);
-      this.grapple.press(origin, forward, performance.now() / 1000);
+      if (this.grapple.press(origin, forward, performance.now() / 1000)) this.gear.getStanceControl().letGo();
       return;
     }
+    if (this.isActive && this.gear.getStance() !== 'none') return this.host.showStatusMessage('Let Go To Use Toys');
+    if (this.isActive && this.selected === PLAYER_TOY_KEYBOARD) return this.keyboardToggle();
     const kind = this.host.ballSystem.getHeld();
     if (!this.isActive || kind === null) return;
     const now = performance.now() / 1000;
@@ -492,6 +545,35 @@ export class PlayerPlaySession {
     if (this.viewMode === 'first_person' && this.viewModel) this.viewModel.act(now, kind);
     else if (kind === 'soccer') this.throwToy(kind);
     else this.pressedAt = now;
+  }
+
+  /**
+   * Puts the keyboard down or away; it stands on level floors only, so it stays
+   * away while the player stands on a wall or a ceiling.
+   */
+  private keyboardToggle(): void {
+    if (this.keyboard.isPlaced() || this.look.frame.isUpright()) return this.keyboard.toggle(this.look);
+    this.host.showStatusMessage('Stand Upright To Place The Keyboard');
+  }
+
+  /**
+   * Puts on the next gear (gravity boots, then the wall climbing kit, then
+   * none) and names it.
+   */
+  cycleGear(): void {
+    if (!this.isActive) return;
+    const gear = this.gear.cycle();
+    this.picker?.setGear(gear);
+    this.host.showStatusMessage(PLAYER_GRAVITY_GEAR_LABELS[gear]);
+  }
+
+  /**
+   * Returns the worn gear and how the player holds on.
+   *
+   * @returns Gear set.
+   */
+  getGear(): PlayerGravityGearSet {
+    return this.gear;
   }
 
   /**
@@ -523,10 +605,9 @@ export class PlayerPlaySession {
    * @param power Throw speed factor.
    */
   private throwToy(kind: PhysicsToyKind, from?: THREE.Vector3, power = 1): void {
-    const eye = playerEyePositionFromFeet(this.body.getFeetPosition(), new THREE.Vector3());
+    const eye = playerEyePositionFromFeet(this.body.getFeetPosition(), new THREE.Vector3(), this.body.getUp());
     const forward = this.look.copyLookForwardTo(new THREE.Vector3());
-    const carried = this.carried.clone();
-    carried.y = this.body.getVerticalVelocity();
+    const carried = this.carried.clone().addScaledVector(this.body.getUp(), this.body.getVerticalVelocity());
     this.host.ballSystem.throwFrom(eye, forward, kind, from, power, carried);
   }
 
@@ -610,6 +691,8 @@ export class PlayerPlaySession {
    */
   private prepareSpawn(camera: THREE.PerspectiveCamera): void {
     const jumpHeld = this.host.inputManager.isKeyDown('Space');
+    this.look.frame.reset();
+    this.gear.reset();
     if (this.host.spawnState.copySpawnFeetPositionTo(this.scratchSpawn)) {
       const spawnYaw = this.host.spawnState.getSpawnYawRadians();
       this.body.resetAt(this.scratchSpawn, this.host.collisionWorld, jumpHeld, spawnYaw);

@@ -48,6 +48,7 @@ import { SOLID_SCRIPT_EXAMPLE_STAIRS } from './solid_script_examples_stairs.js';
 import { SOLID_SCRIPT_EXAMPLE_SPIRAL_STAIRCASE } from './solid_script_examples_showcase.js';
 import {
   SOLID_SCRIPT_EXAMPLE_LINEAR_ARRAY,
+  SOLID_SCRIPT_EXAMPLE_PATH_ARRAY,
   SOLID_SCRIPT_EXAMPLE_RADIAL_ARRAY,
   SOLID_SCRIPT_EXAMPLE_TRANSFORM_ARRAY,
   SOLID_SCRIPT_EXAMPLE_MIRROR,
@@ -312,6 +313,7 @@ export const SOLID_SCRIPT_EXAMPLES: readonly SolidScriptExample[] = solidScriptE
   solidScriptExampleModifier('mirror', 'Mirror', SOLID_SCRIPT_EXAMPLE_MIRROR),
   solidScriptExampleModifier('transform', 'Transform Array', SOLID_SCRIPT_EXAMPLE_TRANSFORM_ARRAY),
   solidScriptExampleModifier('radial', 'Radial Array', SOLID_SCRIPT_EXAMPLE_RADIAL_ARRAY),
+  solidScriptExampleModifier('pathArray', 'Path Array', SOLID_SCRIPT_EXAMPLE_PATH_ARRAY),
 ]);
 
 /**

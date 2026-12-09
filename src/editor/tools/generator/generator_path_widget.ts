@@ -1,8 +1,12 @@
+import * as THREE from 'three';
 import { Widget } from '@/editor/widgets/widget.js';
 import { WidgetScreenElements } from '@/editor/widgets/screen_button/widget_screen_elements.js';
+import { WidgetScreenCanvas } from '@/editor/widgets/screen_button/widget_screen_canvas.js';
+import { widgetScreenPass } from '@/editor/widgets/screen_button/widget_screen_rect.js';
 import type { EditorViewportPickContext } from '@/editor/window/editor_viewport_pick_context.js';
 import type { ModifierStackPath } from '@/modifier/stack/widgets/modifier_stack_path_record.js';
-import { pathAssetPointInsert, pathAssetPointsRemove } from '@/path/model/path_asset_edit.js';
+import { pathAssetPointInsert } from '@/path/model/path_asset_edit.js';
+import { pathEditDelete } from '@/path/edit/path_edit_actions.js';
 import {
   pathEditSelect,
   pathEditSelected,
@@ -28,7 +32,6 @@ import {
 } from './generator_path_geometry.js';
 import {
   generatorPathDraw,
-  generatorPathElementCreate,
   generatorPathHit,
   generatorPathPicked,
   type GeneratorPathTarget,
@@ -40,9 +43,34 @@ import {
   generatorPathMarqueeShow,
   type GeneratorPathGrab,
 } from './generator_path_grab.js';
+import { GeneratorPathDoubleClick, generatorPathInsertAt, generatorPathLinePart } from './generator_path_insert.js';
+import { generatorPathClickStays, generatorPathOutcomeApply } from './generator_path_target.js';
+import {
+  generatorPathTwistDraw,
+  generatorPathTwistHandles,
+  generatorPathTwistLabelCreate,
+  generatorPathTwistLabelsSpread,
+  type GeneratorPathTwistLayers,
+} from './generator_path_twist.js';
+import { GeneratorPathCoilLayer } from './generator_path_coil_layer.js';
+import { GeneratorPathTwistDrag } from './generator_path_twist_drag.js';
 
 /** Pointer travel in pixels below which a press and release is a still click. */
 const GENERATOR_PATH_STILL_PX = 2;
+
+/** Cursor over what can be dragged on a path, as over the aim arrows. */
+const GENERATOR_PATH_HOVER_CURSORS: Readonly<Partial<Record<string, string>>> = {
+  point: 'move',
+  handle: 'move',
+  twist: 'grab',
+};
+
+/** Cursor while dragging part of a path. */
+const GENERATOR_PATH_DRAG_CURSORS: Readonly<Partial<Record<string, string>>> = {
+  points: 'move',
+  handle: 'move',
+  twist: 'grabbing',
+};
 
 /** What a press decides at once; the rest of a grab follows from the pointer. */
 type GeneratorPathPress = Omit<GeneratorPathGrab, 'mode' | 'x' | 'y' | 'moved' | 'axis'>;
@@ -54,32 +82,102 @@ type GeneratorPathPress = Omit<GeneratorPathGrab, 'mode' | 'x' | 'y' | 'moved' |
  * Dragging a selected point moves every selected point together, and dragging a
  * handle of a shown stretch bends it, on the grid plane facing the camera; X, Y
  * or Z locks the drag to that world axis and Shift turns grid snapping the
- * other way. Each drag is one undo step. A still Ctrl click on empty space adds
- * a point after the last selected one, Delete removes the selected points, and
- * Escape takes back a drag or clears the selection.
+ * other way; a dragged point or handle lands on a vertex, edge or face under
+ * the pointer when snapping reaches one. Each drag is one undo step. A still
+ * Ctrl click on empty space adds a point after the last selected one, a double
+ * click on the line of a stretch adds a point there, Delete removes the
+ * selected points, and Escape takes back a drag or clears the selection.
  */
 export class GeneratorPathWidget extends Widget {
   /** Point and handle dots by pane and key. */
-  private readonly dots = new WidgetScreenElements((doc) => generatorPathElementCreate(doc, false));
+  private readonly dots = new WidgetScreenCanvas('5', 'pathDots');
   /** Line pieces by pane and key. */
-  private readonly lines = new WidgetScreenElements((doc) => generatorPathElementCreate(doc, true));
+  private readonly lines = new WidgetScreenCanvas('4', 'pathLines');
+  /** Turn labels of coils by pane and key. */
+  private readonly labels = new WidgetScreenElements(generatorPathTwistLabelCreate);
+  /** Coils round twisting stretches. */
+  private readonly coils = new GeneratorPathCoilLayer();
   /** Press in progress, or null. */
   private grab: GeneratorPathGrab | null = null;
   /** Box-select rectangle, once shown. */
   private marquee: HTMLElement | null = null;
+  /** Client point of the last press on a point, handle, line or added point. */
+  private claimed: { x: number; y: number } | null = null;
+  /** Twist drag in progress, or null. */
+  private twisting: GeneratorPathTwistDrag | null = null;
+  /** Tells a double click on the line of a stretch from two clicks. */
+  private readonly double = new GeneratorPathDoubleClick();
   /** Turns snapping over at once when Shift changes during a drag. */
   private readonly shift = new GeneratorShiftWatch(() => {
     if (this.grab?.moved) this.dragApply(this.grab);
   });
 
-  /** Draws every path of this frame and hides the rest. */
+  /** Draws every path of this frame, with its twist, and hides the rest. */
   override onRender(): void {
-    const host = this.host();
+    widgetScreenPass(() => this.draw(this.host()));
+  }
+
+  /**
+   * Draws every path of the edited object in every pane, with its twist, and
+   * the cursor over what can be dragged.
+   *
+   * @param host Edit host, or null outside the editor.
+   */
+  private draw(host: GeneratorEditHost | null): void {
     const shown = new Set<HTMLElement>();
+    this.dots.begin();
+    this.lines.begin();
+    const paths = host?.paths() ?? [];
     for (const pane of host?.panes() ?? [])
-      for (const path of host?.paths() ?? []) generatorPathDraw(this.dots, this.lines, pane, path, shown);
-    this.dots.hideOthers(shown);
-    this.lines.hideOthers(shown);
+      for (const path of paths) {
+        generatorPathDraw({ dots: this.dots, lines: this.lines }, pane, path);
+        generatorPathTwistDraw(this.twistLayers(), pane, path, shown);
+      }
+    generatorPathTwistLabelsSpread(shown);
+    this.hideOthers(shown);
+    if (host) this.cursorShow(host);
+  }
+
+  /**
+   * Shows the move cursor over a point or handle and a hand over a twist tip,
+   * and keeps it while one is dragged.
+   *
+   * @param host Edit host.
+   */
+  private cursorShow(host: GeneratorEditHost): void {
+    const editor = this.editor;
+    if (!editor) return;
+    const grab = this.grab;
+    if (grab) {
+      const cursor = grab.moved || grab.kind === 'twist' ? GENERATOR_PATH_DRAG_CURSORS[grab.kind] : undefined;
+      if (cursor) editor.setMouseCursor(cursor, grab.pane.pickElement);
+      return;
+    }
+    const hit = generatorPathHit(host, editor.lastPointerClientX, editor.lastPointerClientY, false);
+    const cursor = hit ? GENERATOR_PATH_HOVER_CURSORS[hit.kind] : undefined;
+    if (hit && cursor) editor.setMouseCursor(cursor, hit.pane.pickElement);
+  }
+
+  /**
+   * Returns the elements twists are drawn with.
+   *
+   * @returns Layers.
+   */
+  private twistLayers(): GeneratorPathTwistLayers {
+    return { dots: this.dots, lines: this.lines, labels: this.labels, coils: this.coils };
+  }
+
+  /**
+   * Ends the frame of the dot and line canvases and hides every label and coil
+   * not shown this frame.
+   *
+   * @param shown Elements shown this frame.
+   */
+  private hideOthers(shown: ReadonlySet<HTMLElement>): void {
+    this.dots.end();
+    this.lines.end();
+    this.labels.hideOthers(shown);
+    this.coils.hideOthers();
   }
 
   /**
@@ -96,6 +194,7 @@ export class GeneratorPathWidget extends Widget {
     const mode = generatorSelectMode(editor);
     const hit = generatorPathHit(host, x, y);
     const press = hit ? this.hitPress(hit, mode) : this.emptyPress(host, x, y, mode);
+    this.claimed = hit || press?.kind === 'add' ? { x, y } : null;
     if (!press) return;
     this.grab = { ...press, mode, x, y, moved: false, axis: TransformModalAxis.None };
     this.shift.start(editor, press.pane.pickElement.ownerDocument.defaultView);
@@ -128,8 +227,20 @@ export class GeneratorPathWidget extends Widget {
     if (button !== 0 || !grab || !host || !editor) return;
     this.grabStop();
     if (!grab.moved) this.click(host, grab);
-    else if (grab.kind === 'points' || grab.kind === 'handle') host.changeEnd();
+    else if (grab.kind === 'points' || grab.kind === 'handle' || grab.kind === 'twist') host.changeEnd();
     else if (grab.kind !== 'still') this.boxSelect(host, grab, editor.lastPointerClientX, editor.lastPointerClientY);
+  }
+
+  /**
+   * Returns whether a release ends a press on the path, so the tool does not
+   * also pick what lies under it.
+   *
+   * @param clientX Release client X.
+   * @param clientY Release client Y.
+   * @returns True after a press on a point, handle, line or a Ctrl click.
+   */
+  override claimsClickAt(clientX: number, clientY: number): boolean {
+    return this.claimed?.x === clientX && this.claimed.y === clientY;
   }
 
   /**
@@ -148,12 +259,31 @@ export class GeneratorPathWidget extends Widget {
     return (keyCode === 'Delete' || keyCode === 'Backspace') && host !== null && this.pointsRemove(host);
   }
 
+  /**
+   * Returns whether something on a path is being dragged or box selected.
+   *
+   * @returns True once a press has moved.
+   */
+  dragging(): boolean {
+    return this.grab?.moved === true;
+  }
+
+  /**
+   * Takes back a press in progress, keeping the selection.
+   *
+   * @returns True when a press was running.
+   */
+  pressCancel(): boolean {
+    return this.grab !== null && this.escape(this.host());
+  }
+
   /** Takes back a drag and hides the paths when the tool is left. */
   override onDeactivate(): void {
     this.escape(this.host());
     pathEditSelect(null);
-    this.dots.hideOthers(new Set());
-    this.lines.hideOthers(new Set());
+    this.dots.begin();
+    this.lines.begin();
+    this.hideOthers(new Set());
     super.onDeactivate();
   }
 
@@ -168,9 +298,10 @@ export class GeneratorPathWidget extends Widget {
   private hitPress(hit: GeneratorPathTarget, mode: PathEditSelectMode): GeneratorPathPress {
     const base = { ...hit, kind: 'still' as const, points: [], collapse: false };
     if (hit.kind === 'handle') return { ...base, kind: 'handle' };
+    if (hit.kind === 'twist') return this.twistPress(hit, base);
     if (hit.kind === 'segment') {
       this.select(hit.path, { points: [], segments: [hit.point] }, mode);
-      return base;
+      return { ...base, kind: 'line' };
     }
     const current = pathEditSelected();
     const kept = mode === 'replace' && current && this.holds(current, hit.path, hit.point) ? current : null;
@@ -209,38 +340,109 @@ export class GeneratorPathWidget extends Widget {
   }
 
   /**
-   * Moves the grabbed points or handle to the pointer: on the grid plane
-   * through the grabbed one, or along the locked world axis.
+   * Moves the grabbed points or handle to the pointer: onto the vertex, edge or
+   * face under it when one is in reach, else on the grid plane through the
+   * grabbed one, or along the locked axis.
    *
    * @param grab Point or handle drag.
    */
   private dragApply(grab: GeneratorPathGrab): void {
     const host = this.host();
-    const editor = this.editor;
-    if (!host || !editor || !grab.path || (grab.kind !== 'points' && grab.kind !== 'handle')) return;
-    const { lastPointerClientX: x, lastPointerClientY: y } = editor;
-    const snap = (value: number): number => host.snapDistance(value, generatorShiftHeld(editor));
-    const axis = generatorAxisIndex(grab.axis);
-    const world =
-      axis === null
-        ? generatorPathPlanePoint(grab.pane, x, y, grab.anchor, snap)
-        : generatorPathAxisPoint(grab.pane, x, y, grab.anchor, generatorAxisUnit(axis, host.axisOrientation()), snap);
+    if (host && this.twisting && grab.kind === 'twist') return this.twistApply(host, this.twisting);
+    if (!host || !this.editor || !grab.path || (grab.kind !== 'points' && grab.kind !== 'handle')) return;
+    const world = this.pointerWorld(host, grab.pane, grab.anchor, grab.axis);
     const moved = world ? generatorPathDragged(grab, world) : null;
     if (moved) host.pathWrite(grab.path, moved);
   }
 
   /**
+   * Starts a twist of the selected points by the tip of a point's up line.
+   *
+   * @param hit Tip pressed.
+   * @param base Press without a drag.
+   * @returns Press.
+   */
+  private twistPress(hit: GeneratorPathTarget, base: GeneratorPathPress): GeneratorPathPress {
+    const line = generatorPathTwistHandles(hit.path).find((each) => each.point === hit.point);
+    const points = generatorPathPicked(this.host()!)?.selection.points ?? [hit.point];
+    const press = new THREE.Vector2(this.editor!.lastPointerClientX, this.editor!.lastPointerClientY);
+    if (!line) return base;
+    this.twisting = new GeneratorPathTwistDrag(hit.path, points, line, hit.pane, press);
+    return { ...base, kind: 'twist', points };
+  }
+
+  /**
+   * Twists the grabbed points as far as the pointer went round, snapped by the
+   * rotation step.
+   *
+   * @param host Edit host.
+   * @param twisting Twist drag.
+   */
+  private twistApply(host: GeneratorEditHost, twisting: GeneratorPathTwistDrag): void {
+    const editor = this.editor!;
+    const invert = generatorShiftHeld(editor);
+    const pointer = new THREE.Vector2(editor.lastPointerClientX, editor.lastPointerClientY);
+    host.pathWrite(
+      twisting.path,
+      twisting.follow(pointer, (degrees) => host.snapAngle(degrees, invert)),
+    );
+  }
+
+  /**
+   * Returns the world point under the pointer for a point placed from an
+   * anchor: on scene geometry in reach, else snapped to the grid on the plane
+   * facing the camera, or along a locked axis.
+   *
+   * @param host Edit host.
+   * @param pane Pane of the pointer.
+   * @param anchor World point being placed, as it was when the press started.
+   * @param lock Axis lock.
+   * @returns World point, or null when the pane looks along the plane or axis.
+   */
+  private pointerWorld(
+    host: GeneratorEditHost,
+    pane: EditorViewportPickContext,
+    anchor: THREE.Vector3,
+    lock: TransformModalAxis,
+  ): THREE.Vector3 | null {
+    const editor = this.editor!;
+    const { lastPointerClientX: x, lastPointerClientY: y } = editor;
+    const invert = generatorShiftHeld(editor);
+    const snapped = host.snapPoint({ pane, clientX: x, clientY: y, source: anchor, axis: lock, invert });
+    if (snapped) return snapped;
+    const snap = (value: number): number => host.snapDistance(value, invert);
+    const axis = generatorAxisIndex(lock);
+    if (axis === null) return generatorPathPlanePoint(pane, x, y, anchor, snap);
+    return generatorPathAxisPoint(pane, x, y, anchor, generatorAxisUnit(axis, host.axisOrientation()), snap);
+  }
+
+  /**
    * Finishes a still click: a Ctrl click on empty space adds a point, a click
-   * on empty space clears the selection, and a click on a point of a larger
-   * selection selects only that point.
+   * on empty space clears the selection and picks what lies under it, a click
+   * on a point of a larger selection selects only that point, and a double
+   * click on the line of a stretch adds a point there.
    *
    * @param host Edit host.
    * @param grab Still press.
    */
   private click(host: GeneratorEditHost, grab: GeneratorPathGrab): void {
-    if (grab.kind === 'add') this.pointAdd(host, grab);
-    else if (grab.kind === 'marquee' && grab.mode === 'replace') pathEditSelect(null);
+    if (grab.kind === 'line') this.lineClick(host, grab);
+    else if (grab.kind === 'add') this.pointAdd(host, grab);
+    else if (grab.kind === 'marquee' && grab.mode === 'replace') this.emptyClick(host, grab);
     else if (grab.collapse && grab.path) this.select(grab.path, { points: [grab.point], segments: [] }, 'replace');
+  }
+
+  /**
+   * Clears the selection after a still click on empty space, and selects what
+   * lies under it, as a click does outside the path.
+   *
+   * @param host Edit host.
+   * @param grab Still press.
+   */
+  private emptyClick(host: GeneratorEditHost, grab: GeneratorPathGrab): void {
+    if (generatorPathClickStays(host, grab.x, grab.y)) return;
+    pathEditSelect(null);
+    host.pickEditable(grab.x, grab.y);
   }
 
   /**
@@ -285,7 +487,8 @@ export class GeneratorPathWidget extends Widget {
   private escape(host: GeneratorEditHost | null): boolean {
     const grab = this.grab;
     if (grab) {
-      if (grab.moved && (grab.kind === 'points' || grab.kind === 'handle')) host?.changeCancel();
+      if (grab.moved && (grab.kind === 'points' || grab.kind === 'handle' || grab.kind === 'twist'))
+        host?.changeCancel();
       this.grabStop();
       return true;
     }
@@ -295,22 +498,37 @@ export class GeneratorPathWidget extends Widget {
   }
 
   /**
-   * Adds a point after the grabbed one at the grid point under a still Ctrl
-   * click, as one undo step, and selects it.
+   * Adds a point after the grabbed one under a still Ctrl click, on the scene
+   * geometry in reach or else at the grid point, as one undo step, and selects
+   * it.
    *
    * @param host Edit host.
    * @param grab Still Ctrl press.
    */
   private pointAdd(host: GeneratorEditHost, grab: GeneratorPathGrab): void {
-    const editor = this.editor;
     const path = grab.path;
-    if (!editor || !path) return;
-    const snap = (value: number): number => host.snapDistance(value, generatorShiftHeld(editor));
-    const world = generatorPathPlanePoint(grab.pane, grab.x, grab.y, grab.anchor, snap);
+    if (!this.editor || !path) return;
+    const world = this.pointerWorld(host, grab.pane, grab.anchor, TransformModalAxis.None);
+    host.snapEnd();
     if (!world) return;
     host.pathWrite(path, pathAssetPointInsert(path.path, grab.point, generatorPathScript(path, world)));
     host.changeEnd();
     pathEditSelect({ stepId: path.stepId, name: path.name, points: [grab.point + 1], segments: [] });
+  }
+
+  /**
+   * Adds a point where the line of a stretch is double clicked, keeping the
+   * shape, as one undo step, and selects it.
+   *
+   * @param host Edit host.
+   * @param grab Still press on the line.
+   */
+  private lineClick(host: GeneratorEditHost, grab: GeneratorPathGrab): void {
+    const path = grab.path;
+    const at = performance.now();
+    if (!path || !this.double.clicked({ key: path.key, stretch: grab.point, x: grab.x, y: grab.y, at })) return;
+    const part = generatorPathLinePart(path, grab.point, grab.pane, grab.x, grab.y);
+    generatorPathOutcomeApply(host, path, generatorPathInsertAt(path, grab.point, part));
   }
 
   /**
@@ -322,14 +540,10 @@ export class GeneratorPathWidget extends Widget {
    */
   private pointsRemove(host: GeneratorEditHost): boolean {
     const picked = generatorPathPicked(host);
-    const points = picked?.selection.points ?? [];
-    const removed = picked && points.length > 0 ? pathAssetPointsRemove(picked.path.path, points) : null;
-    if (!picked || !removed) return false;
-    host.pathWrite(picked.path, removed);
-    host.changeEnd();
-    const point = Math.min(points[0]!, removed.points.length - 1);
-    pathEditSelect({ stepId: picked.path.stepId, name: picked.path.name, points: [point], segments: [] });
-    return true;
+    return (
+      picked !== null &&
+      generatorPathOutcomeApply(host, picked.path, pathEditDelete(picked.path.path, picked.selection))
+    );
   }
 
   /**
@@ -362,12 +576,17 @@ export class GeneratorPathWidget extends Widget {
     return selection.stepId === path.stepId && selection.name === path.name && selection.points.includes(point);
   }
 
-  /** Forgets the press, hides the box select and gives the pointer back. */
+  /** Forgets the press, hides the box select and gives keys back to the tool. */
   private grabStop(): void {
     this.grab = null;
+    this.twisting = null;
+    this.host()?.snapEnd();
     this.shift.stop();
     if (this.marquee) this.marquee.hidden = true;
     this.clearWantsActiveLatch();
+    const editor = this.editor;
+    const tool = editor?.activeTool;
+    if (editor && tool && this.isActive) editor.trySwitchActiveEventReceiver(tool);
   }
 
   /**

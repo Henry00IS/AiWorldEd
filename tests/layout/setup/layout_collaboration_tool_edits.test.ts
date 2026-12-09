@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Tool } from '@/editor/tools/tool.js';
-import { layoutCollaborationToolEdits } from '@/layout/setup/layout_collaboration_host.js';
+import { GeneratorTool } from '@/editor/tools/generator/generator_tool.js';
+import {
+  layoutCollaborationGeneratorCancel,
+  layoutCollaborationGeneratorChanging,
+  layoutCollaborationToolEdits,
+} from '@/layout/setup/layout_collaboration_host.js';
 import type { PlayerPlaySession } from '@/player/session/player_play_session.js';
 import { PlayerPlayTool } from '@/player/tool/player_play_tool.js';
 
@@ -24,5 +29,33 @@ describe('layoutCollaborationToolEdits', () => {
     expect(play.changesScene()).toBe(false);
     expect(layoutCollaborationToolEdits(play)).toBe(false);
     expect(layoutCollaborationToolEdits(null)).toBe(false);
+  });
+});
+
+describe('layoutCollaborationGeneratorChanging', () => {
+  it('treats a running Generator tool change as an edit operation and gives it back on request', () => {
+    const tool = new GeneratorTool();
+    const changing = vi.spyOn(tool, 'changing').mockReturnValue(true);
+    const cancel = vi.spyOn(tool, 'cancelChange').mockReturnValue(true);
+    expect(layoutCollaborationGeneratorChanging(tool)).toBe(true);
+    expect(layoutCollaborationGeneratorCancel(tool)).toBe(true);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    changing.mockReturnValue(false);
+    cancel.mockReturnValue(false);
+    expect(layoutCollaborationGeneratorChanging(tool)).toBe(false);
+    expect(layoutCollaborationGeneratorCancel(tool)).toBe(false);
+  });
+
+  it('ignores other tools and no tool', () => {
+    expect(layoutCollaborationGeneratorChanging(new EditTool())).toBe(false);
+    expect(layoutCollaborationGeneratorCancel(new EditTool())).toBe(false);
+    expect(layoutCollaborationGeneratorChanging(null)).toBe(false);
+    expect(layoutCollaborationGeneratorCancel(null)).toBe(false);
+  });
+
+  it('is idle for a Generator tool outside the editor', () => {
+    const tool = new GeneratorTool();
+    expect(layoutCollaborationGeneratorChanging(tool)).toBe(false);
+    expect(layoutCollaborationGeneratorCancel(tool)).toBe(false);
   });
 });

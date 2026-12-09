@@ -24,9 +24,10 @@ describe('PlayerCharacterAvatar footstep audio', () => {
     const avatar = new PlayerCharacterAvatar(layerOn(worldRoot));
     avatar.attach();
     const body = createWalkingBody();
+    const upright = new THREE.Quaternion();
     let plants = 0;
     for (let step = 0; step < 180; step++) {
-      avatar.update(body, 'first_person', 1 / 60);
+      avatar.update(body, 'first_person', 1 / 60, body.getFeetPosition(), upright, 'none');
       notificationFrameEvents.beginFrame();
       if (notificationFrameEvents.hasPlayerFootstepSnapshot()) {
         plants += 1;
