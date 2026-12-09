@@ -353,7 +353,7 @@ describe('PlayerPlaySession toys and keyboard', () => {
     const play = playEnter();
     expect(play.shown.at(-1)).toContain('1-6 or wheel pick toy');
     play.session.toggleViewMode();
-    expect(play.shown.at(-1)).toBe('Third-person — ESC exit, LMB throw, 1-6 pick toy, RMB first-person');
+    expect(play.shown.at(-1)).toBe('Third-person — ESC exit, LMB throw, 1-6 pick toy, Q next gear, RMB first-person');
     play.tool.onKeyDown('Digit5');
     click(play);
     frames(play, 1);

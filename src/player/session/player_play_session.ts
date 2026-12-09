@@ -641,6 +641,7 @@ export class PlayerPlaySession {
       this.keyboard.isPlaced() ? instrument : null,
       this.keyboard.octave(),
       this.selected === PLAYER_TOY_GRAPPLE,
+      keyboardCodeLayoutLabel(this.host.getGearKeyCode?.() ?? PLAYER_PLAY_GEAR_KEY_DEFAULT),
     );
     if (hint === this.hint) return;
     this.hint = hint;

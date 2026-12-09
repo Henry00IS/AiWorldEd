@@ -22,10 +22,27 @@ describe('playerPlayHint', () => {
 
   it('names the grapple controls while the beam is picked', () => {
     expect(playerPlayHint('first_person', null, 0, true)).toBe(
-      'Play mode — ESC exit, hold LMB grapple, let go to fly, 1-6 or wheel pick toy, RMB third-person',
+      'Play mode — ESC exit, hold LMB grapple, let go to fly, 1-6 or wheel pick toy, Q next gear, RMB third-person',
     );
     expect(playerPlayHint('third_person', null, 0, true)).toBe(
-      'Third-person — ESC exit, hold LMB grapple, let go to fly, 1-6 pick toy, RMB first-person',
+      'Third-person — ESC exit, hold LMB grapple, let go to fly, 1-6 pick toy, Q next gear, RMB first-person',
     );
+  });
+});
+
+describe('playerPlayHint gear key', () => {
+  it('names the default gear key Q in first person and third person', () => {
+    expect(playerPlayHint('first_person', null)).toContain('Q next gear');
+    expect(playerPlayHint('third_person', null)).toContain('Q next gear');
+  });
+
+  it('names the configured gear key when it is rebound', () => {
+    expect(playerPlayHint('first_person', null, 0, false, 'G')).toContain('G next gear');
+    expect(playerPlayHint('first_person', null, 0, false, 'G')).not.toContain('Q next gear');
+  });
+
+  it('leaves out the gear key while the keyboard is out, since those keys play notes', () => {
+    expect(playerPlayHint('first_person', 'Sine')).not.toContain('gear');
+    expect(playerPlayHint('third_person', 'Sine')).not.toContain('gear');
   });
 });
