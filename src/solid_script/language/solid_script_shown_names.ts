@@ -49,7 +49,14 @@ export interface SolidScriptMemberForm<P extends string = string, T extends stri
   plural: P;
   /** Kind it gives on one value, such as Vector. */
   type: T;
+  /** How a Set block writes this member, when a line may set it. */
+  write?: SolidScriptMemberWriteKind | undefined;
+  /** Why a Set block cannot set this member, when it can only be read. */
+  readOnly?: string | undefined;
 }
+
+/** How a Set block writes a member: the write that carries it out. */
+export type SolidScriptMemberWriteKind = 'position' | 'mode' | 'uvs' | 'uv' | 'data' | 'component';
 
 /**
  * Declares the list name of a member and the kind it gives on one value.
@@ -62,9 +69,15 @@ export interface SolidScriptMemberForm<P extends string = string, T extends stri
 export function solidScriptMemberForm<P extends string, T extends string>(
   plural: P & SolidScriptPascalCase<P>,
   type: T,
+  set: SolidScriptMemberSet | Record<string, never> = {},
 ): SolidScriptMemberForm<P, T> {
-  return { plural, type };
+  return { plural, type, ...set };
 }
+
+/** Whether a Set block may write a member, or why it can only be read. */
+export type SolidScriptMemberSet =
+  | { readonly write: SolidScriptMemberWriteKind; readonly readOnly?: undefined }
+  | { readonly readOnly: string; readonly write?: undefined };
 
 /** One PascalCase identifier, such as X or Length. */
 export const SOLID_SCRIPT_PASCAL_IDENT = /^[A-Z][A-Za-z0-9]*$/;

@@ -1,4 +1,10 @@
 import { solidScriptNameIsSystem } from '@/solid_script/language/solid_script_name_key.js';
+import {
+  solidScriptSystemOwnerHoldsElements,
+  solidScriptSystemSettableList,
+  solidScriptMemberSetState,
+  solidScriptSystemSettableValues,
+} from '@/solid_script/language/solid_script_member_writes.js';
 import { solidScriptSuggestionDictionary } from './solid_script_suggestion_keys.js';
 import { solidScriptSuggestionBrackets, solidScriptSuggestionContext } from './solid_script_suggestion_context.js';
 
@@ -32,10 +38,7 @@ import {
   solidScriptSentenceLead,
   solidScriptSentenceTyped,
 } from '@/solid_script/language/solid_script_sentence.js';
-import {
-  SOLID_SCRIPT_SYSTEM_VALUES,
-  solidScriptNameDotProblem,
-} from '@/solid_script/language/solid_script_name_rules.js';
+import { solidScriptNameDotProblem } from '@/solid_script/language/solid_script_name_rules.js';
 import {
   SOLID_SCRIPT_MEMBER_TYPES,
   solidScriptMemberNames,
@@ -504,18 +507,6 @@ function solidScriptSuggestionMemberGives(type: string, name: string): string | 
 }
 
 /**
- * Tells whether a kind holds brushes, faces, edges or corners, alone or as a
- * list, whose values under .Data a line can set.
- *
- * @param type Kind, such as Face or Edge List.
- * @returns True for such a kind.
- */
-function solidScriptSuggestionPathElement(type: string | null): boolean {
-  const item = type?.replace(/ List$/, '') ?? '';
-  return solidScriptMemberType(item, 'Data') !== null;
-}
-
-/**
  * Lists, for a field holding a whole path a Set writes, the members after the
  * last dot that lead to a value a line can set: Data and the members that give
  * brushes, faces, edges or corners, .X, .Y and .Z of a vector variable, or the
@@ -530,7 +521,13 @@ function solidScriptSuggestionPathElement(type: string | null): boolean {
 function solidScriptSuggestionPaths(prefix: string, scope: SolidScriptSuggestionScope): SolidScriptSuggestion[] | null {
   const dot = prefix.lastIndexOf('.');
   if (dot < 0) return null;
-  if (solidScriptNameIsSystem(prefix) && !/^\$selected\./i.test(prefix)) return null;
+  const systemBase = prefix.slice(0, prefix.lastIndexOf('.'));
+  if (
+    solidScriptNameIsSystem(prefix) &&
+    !solidScriptSystemOwnerHoldsElements(systemBase) &&
+    !solidScriptSystemSettableList(systemBase)
+  )
+    return null;
   const base = prefix.slice(0, dot);
   if (/^\$selected$/i.test(base)) return null;
   const kindsOf = (name: string): string[] => solidScriptSuggestionKinds(name, scope);
@@ -556,8 +553,8 @@ function solidScriptSuggestionPaths(prefix: string, scope: SolidScriptSuggestion
  * @returns True when a Set may write through it.
  */
 function solidScriptSuggestionWritable(base: string, kind: string, name: string): boolean {
-  const gives = solidScriptSuggestionMemberGives(kind, name);
-  if (gives?.replace(/ List$/, '') === 'Dictionary' || solidScriptSuggestionPathElement(gives)) return true;
+  const state = solidScriptMemberSetState(kind, name);
+  if (state.settable !== null) return state.settable;
   const written = `${base}.${name}`;
   return solidScriptNameDotProblem(written.startsWith('$') ? written.slice(1) : written, 'set') === '';
 }
@@ -569,7 +566,7 @@ function solidScriptSuggestionWritable(base: string, kind: string, name: string)
  * @returns Words with their kind and meaning.
  */
 export function solidScriptSuggestionSelectedWords(): SolidScriptCommandWord[] {
-  const selected = (SOLID_SCRIPT_SYSTEM_VALUES['Selected'] ?? []).map((member) => `$Selected.${member}`.toLowerCase());
+  const selected = solidScriptSystemSettableValues().map((name) => name.toLowerCase());
   return SOLID_SCRIPT_SYSTEM_LISTED.filter(([label]) => selected.includes(label.toLowerCase())).map(
     ([word, type, detail]) => ({ word, detail: `${type}: ${detail}` }),
   );

@@ -3,6 +3,7 @@ import { solidScriptIntoName } from './solid_script_into.js';
 import { SolidScriptBuiltFrames } from './solid_script_built_frames.js';
 import { SolidScriptCopier } from './solid_script_object_copy.js';
 import { solidScriptNameIsSystem, solidScriptNameKey } from './solid_script_name_key.js';
+import { solidScriptSystemSettableList } from './solid_script_member_writes.js';
 import type { SolidScriptBlockRun } from './solid_script_machine_types.js';
 import { solidScriptMemberWriteParse, type SolidScriptMemberWrite } from './solid_script_name_rules.js';
 import { SolidScriptMachineDataLists, solidScriptValueEmpty } from './solid_script_machine_data_lists.js';
@@ -21,12 +22,8 @@ import {
   solidScriptLocalBare,
   solidScriptVectorComponent,
   solidScriptVectorComponentWrite,
-  type SolidScriptSelectedKind,
   type SolidScriptVariableWhere,
 } from './solid_script_machine_variables.js';
-
-/** The $Selected lists a line may set, by kind. */
-const SOLID_SCRIPT_SELECTED_LIST = /^\$selected\.(objects|faces|edges|vertices)$/;
 
 /**
  * Every write of a running script to a variable goes through here: Set, Into
@@ -164,7 +161,7 @@ export abstract class SolidScriptMachineWrites extends SolidScriptMachineDataLis
   private variableSetSystem(scope: SolidScriptScope, written: string, name: string, value: SolidScriptValue): void {
     if (this.memberSet(scope, written, value)) return;
     const item = solidScriptListItemParse(name);
-    const kind = SOLID_SCRIPT_SELECTED_LIST.exec(item?.name ?? name)?.[1] as SolidScriptSelectedKind | undefined;
+    const kind = solidScriptSystemSettableList(item?.name ?? name);
     if (!kind)
       throw new Error(
         `[${written}] is a built-in value and can only be read; through a system value you can set Vertex.Position, Face.UVs, FaceCorner.UV, Object.Mode and the values under .Data, such as [$Selected.Vertices.Positions(0)], and the $Selected lists`,

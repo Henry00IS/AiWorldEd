@@ -82,6 +82,17 @@ export interface SolidScriptSystemValue {
   type: string;
   /** What it holds, in a few words. */
   detail: string;
+  /**
+   * Set may replace this value itself, such as the [$Selected.*] lists. Left
+   * off, the value can only be read.
+   */
+  setValue?: boolean;
+  /**
+   * The value holds objects, faces, edges or corners of the scene or of what a
+   * modifier receives, so Set may write their writable members through it, such
+   * as [$Input.Objects.Modes].
+   */
+  holdsElements?: boolean;
 }
 
 /**
@@ -103,11 +114,31 @@ export const SOLID_SCRIPT_SYSTEM_SELECTED: readonly SolidScriptSystemValue[] = [
   {
     name: 'Selected.Objects',
     type: 'Object List',
+    setValue: true,
+    holdsElements: true,
     detail: 'the objects, solids and meshes, lines below work on; empty until Select Objects or a Set',
   },
-  { name: 'Selected.Faces', type: 'Face List', detail: 'the faces the last Select Faces picked' },
-  { name: 'Selected.Edges', type: 'Edge List', detail: 'the edges set as selected' },
-  { name: 'Selected.Vertices', type: 'Vertex List', detail: 'the corners set as selected' },
+  {
+    name: 'Selected.Faces',
+    type: 'Face List',
+    setValue: true,
+    holdsElements: true,
+    detail: 'the faces the last Select Faces picked',
+  },
+  {
+    name: 'Selected.Edges',
+    type: 'Edge List',
+    setValue: true,
+    holdsElements: true,
+    detail: 'the edges set as selected',
+  },
+  {
+    name: 'Selected.Vertices',
+    type: 'Vertex List',
+    setValue: true,
+    holdsElements: true,
+    detail: 'the corners set as selected',
+  },
 ];
 
 /** Every built-in value, by group. */
@@ -156,6 +187,7 @@ export const SOLID_SCRIPT_SYSTEM_GLOBALS: readonly SolidScriptSystemValue[] = [
   {
     name: 'Input.Objects',
     type: 'Object List',
+    holdsElements: true,
     detail:
       'the solids a modifier receives, named Input 1, Input 2…, or those Input Objects built; empty for a generator',
   },

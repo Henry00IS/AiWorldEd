@@ -1,4 +1,10 @@
 import { solidScriptNameIsSystem } from './solid_script_name_key.js';
+import {
+  solidScriptMemberOwnerKinds,
+  solidScriptMemberSetRefusal,
+  solidScriptMemberWriteKindOf,
+  solidScriptSystemOwnerHoldsElements,
+} from './solid_script_member_writes.js';
 import { SOLID_SCRIPT_SYSTEM_GLOBALS, SOLID_SCRIPT_SYSTEM_SELECTED } from './solid_script_system.js';
 
 /**
@@ -112,6 +118,10 @@ function solidScriptNameDotSettable(text: string): boolean {
 export function solidScriptNameDotProblem(name: string, use: 'read' | 'set'): string {
   const text = name.trim();
   if (!text.includes('.')) return '';
+  if (use === 'set') {
+    const refused = solidScriptNameDotRefusedByKind(text);
+    if (refused) return refused;
+  }
   if (solidScriptNameIsSystem(text)) return '';
   const parts = solidScriptNameParts(text);
   if (solidScriptNameDotBadPart(parts))
@@ -141,16 +151,6 @@ export interface SolidScriptMemberWrite {
   /** Axis of a trailing .X, .Y or .Z on a position, if any. */
   axis?: 'x' | 'y' | 'z';
 }
-
-/** Member names that are not Data, by the kind they write. */
-const SOLID_SCRIPT_MEMBER_KINDS: Readonly<Record<string, SolidScriptMemberKind>> = {
-  position: 'position',
-  positions: 'position',
-  mode: 'mode',
-  modes: 'mode',
-  uvs: 'uvs',
-  uv: 'uv',
-};
 
 /** The last part of a name: a member or key with an optional item number. */
 const SOLID_SCRIPT_MEMBER_END = /^([A-Za-z_]\w*)\s*(?:\((.*)\))?$/s;
@@ -191,11 +191,10 @@ function solidScriptMemberWriteFind(name: string): SolidScriptMemberWrite | null
   const axis = solidScriptMemberAxis(parts);
   if (axis) parts.pop();
   const end = SOLID_SCRIPT_MEMBER_END.exec(parts[parts.length - 1] ?? '');
-  const kind = SOLID_SCRIPT_MEMBER_KINDS[end?.[1]?.toLowerCase() ?? ''];
+  const kind = solidScriptMemberWriteKindOf(end?.[1] ?? '');
   if (!end || !kind || parts.length < 2) return null;
-  if (kind === 'mode' && solidScriptNameIsSystem(text) && parts[0]?.replace(/^\$/, '').toLowerCase() !== 'selected')
-    return null;
   const owner = parts.slice(0, -1).join('.');
+  if (solidScriptNameIsSystem(text) && !solidScriptSystemOwnerHoldsElements(owner)) return null;
   return { kind, owner, shown: `${owner}.${end[1]}`, item: end[2] ?? null, key: '', ...(axis ? { axis } : {}) };
 }
 
@@ -222,7 +221,7 @@ function solidScriptMemberDataFind(parts: readonly string[]): SolidScriptMemberW
 function solidScriptMemberAxis(parts: readonly string[]): 'x' | 'y' | 'z' | undefined {
   const last = parts[parts.length - 1]?.toLowerCase() ?? '';
   const before = SOLID_SCRIPT_MEMBER_END.exec(parts[parts.length - 2] ?? '')?.[1]?.toLowerCase() ?? '';
-  const axis = /^[xyz]$/.test(last) && parts.length >= 3 && SOLID_SCRIPT_MEMBER_KINDS[before] === 'position';
+  const axis = /^[xyz]$/.test(last) && parts.length >= 3 && solidScriptMemberWriteKindOf(before) === 'position';
   return axis ? (last as 'x' | 'y' | 'z') : undefined;
 }
 
@@ -296,4 +295,20 @@ export function solidScriptSystemIsVector(name: string): boolean | null {
   if (part !== undefined) return /^[xyz]$/.test(part) ? false : null;
   const global = SOLID_SCRIPT_SYSTEM_GLOBALS.find((value) => value.name.toLowerCase() === `${group}.${member}`);
   return global ? global.type === 'Vector' : false;
+}
+
+/**
+ * Refuses a dotted name a Set would write when the kinds of the value before
+ * its last member are known and every one of them marks that member read-only,
+ * such as FaceCorners.Positions. The kinds come from the member definitions.
+ *
+ * @param text Name as written.
+ * @returns Problem in plain words, or an empty string.
+ */
+function solidScriptNameDotRefusedByKind(text: string): string {
+  const write = solidScriptMemberWriteParse(text);
+  if (!write || write.kind === 'data' || SOLID_SCRIPT_NAME_OWN.test(text)) return '';
+  const member = write.shown.slice(write.shown.lastIndexOf('.') + 1);
+  const refusal = solidScriptMemberSetRefusal(solidScriptMemberOwnerKinds(write.owner), member);
+  return refusal === '' ? '' : `${text} can only be read: ${refusal}`;
 }

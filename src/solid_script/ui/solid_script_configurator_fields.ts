@@ -1,9 +1,11 @@
+import {
+  solidScriptSystemSetRefusal,
+  solidScriptSystemSettableList,
+} from '@/solid_script/language/solid_script_member_writes.js';
 import { solidScriptNameKey } from '@/solid_script/language/solid_script_name_key.js';
 import {
+  solidScriptMemberWriteParse,
   solidScriptNameDotProblem,
-  solidScriptNameIsDataWrite,
-  solidScriptNameIsPositionWrite,
-  solidScriptNameIsUvWrite,
 } from '@/solid_script/language/solid_script_name_rules.js';
 import { solidScriptFieldMistakeOf } from '@/solid_script/language/solid_script_field_mistakes.js';
 import type {
@@ -736,18 +738,18 @@ export function solidScriptConfiguratorInput(value: string, label: string): HTML
 function solidScriptConfiguratorNameProblem(parameter: SolidScriptCommandParameter, text: string): string {
   if (parameter.type !== 'name' && parameter.type !== 'target') return '';
   if (!solidScriptFieldAsTyped(parameter) && text.includes('[')) return '';
-  const dotted = solidScriptNameDotProblem(text, 'set');
+  const dotted =
+    solidScriptNameDotProblem(text, 'set') || (parameter.type === 'target' ? solidScriptSystemSetRefusal(text) : '');
   if (dotted) return `${parameter.label}: ${dotted}.`;
   if (parameter.type === 'name' && !SOLID_SCRIPT_CONFIGURATOR_NAME.test(text))
     return `${parameter.label} must start with a letter and use only letters, digits and _.`;
   if (
     parameter.type === 'target' &&
     !SOLID_SCRIPT_CONFIGURATOR_TARGET.test(text) &&
-    !solidScriptNameIsDataWrite(text) &&
-    !solidScriptNameIsUvWrite(text) &&
-    !solidScriptNameIsPositionWrite(text)
+    solidScriptMemberWriteParse(text) === null &&
+    solidScriptSystemSettableList(text) === undefined
   )
-    return `${parameter.label} must be a name such as width, an item such as points(0), points() to add one, Vertex.Position, Face.UVs, or a value under .Data such as face.data.height.`;
+    return `${parameter.label} must be a name such as width, an item such as points(0), points() to add one, Vertex.Position, Face.UVs, an object Mode such as Item.Mode or $Input.Objects.Modes, or a value under .Data such as face.data.height.`;
   return '';
 }
 

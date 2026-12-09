@@ -4,8 +4,10 @@ import type {
 } from '@/solid_script/commands/solid_script_command.js';
 import type { SolidScriptInput } from './solid_script_input.js';
 import { solidScriptNameKey } from './solid_script_name_key.js';
+import { solidScriptMemberType } from './solid_script_members.js';
 import { solidScriptColorResolve } from './solid_script_color.js';
 import { SOLID_SCRIPT_GROUP_MODE_WORDS, SOLID_SCRIPT_MODE_WORDS } from './solid_script_mode.js';
+import { solidScriptMemberOwnerKinds } from './solid_script_member_writes.js';
 
 /** Official words for Script.Usage. */
 export const SOLID_SCRIPT_USAGE_WORDS: readonly SolidScriptCommandWord[] = [
@@ -130,7 +132,12 @@ export function solidScriptChoiceWordsForTarget(
  */
 function solidScriptChoiceOwnerKind(parts: readonly string[]): string {
   const owner = parts[parts.length - 2]?.toLowerCase() ?? '';
-  return owner === 'objects' || owner === 'solids' ? 'Solid List' : 'Solid';
+  const fallback = owner === 'objects' || owner === 'solids' ? 'Solid List' : 'Solid';
+  const member = parts[parts.length - 1] ?? '';
+  const kinds = solidScriptMemberOwnerKinds(parts.slice(0, -1).join('.'));
+  // A kind that has no such member, such as Face for Mode, offers no words.
+  if (kinds.length > 0 && kinds.every((kind) => solidScriptMemberType(kind, member) === null)) return '';
+  return fallback;
 }
 
 /**
